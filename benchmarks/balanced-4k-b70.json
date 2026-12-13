@@ -1,0 +1,222 @@
+{
+  "gpu": "Intel(R) Arc(TM) Pro B70 Graphics",
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "model_revision": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+  "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+  "comfy_jobs_sha256": "febcfbbdba765923e717538c8fc462189d959858fb1129c5f2cd5775eab91a95",
+  "jobs_sha256": "2d900ef5a0dd4adeec3d1ad14d899dd856905d20b57f83a8c786e5e65e74d180",
+  "name": "portrait",
+  "seed": 71253,
+  "width": 4096,
+  "height": 4096,
+  "sampler": "euler",
+  "scheduler": "ideogram4",
+  "cfg": 1,
+  "steps": 12,
+  "denoise": 1,
+  "noise_sha256": "3b8bd0755057264728942d47c7585849b096ee45d651788ba8c0602cdce4aec8",
+  "renders": {
+    "comfy": {
+      "through_png_s": 637.971110257,
+      "denoise_ms": 621900.5808059955,
+      "decode_ms": 13083.876559998316,
+      "rgb_sha256": "5c150a52a50b515c51a08c424620e5ab84a93779e9d18fbad020c3b6fd758ae2"
+    },
+    "speed": {
+      "through_png_s": 449.1904003,
+      "denoise_ms": 438336.74,
+      "decode_ms": 9891.968981,
+      "encoder_ms": 128.18655,
+      "conditioning_reused": false,
+      "timestep_reused": false,
+      "int8_attention": true,
+      "int8_value": false,
+      "fused_rope_pack": true,
+      "cache_hits": 0,
+      "transformer_blocks": 408,
+      "vae_tiles": 9,
+      "encoder_evicted_bytes": 0,
+      "peak_device_bytes": 23246132294,
+      "rgb_sha256": "4427434d7560c673cc6c5d7bcbfb5ca407c3c3dd6b09a063fd499d7672743f9e"
+    },
+    "balanced": {
+      "through_png_s": 379.032495,
+      "denoise_ms": 368190.4612,
+      "decode_ms": 9887.134561,
+      "encoder_ms": 127.446562,
+      "conditioning_reused": false,
+      "timestep_reused": false,
+      "int8_attention": true,
+      "int8_value": false,
+      "fused_rope_pack": true,
+      "cache_threshold": 0.081,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.109587349,
+        0.09437381476,
+        0.0867222771,
+        0.07859972864,
+        0.06369061023
+      ],
+      "cache_hits": 2,
+      "cache_reused": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "vae_tiles": 9,
+      "encoder_evicted_bytes": 0,
+      "peak_device_bytes": 23852828742,
+      "rgb_sha256": "579e470cec15e26db5124653ca18e9944a3be430d8a8d2d13ac924ac9ea9789c"
+    }
+  },
+  "comparisons": [
+    {
+      "left": "speed",
+      "right": "balanced",
+      "seconds_saved": 70.15790530000004,
+      "percent_saved": 15.618745470327012,
+      "speedup": 1.1850973365753246,
+      "ssim": 0.988321406577,
+      "mae": 1.72658246756,
+      "regions": [
+        {
+          "region": "eyes",
+          "x": 1616,
+          "y": 640,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.991728366163,
+          "mae": 1.70351791382
+        },
+        {
+          "region": "hand",
+          "x": 280,
+          "y": 2624,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.990205957511,
+          "mae": 1.93448257446
+        },
+        {
+          "region": "bowl",
+          "x": 1336,
+          "y": 2744,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.990470457866,
+          "mae": 1.59092966715
+        },
+        {
+          "region": "apron",
+          "x": 1584,
+          "y": 2120,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.983092817171,
+          "mae": 2.83408355713
+        }
+      ]
+    },
+    {
+      "left": "comfy",
+      "right": "balanced",
+      "seconds_saved": 258.938615257,
+      "percent_saved": 40.58782773920425,
+      "speedup": 1.6831567706536612,
+      "ssim": 0.916675029148,
+      "mae": 7.71489326159,
+      "regions": [
+        {
+          "region": "eyes",
+          "x": 1616,
+          "y": 640,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.933530756802,
+          "mae": 6.38730621338
+        },
+        {
+          "region": "hand",
+          "x": 280,
+          "y": 2624,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.949248304428,
+          "mae": 7.69970448812
+        },
+        {
+          "region": "bowl",
+          "x": 1336,
+          "y": 2744,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.896678843295,
+          "mae": 11.2541427612
+        },
+        {
+          "region": "apron",
+          "x": 1584,
+          "y": 2120,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.620124558897,
+          "mae": 35.1824620565
+        }
+      ]
+    },
+    {
+      "left": "comfy",
+      "right": "speed",
+      "seconds_saved": 188.78070995699994,
+      "percent_saved": 29.590792893576577,
+      "speedup": 1.42026879877869,
+      "ssim": 0.920944958505,
+      "mae": 7.58794011672,
+      "regions": [
+        {
+          "region": "eyes",
+          "x": 1616,
+          "y": 640,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.933000152019,
+          "mae": 6.37235895793
+        },
+        {
+          "region": "hand",
+          "x": 280,
+          "y": 2624,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.955239015418,
+          "mae": 7.30862553914
+        },
+        {
+          "region": "bowl",
+          "x": 1336,
+          "y": 2744,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.899309733145,
+          "mae": 10.8187688192
+        },
+        {
+          "region": "apron",
+          "x": 1584,
+          "y": 2120,
+          "width": 512,
+          "height": 512,
+          "ssim": 0.617016847463,
+          "mae": 35.2537536621
+        }
+      ]
+    }
+  ]
+}

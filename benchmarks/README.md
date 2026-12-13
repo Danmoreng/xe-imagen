@@ -88,6 +88,34 @@ do
 done
 ```
 
+### Balanced at 4096 × 4096
+
+We rendered the [potter portrait](highres.json) with seed 71253 twice on the B70 using the same build. Both Speed runs used INT8 Q/K, BF16 V, 12 Euler steps, the Ideogram scheduler and CFG 1. Each followed a 1024 × 1024 warm-up with a different prompt. Neither reused text conditioning. We checked the prompt tokens, initial noise hash and float32 evaluation sigmas against the [earlier ComfyUI run](highres-b70.json). Times include tiled VAE decoding and PNG output.
+
+| Mode | Sampling | Total | Time saved vs ComfyUI | RGB SSIM vs ComfyUI | MAE vs ComfyUI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ComfyUI | 621.90 s | 637.97 s | — | 1.0000 | 0.00 |
+| Speed, cache off | 438.34 s | 449.19 s | 29.6% | 0.9209 | 7.59 |
+| Speed, Balanced | 368.19 s | 379.03 s | 40.6% | 0.9167 | 7.71 |
+
+Balanced saved **70.16 s (15.6%)** over uncached Speed. Its output scored **0.9883 SSIM** against Speed with a mean absolute difference of 1.73 per 8-bit channel. The score at step 7 was 0.0867, above the 0.081 threshold. Steps 8 and 10 qualified for reuse. The engine evaluated 344 of 408 transformer blocks and completed all 12 Euler updates.
+
+The apron seam sits lower in both Speed images than in ComfyUI. In that sample SSIM against ComfyUI was 0.6170 with the cache off and 0.6201 with Balanced. The two native images were much closer to each other in the same area (0.9831).
+
+The [measurements](balanced-4k-b70.json) include RGB hashes, probe scores and four 512 × 512 samples. Sample coordinates are zero-based from the top left. This is one warmed render per setting for a single scene and seed. SSIM measures agreement with a reference image.
+
+To reproduce the native pair, leave `XE_IMAGEGEN_I8_V` unset and use the manifest and output root from the [high-resolution run](#reproduce-the-high-resolution-run).
+
+```sh
+jq '[.[0], (.[2] | .name="balanced" | .cache_threshold=0.081), (.[0] | .name="reset"), (.[2] | .name="uncached")]' benchmarks/highres.json > "$ROOT/pair.json"
+build/xe-imagen generate "$M" @embedded "$ROOT/pair" --jobs "$ROOT/pair.json" --mode speed
+build/ssim "$ROOT/pair/3-uncached.png" "$ROOT/pair/1-balanced.png" --json
+for image in 1-balanced 3-uncached
+do
+  build/ssim "$ROOT/comfy-large/02-portrait/render_00001_.png" "$ROOT/pair/$image.png" --json
+done
+```
+
 ### Transformer cache at fixed settings
 
 Speed uses INT8 Q/K and BF16 V for all measured images. The [main batch](transformer-cache.json) and [three-hit batch](transformer-cache-three.json) use 2048 × 2048, 12 Euler updates, CFG 1 and the same Ideogram schedule. For each subject the prompt tokens, initial noise and all evaluation sigmas matched across runs. Each batch starts with a separate warm-up. These are exploratory measurements with one run per subject and setting.
