@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+// Optional integration test. Reserve the B70 exclusively before running it.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const [binary, manifest] = process.argv.slice(2).map(p => resolve(p))
+assert(binary && manifest, 'Pass the xe-imagen executable and model manifest')
+const cwd = mkdtempSync(join(tmpdir(), 'xe-residency-'))
+writeFileSync(join(cwd,'admit'), '#!/bin/sh\ntest ! -f occupied\n', {mode:0o700})
+const proc = spawn(binary, ['serve','--manifest',manifest,'--port','0','--isolate','--preload','speed','--session-check',join(cwd,'admit')],
+  { cwd, stdio:['ignore','pipe','inherit'] })
+const ended = once(proc,'exit')
+const deadline = setTimeout(() => proc.kill('SIGKILL'), 180000)
+try {
+  const [line] = await Promise.race([once(proc.stdout,'data'),ended])
+  const base = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0]
+  async function call(path, body, expected=200) {
+    const response = await fetch(base+path, body === undefined ? {} : {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+    })
+    const data = await response.json()
+    assert.equal(response.status,expected,path+' '+JSON.stringify(data))
+    return data
+  }
+  async function render(mode, switched) {
+    const job = await call('/v1/images', {
+      mode, width:768, height:768, steps:2, seed:'42', prompt:'A ceramic vase on a wooden table'
+    },202)
+    await call('/v1/sleep',{},409)
+    for (;;) {
+      const row = await call('/v1/images/'+job.id)
+      if (['queued','running','finalizing'].includes(row.state)) { await delay(50); continue }
+      assert.equal(row.state,'complete',JSON.stringify(row))
+      assert.equal(row.mode_switched,switched)
+      assert.equal(row.image_weights_reused,!switched)
+      assert(row.encoder_weights_reused)
+      const png = await fetch(base+row.image)
+      assert.equal(png.status,200)
+      return Buffer.from(await png.arrayBuffer())
+    }
+  }
+  while ((await call('/health')).busy) await delay(100)
+  const loaded = await call('/health')
+  assert.equal(loaded.mode,'speed',JSON.stringify(loaded))
+  assert(loaded.isolated && loaded.encoder_resident_bytes > 0)
+  const speed = await render('speed',false)
+  async function waitFor(id, match) {
+    for (let i=0;i<650;i++) {
+      const job = await call('/v1/images/'+id)
+      if (match(job)) return job
+      assert(['queued','running','cancelling','finalizing'].includes(job.state),JSON.stringify(job))
+      await delay(50)
+    }
+    assert.fail('Timed out waiting for '+id)
+  }
+  const input = { prompt:'A ceramic vase on a wooden table', mode:'speed', seed:'42',
+    width:768, height:768, steps:2 }
+  const first = await call('/v1/images',{...input,steps:40},202)
+  const sampling = await waitFor(first.id, j=>j.progress.phase==='sampling' && j.progress.step>0)
+  assert.equal(sampling.progress.total,40)
+  const {jobs} = await call('/v1/images',{...input,seed:'18446744073709551615',batch:3},202)
+  assert.deepEqual(jobs.map(j=>j.seed),['18446744073709551615','0','1'])
+  const cancel = (job,status=200) => call('/v1/images/'+job.id+'/cancel',{},status)
+  assert.equal((await cancel(jobs[1])).state,'cancelled')
+  const last = await call('/v1/images',input,202)
+  const queue = await call('/v1/queue')
+  assert.equal(queue.running.id,first.id)
+  assert.deepEqual(queue.pending.map(j=>j.id),[jobs[0].id,jobs[2].id,last.id])
+  assert.equal((await call('/v1/images/'+last.id)).position,3)
+  await call('/v1/images',{...input,batch:13},429)
+  await call('/v1/sleep',{},409)
+  assert.equal((await cancel(first,202)).state,'cancelling')
+  await waitFor(first.id,j=>j.state==='cancelled')
+  assert.equal((await fetch(base+'/v1/images/'+first.id+'.png')).status,404)
+  const done = await waitFor(last.id,j=>j.state==='complete')
+  assert(done.image_weights_reused)
+  assert(speed.equals(Buffer.from(await (await fetch(base+done.image)).arrayBuffer())))
+  assert.deepEqual((await call('/v1/queue')).recent.slice(0,3).map(j=>j.id),[last.id,jobs[2].id,jobs[0].id])
+  await cancel(last,409)
+  const many = (await call('/v1/images',{...input,batch:16,steps:12},202)).jobs
+  await waitFor(many[0].id,j=>j.state==='running')
+  assert.equal((await call('/v1/queue/clear',{})).cancelled,15)
+  assert.equal((await call('/v1/queue')).running.id,many[0].id)
+  await cancel(many[0],202)
+  await waitFor(many[0].id,j=>j.state==='cancelled')
+  assert.equal((await call('/health')).busy,false)
+  console.log('Sampling progress, capacity, FIFO order, batch seeds, cancellation and clear passed.')
+  // Simulate the text engine taking ownership without touching another service.
+  writeFileSync(join(cwd,'occupied'),'')
+  const queued = await Promise.all(Array.from({length:6}, (_, i) =>
+    call('/v1/images',{...input,seed:String(100+i)},202)))
+  for (let i=0;i<80 && !(await call('/v1/queue')).waiting_for_gpu;i++) await delay(50)
+  const waiting = await call('/v1/queue')
+  assert.equal(waiting.waiting_for_gpu,true)
+  assert.equal(waiting.running,null)
+  assert.equal(waiting.pending.length,6)
+  assert.equal((await call('/health')).resident_bytes,0)
+  for (const job of queued) await cancel(job)
+  const reference = speed.toString('base64')
+  const edits = (await call('/v1/images',{...input,batch:2,reference_png:reference,sampler:'heun'},202)).jobs
+  await cancel(edits[0])
+  rmSync(join(cwd,'occupied'))
+  const edit = await waitFor(edits[1].id,j=>j.state==='complete')
+  assert.equal(edit.seed,'43')
+  assert(edit.image)
+  assert.equal((await call('/v1/queue')).waiting_for_gpu,false)
+  console.log('Concurrent submissions, GPU handoff and resumed batch edit passed.')
+  const quality = await render('quality',true)
+  assert(quality.equals(await render('quality',false)))
+  assert(speed.equals(await render('speed',true)))
+  await call('/v1/sleep',{})
+  assert.equal((await call('/health')).resident_bytes,0)
+  await call('/v1/images',{prompt:'Paused'},409)
+  assert.equal((await call('/v1/wake',{mode:'speed'})).mode,'speed')
+  assert(speed.equals(await render('speed',false)))
+  await call('/v1/unload',{})
+  const idle = await call('/health')
+  assert(!idle.sleeping && !idle.busy && !idle.resident_bytes)
+  console.log('Preload, mode changes, repeat PNGs, sleep, wake and unload passed.')
+} finally {
+  proc.kill('SIGTERM')
+  await ended
+  clearTimeout(deadline)
+  rmSync(cwd,{recursive:true,force:true})
+}

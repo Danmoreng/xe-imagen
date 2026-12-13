@@ -1,0 +1,20 @@
+{
+  "name": "xe-imagen-studio",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "vue": "3.5.42"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.8",
+    "typescript": "5.9.3",
+    "vite": "8.3.0",
+    "vue-tsc": "2.2.12",
+    "playwright-core": "1.65.1"
+  }
+}

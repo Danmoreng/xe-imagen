@@ -1,0 +1,104 @@
+name: Linux
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [core, search]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Check release inputs and benchmark chart
+        if: matrix.edition == 'core'
+        run: |
+          if git ls-files | grep -Ei '(^|/)(models|tokenizer|outputs|runs)/|[.](py|pyc|safetensors|gguf|ckpt|pth|pt|onnx|bin|sqlite3?|db)$'; then
+            echo "Unexpected files in the release tree."
+            exit 1
+          fi
+          node benchmarks/chart.mjs
+          git diff --exit-code -- docs/assets/performance.svg
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
+            libpng-dev libjpeg-dev libicu-dev libsqlite3-dev libssl-dev nlohmann-json3-dev libtbb12 libze1
+          scripts/intel-sdk.sh
+      - name: Prepare optional EmbeddingGemma backend
+        if: matrix.edition == 'search'
+        run: |
+          sudo apt-get install -y --no-install-recommends libvulkan-dev glslc spirv-headers
+          scripts/search-source.sh
+      - name: Compile Studio and kernels, run GPU-free tests
+        run: |
+          args=(--sdk --test)
+          if [[ "${{ matrix.edition }}" == search ]]; then args+=(--gemma .cache/llama.cpp); fi
+          scripts/build.sh "${args[@]}"
+          build/xe-imagen options
+          c++ -O3 -std=c++20 benchmarks/ssim.cpp -lpng -o build/ssim
+      - name: Browser tests
+        if: matrix.edition == 'core'
+        working-directory: web
+        run: |
+          npx --no-install playwright-core install --with-deps chromium
+          npm test
+      - name: Package and verify
+        run: |
+          scripts/package.sh
+          cd dist
+          sha256sum -c *.sha256
+          tar -xzf *-${{ matrix.edition }}.tar.gz
+          ./xe-imagen-*/xe-imagen --version
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(./xe-imagen-*/xe-imagen --version | awk '{print $3}')"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x86_64-${{ matrix.edition }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.event.created && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-x86_64-*
+          merge-multiple: true
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c *.sha256
+          test "$(find . -name '*.tar.gz' | wc -l)" = 2
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "XE Imagen $GITHUB_REF_NAME" "${flags[@]}" \
+            --notes "Linux x86-64 on Ubuntu 24.04. Choose core for generation or search for EmbeddingGemma support. Supply your own weights and Intel GPU runtime. See QUICKSTART.md in the archive." \
+            ./*.tar.gz ./*.sha256

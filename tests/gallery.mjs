@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+// Test the native gallery across restarts without weights, GPU or browser.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const cwd = mkdtempSync(join(tmpdir(), 'xe-gallery-'))
+const id = 'a'.repeat(32),
+  ref = 'ref-' + id
+const dir = join(cwd, 'outputs', id)
+const png =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+mkdirSync(dir, { recursive: true })
+writeFileSync(join(cwd, 'manifest.json'), '{}')
+writeFileSync(join(dir, '0-image.png'), Buffer.from(png, 'base64'))
+writeFileSync(
+  join(dir, '0-image.json'),
+  '{"prompt":"A book","width":512,"height":512,"reference":[],"seed":18446744073709551615,"render_mode":"speed"}'
+)
+async function run(test) {
+  const child = spawn(process.argv[2], ['serve', '--manifest', 'manifest.json', '--port', '0'], {
+    cwd,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const ended = once(child, 'exit')
+  const timer = setTimeout(() => child.kill('SIGKILL'), 15000)
+  try {
+    const [line] = await Promise.race([once(child.stdout, 'data'), ended])
+    const base = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0] + '/v1/gallery'
+    await test(async (path = '', data, status = 200) => {
+      const r = await fetch(
+        base + path,
+        data
+          ? {
+              headers: { 'Content-Type': 'application/json' },
+              method: 'POST',
+              body: JSON.stringify(data),
+            }
+          : {}
+      )
+      assert.equal(r.status, status, path)
+      const render = status === 200 && (path.startsWith('/media/') || path.startsWith('/thumb/'))
+      assert.equal(
+        r.headers.get('cache-control'),
+        render ? 'private, max-age=604800, immutable' : 'no-store',
+        path
+      )
+      if (r.headers.get('content-type') === 'image/png') return Buffer.from(await r.arrayBuffer())
+      return r.json()
+    })
+  } finally {
+    child.kill()
+    await ended
+    clearTimeout(timer)
+  }
+}
+try {
+  await run(async (call) => {
+    const g = await call()
+    assert.equal(g.images.length, 1)
+    assert.equal(g.images[0].recipe.seed, '18446744073709551615')
+    assert.deepEqual(await call('/media/' + id + '.png'), Buffer.from(png, 'base64'))
+    assert.ok((await call('/thumb/' + id + '.png')).length)
+    await call('/media/invalid.png', undefined, 404)
+    await call('/reference', { id: '../test', png, name: 'x' }, 400)
+    await call('/reference', { id: ref, png: 'invalid', name: 'x' }, 400)
+    const upload = await call('/reference', { id: ref, png, name: 'example' })
+    assert.equal(upload.width, 1)
+    assert.deepEqual(await call('/reference', { id: ref, png, name: 'again' }), upload)
+    assert.deepEqual(await call('/references/' + ref + '.png'), Buffer.from(png, 'base64'))
+    await call('/update', { id, changes: { rating: 6 } }, 400)
+    await call('/update', { id, changes: { id: 'b' } }, 400)
+    await Promise.all(
+      [{ rating: 4 }, { keywords: ['lake'] }, { favorite: true }].map((changes) =>
+        call('/update', { id, changes })
+      )
+    )
+    await call('/migrate', {
+      id,
+      recipe: { ...g.images[0].recipe, referenceIds: [ref] },
+      changes: { rating: 1 },
+    })
+    assert.notEqual((await call()).revision, g.revision)
+    await call('/search', { query: 'ein Buch' }, 400)
+  })
+  await run(async (call) => {
+    const g = await call()
+    assert.equal(g.images.length, 1)
+    assert.equal(g.images[0].rating, 4)
+    assert.equal(g.images[0].favorite, true)
+    assert.deepEqual(g.images[0].keywords, ['lake'])
+    assert.equal(g.references.length, 1)
+    await call('/remove-reference', { id: ref }, 400)
+    await call('/remove', { id })
+    await call('/media/' + id + '.png', undefined, 404)
+    await call('/thumb/' + id + '.png', undefined, 404)
+    await call('/remove-reference', { id: ref })
+    await call('/references/' + ref + '.png', undefined, 404)
+  })
+  await run(async (call) => {
+    assert.equal((await call()).images.length, 0)
+    assert.equal((await call()).references.length, 0)
+    assert(existsSync(join(dir, '0-image.png')))
+  })
+} finally {
+  rmSync(cwd, { recursive: true, force: true })
+}

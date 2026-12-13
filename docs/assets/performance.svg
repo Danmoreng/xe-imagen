@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="526" viewBox="0 0 1120 526" role="img" aria-labelledby="title desc">
+<title id="title">Ideogram 4.6 Dev on Intel Arc Pro B70</title>
+<desc id="desc">Mean seconds through PNG and RGB SSIM relative to ComfyUI for eleven warm jobs. Each dot is one job.</desc>
+<rect width="1120" height="526" fill="#10171e" rx="20"/>
+<g font-family="Inter,DejaVu Sans,sans-serif" fill="#edf4f9">
+<path fill="#49dcc6" d="M40 36h12v18H40zM55 36h12v6H55zM40 57h12v6H40zM55 45h12v18H55z"/>
+<text x="81" y="58" font-size="21" font-weight="700">XE Imagen</text>
+<text x="1078" y="58" text-anchor="end" fill="#abbecb" font-size="17">INTEL ARC PRO B70  /  INT8 CONVROT</text>
+<text x="40" y="117" font-weight="700" font-size="36">Ideogram 4.6 Dev</text>
+<text x="40" y="151" font-size="19" fill="#b5c5d3">11 warm renders · Same prompts, seeds and schedules · 13 Dec 2026</text>
+<path d="M40 180H1080 M724 204V425 M40 448H1080" stroke="#32424c"/>
+<g font-size="16" fill="#b5c5d3">
+<text x="40" y="217">MODE</text>
+<text x="173" y="217">MEAN TIME TO PNG</text>
+<text x="685" y="217" text-anchor="end">TIME SAVED</text>
+<text x="763" y="217">RGB SSIM</text>
+<text x="1078" y="217" text-anchor="end">MEAN</text>
+</g>
+<text x="40" y="273" font-size="22" font-weight="600">ComfyUI</text>
+<rect x="173" y="255" width="300" height="22" rx="4" fill="#a8bbd5"/>
+<text x="485" y="273" font-size="19">18.45 s</text>
+<text x="685" y="273" text-anchor="end" fill="#a8bbd5" font-size="21" font-weight="700">—</text>
+<text x="1078" y="273" text-anchor="end" font-size="21" font-weight="600">1.0000</text><text x="764" y="272" font-size="18" fill="#a8bbd5">Reference</text>
+<text x="40" y="337" font-size="22" font-weight="600">Quality</text>
+<rect x="173" y="319" width="145.83228239038743" height="22" rx="4" fill="#9cafff"/>
+<text x="330.83228239038743" y="337" font-size="19">8.97 s</text>
+<text x="685" y="337" text-anchor="end" fill="#9cafff" font-size="21" font-weight="700">51.4%</text>
+<text x="1078" y="337" text-anchor="end" font-size="21" font-weight="600">0.9591</text><path d="M765 330h208" stroke="#526372"/><circle cx="961.2867633091423" cy="324" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="971.4961136351575" cy="330" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="949.9240661232323" cy="336" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="859.2104956255422" cy="324" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="967.6061661959164" cy="330" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="958.0206242681163" cy="336" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="961.5090445409337" cy="324" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="789.3326689300864" cy="330" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="961.8225332318002" cy="336" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="924.8495164038358" cy="324" r="4.3" opacity=".8" fill="#9cafff"/><circle cx="930.5891242220231" cy="330" r="4.3" opacity=".8" fill="#9cafff"/>
+<text x="40" y="401" font-size="22" font-weight="600">Speed</text>
+<rect x="173" y="383" width="96.60684544128702" height="22" rx="4" fill="#49dcc6"/>
+<text x="281.606845441287" y="401" font-size="19">5.94 s</text>
+<text x="685" y="401" text-anchor="end" fill="#49dcc6" font-size="21" font-weight="700">67.8%</text>
+<text x="1078" y="401" text-anchor="end" font-size="21" font-weight="600">0.9587</text><path d="M765 394h208" stroke="#526372"/><circle cx="966.5256019898799" cy="388" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="971.3266761499372" cy="394" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="941.3615906145255" cy="400" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="858.4455315553563" cy="388" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="965.1149294065295" cy="394" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="950.5861004795916" cy="400" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="948.203952237809" cy="388" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="812.0569216146675" cy="394" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="954.3647889810516" cy="400" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="914.996827339593" cy="388" r="4.3" opacity=".8" fill="#49dcc6"/><circle cx="947.0011272898796" cy="394" r="4.3" opacity=".8" fill="#49dcc6"/>
+<g font-size="14" fill="#a5b6c4"><text x="756" y="430">0.8</text><text x="951" y="430">1.0</text></g>
+<text x="40" y="481" fill="#c6d5de" font-size="17">Time saved uses the ComfyUI mean. Each dot represents one image.</text>
+<text x="40" y="506" fill="#a5b6c4" font-size="16">SSIM measures structural similarity to the matching reference. It does not measure artistic quality.</text>
+</g></svg>

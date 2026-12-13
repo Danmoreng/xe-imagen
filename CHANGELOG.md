@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0-alpha · 2026-12-13
+
+First standalone public source snapshot, derived from the xe-serve image experiment.
+
+- Native C++20 Ideogram 4.6 Dev pipeline for Intel GPUs. Both modes use INT8 ConvRot storage. Quality uses BF16 projections and Speed uses INT8 QKV and feed-forward projections.
+- Integrated CLI, local HTTP API and Vue Studio with a cancellable queue, progress, resident sessions and explicit GPU release.
+- Reopen a completed job with its saved prompt, settings and layout. Edits create a new job and keep the original result intact.
+- Allow browsers to cache completed renders and thumbnails privately for seven days.
+- Structured layouts, linked objects, optional prompt expansion, Qwen3-VL region detection and masked edits from the original image.
+- Shared SQLite gallery, keyword filters and optional EmbeddingGemma 2 visual search.
+- Linux x86-64 packages with embedded assets. Supply all model weights separately.
+
+The B70 is the tested device. Quality and Speed can differ in composition, lettering and detail. The server assumes trusted local clients.
