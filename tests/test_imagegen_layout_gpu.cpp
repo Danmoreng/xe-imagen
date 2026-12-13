@@ -17,6 +17,34 @@ void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+void middle_residual(Device& gpu) {
+    auto& rt = gpu.l0_;
+    const auto kernel = rt.get_kernel(gpu.image,"id46_middle_residual");
+    constexpr int n = 17*hidden;
+    std::vector<uint16_t> first(n), last(n), fresh(n), stored(n), preserved(n), result(n);
+    for (int i = 0; i < n; ++i) {
+        first[i] = f32_to_bf16_rn((i%13-6)*0.065f);
+        last[i] = f32_to_bf16_rn((i%23-11)*0.33f);
+        fresh[i] = f32_to_bf16_rn((i%29-14)*0.19f);
+    }
+    L0Runtime::DmaUnwindGuard guard(rt);
+    rt.h2d(gpu.a,first.data(),n*2);
+    rt.h2d(gpu.h,last.data(),n*2);
+    rt.launch(kernel,n/256,1,1,256,1,1,gpu.h,gpu.a,0);
+    rt.d2h(preserved.data(),gpu.h,n*2);
+    rt.h2d(gpu.h,fresh.data(),n*2);
+    rt.launch(kernel,n/256,1,1,256,1,1,gpu.h,gpu.a,1);
+    rt.d2h(result.data(),gpu.h,n*2);
+    rt.d2h(stored.data(),gpu.a,n*2);
+    rt.sync();
+    require(preserved == last, "residual capture changed the current state");
+    for (int i = 0; i < n; ++i) {
+        auto delta = f32_to_bf16_rn(from_bf16(last[i])-from_bf16(first[i]));
+        require(stored[i] == delta, "incorrect middle residual");
+        require(result[i] == f32_to_bf16_rn(from_bf16(fresh[i])+from_bf16(delta)), "incorrect residual reuse");
+    }
+}
+
 // Magic Prompt decode. Check the partition tails, zero blocks, group
 // scales, both K sizes and residual addition independently of a checkpoint.
 void magic_decode(Device& gpu, std::mt19937& rng) {
@@ -742,6 +770,8 @@ int main(int argc, char** argv) try {
     const bool q8 = argc == 3 && std::string(argv[2]) == "--qkv-w8a8";
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
     Device gpu(5400,argv[1]);
+    middle_residual(gpu);
+    std::cout << "PASS BF16 middle-block residual capture and reuse\n";
     silu_values(gpu);
     attention_accumulator(gpu);
     std::cout << "PASS long INT8 attention accumulator limits\n";

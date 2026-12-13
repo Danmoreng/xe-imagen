@@ -146,7 +146,15 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
         else if (key == "eta") o.eta = number(v);
         else if (key == "s_noise") o.s_noise = number(v);
         else if (key == "cfg") r.cfg = number(v);
-        else if (key == "sigmas") {
+        else if (key == "reuse_steps") {
+            require(v.type == JsonVal::Array, "reuse_steps must be a JSON array");
+            for (const auto& entry : v.arr) {
+                const int step = integer(entry);
+                require(step >= 2 && (r.reuse_steps.empty() || step > r.reuse_steps.back()+1),
+                        "reuse_steps must be increasing, nonadjacent and start at step 2 or later");
+                r.reuse_steps.push_back(step);
+            }
+        } else if (key == "sigmas") {
             require(v.type == JsonVal::Array, "sigmas must be a JSON array");
             for (const auto& s : v.arr) o.sigmas.push_back(number(s));
         } else if (key == "reference") {
@@ -182,6 +190,12 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     r.auto_size = !fields.has("width") && !fields.has("height") && (!r.init.empty() || !r.reference.empty());
     (void)IdeogramGeometry(o.width,o.height);
     r.schedule = make_sampling_plan(o);
+    if (!r.reuse_steps.empty()) {
+        require(o.sampler == "euler" && o.scheduler == "ideogram4" && o.denoise == 1 &&
+                r.cfg == 1 && r.init.empty() && r.reference.empty() && r.mode != "quality",
+                "reuse_steps requires Speed text-to-image with Ideogram Euler, CFG 1 and full denoise");
+        require(r.reuse_steps.back() < o.steps, "the last Euler evaluation must run in full");
+    }
     return r;
 }
 

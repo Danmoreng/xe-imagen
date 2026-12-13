@@ -131,15 +131,34 @@ struct Predict {
         velocity = l0_.get_kernel(gpu.image, "id46_velocity");
         euler = l0_.get_kernel(gpu.image, "id46_euler");
     }
-    void run(const Condition& cond, int i, int prefix, int patches, void* rope, void* latent, void* v) {
+    enum class Middle { full, capture, reuse };
+    size_t blocks_run = 0, hits = 0;
+    void run(const Condition& cond, int i, int prefix, int patches, void* rope, void* latent, void* v,
+             Middle middle = Middle::full, void* cache = nullptr) {
         auto& l0_ = gpu.l0_;
         gpu.rows = prefix + patches;
         l0_.d2d(gpu.h, cond.caption, prefix*hidden*2);
         l0_.launch(embed, 72,(patches+31)/32,1, 64,1,1, latent, weights.in_w, weights.in_b,
                    weights.image_role, weights.ref_role, gpu.h, prefix, patches);
-        for (int j = 0; j < layers; ++j)
+        const bool reuse = middle == Middle::reuse;
+        auto block = [&](int j, bool prepared, bool bridge) {
             gpu.block(weights.blocks[j], gpu.h, cond.mods+(i*layers+j)*4*hidden, rope,
-                      j != 0, j+1 < layers ? &weights.blocks[j+1] : nullptr);
+                      prepared, bridge ? &weights.blocks[j+1] : nullptr);
+            ++blocks_run;
+        };
+        block(0, false, !reuse);
+        const size_t count = size_t(gpu.rows)*hidden;
+        if (middle == Middle::capture) l0_.d2d(cache, gpu.h, count*2);
+        if (!reuse)
+            for (int j = 1; j < layers-1; ++j) block(j, true, true);
+        if (middle != Middle::full) {
+            static_assert(hidden % 256 == 0);
+            auto residual = l0_.get_kernel(gpu.image, "id46_middle_residual");
+            l0_.launch(residual, count/256,1,1, 256,1,1, gpu.h, cache, int(reuse));
+            if (reuse) ++hits;
+        }
+        // A hit bypasses the FFN that normally prepares the final QKV input.
+        block(layers-1, !reuse, false);
         l0_.launch(finish, patches,1,1, 256,1,1, gpu.h, cond.last+i*hidden, gpu.a, prefix);
         l0_.launch(velocity, 2,(patches+31)/32,1, 64,1,1, gpu.a, weights.out_w, weights.out_b, v, patches);
     }

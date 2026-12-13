@@ -60,6 +60,31 @@ The chart script validates the ordered workload and its digest, then regenerates
 
 The default Speed path combines Q/K rotation and packing for long sequences. In one profiled 4096 × 4096 Euler update, the two passes took 172.0 and 267.0 ms across 34 blocks. The combined pass took 344.6 ms. That saves 21.5% of preparation time, about 0.26% of the entire update. The total step times were 36.46 and 36.04 s. Variation in attention time accounts for most of that gap. The partial latent hashes matched after one step on the portrait and three on the lake. The full 12-step lake PNG matched the earlier Speed output byte for byte.
 
+### Transformer cache at fixed settings
+
+Speed uses INT8 Q/K and BF16 V for all measured images. The [main batch](transformer-cache.json) and [three-hit batch](transformer-cache-three.json) use 2048 × 2048, 12 Euler updates, CFG 1 and the same Ideogram schedule. For each subject the prompt tokens, initial noise and all evaluation sigmas matched across runs. Each batch starts with a separate warm-up. These are exploratory measurements with one run per subject and setting.
+
+The cache captures the BF16 difference between the outputs of blocks 33 and 1. At each listed evaluation it adds that difference to the new output of block 1, then runs block 34 with fresh normalization. The next evaluation runs in full. At this resolution the cache adds about 145 MiB per render and no host uploads during sampling. With reuse disabled, both PNGs matched the previous uncached run byte for byte.
+
+| Reuse at steps | Blocks | Mean seconds | Saved | Lake SSIM | Potter SSIM | Mean MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 408 | 45.44 | — | 1.0000 | 1.0000 | 0.00 |
+| 4, 6 | 344 | 38.71 | 14.8% | 0.9590 | 0.9166 | 7.68 |
+| 8, 10 | 344 | 38.73 | 14.8% | 0.9891 | 0.9910 | 1.53 |
+| 7, 9, 11 | 312 | 35.45 | 22.0% | 0.9811 | 0.9775 | 2.35 |
+| 4, 6, 8, 10 | 280 | 32.05 | 29.5% | 0.9577 | 0.9103 | 7.90 |
+
+Times cover generation through PNG output and exclude setup and model verification. RGB SSIM and 8-bit MAE compare each image to its uncached Speed reference. Similarity describes drift from that reference. It does not measure prompt adherence. [Individual results](transformer-cache-b70.json) include an additional comparison to the existing 2048 × 2048 ComfyUI lake render. The ComfyUI portrait used a different resolution.
+
+For the same two hits, reusing blocks later in the trajectory preserved more detail on both prompts. This cache is experimental and disabled by default. To reproduce the results, leave `XE_IMAGEGEN_I8_V` unset.
+
+```sh
+build/xe-imagen generate "$M" @embedded "$ROOT/cache-main" --mode speed --jobs benchmarks/transformer-cache.json
+build/xe-imagen generate "$M" @embedded "$ROOT/cache-three" --mode speed --jobs benchmarks/transformer-cache-three.json
+```
+
+A separate 4096 × 4096 probe of the potter used `bench-sampling` with `--reuse-steps '[2]'`. The first full evaluation took 36.40 s and the following cache hit took 2.14 s. The buffer held 65,603 joint tokens (576.6 MiB). A one-step probe confirmed that capturing the residual preserved the earlier uncached latent hash. The two-step probe ran 36 blocks and made no host uploads during sampling. These timings exclude decode and give no evidence about final image quality at 4096 × 4096.
+
 ### Changing the number of Euler steps
 
 The [step sweep](bf16-steps.json) keeps BF16 V and INT8 Q/K throughout the six timed renders. Each uses a complete Ideogram schedule at 2048 × 2048. Within each subject, the initial noise, seed and prompt tokens match. The [measurements](bf16-steps-b70.json) use the native 12-step image for each subject as the reference for time saved, RGB SSIM and MAE. One timed render per setting follows a separate warm-up. Timings include PNG output and exclude setup. A smaller step count can change the image. These two examples do not predict similarity on other prompts.

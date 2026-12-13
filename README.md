@@ -72,7 +72,7 @@ scripts/build.sh --test
 build/xe-imagen options
 ```
 
-Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks 85 kernel entry points on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
+Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks 86 kernel entry points on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
 
 ### Optional visual search build
 

@@ -1,0 +1,276 @@
+{
+  "gpu": "Intel(R) Arc(TM) Pro B70 Graphics",
+  "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+  "jobs_sha256": {
+    "transformer-cache.json": "b0071e3a587eaad1044e3103aeea1e95beaeba9c3b44b2e46b9b599b7e4717c0",
+    "transformer-cache-three.json": "4ae7e4f22f78d05b85a25564d2b28dd1c8a6dd0f3b1ea2272ba4d106ffab32f6"
+  },
+  "render_mode": "speed",
+  "width": 2048,
+  "height": 2048,
+  "int8_attention": true,
+  "int8_value": false,
+  "sigmas": [
+    0.9998766184,
+    0.9936622977,
+    0.984012723,
+    0.9695500731,
+    0.9484503269,
+    0.9180852175,
+    0.8746975064,
+    0.8130092621,
+    0.7259182334,
+    0.6048094034,
+    0.4418761134,
+    0.2371100187,
+    0
+  ],
+  "reference": "Uncached 12-step Speed render for the same subject",
+  "renders": [
+    {
+      "name": "mountains12",
+      "seed": 123456789,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "transformer_blocks": 408,
+      "through_png_s": 45.49281879,
+      "denoise_ms": 42672.91348,
+      "decode_ms": 2464.982532,
+      "peak_device_bytes": 23479017542,
+      "rgb_sha256": "2b8c667d3ebdd60563e40d1e374fe2d853816880297e33388dc075b23140f040",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 1,
+      "mae": 0,
+      "comfy12_ssim": 0.995186673516
+    },
+    {
+      "name": "portrait12",
+      "seed": 71253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "transformer_blocks": 408,
+      "through_png_s": 45.38173113,
+      "denoise_ms": 42556.32559,
+      "decode_ms": 2464.206938,
+      "peak_device_bytes": 23479192646,
+      "rgb_sha256": "eeb66a2ac8e795ea23102e47671b44a34c4750134e99399ffc1502b5bc451c87",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "name": "mountainsearly",
+      "seed": 123456789,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        4,
+        6
+      ],
+      "transformer_blocks": 344,
+      "through_png_s": 38.67872521,
+      "denoise_ms": 35882.95041,
+      "decode_ms": 2465.502905,
+      "peak_device_bytes": 23630454854,
+      "rgb_sha256": "da87771156f1537ec4ad7d737a59a1f17c7531e129fa295d34de0298360505d5",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 0.959034059528,
+      "mae": 5.1872382164,
+      "comfy12_ssim": 0.959005402115
+    },
+    {
+      "name": "portraitearly",
+      "seed": 71253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        4,
+        6
+      ],
+      "transformer_blocks": 344,
+      "through_png_s": 38.73913266,
+      "denoise_ms": 35920.27039,
+      "decode_ms": 2468.146773,
+      "peak_device_bytes": 23630805062,
+      "rgb_sha256": "2cb278cb4ad396e1eca4bb65d56ab26d9421f54f87dc76f646bca170a57e03f4",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 0.916573363479,
+      "mae": 10.1660871506
+    },
+    {
+      "name": "mountainslate",
+      "seed": 123456789,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "through_png_s": 38.71655274,
+      "denoise_ms": 35918.85172,
+      "decode_ms": 2466.909531,
+      "peak_device_bytes": 23630454854,
+      "rgb_sha256": "0e3e5c25c3e20c44e798f7f053c1ffdd0883143c283becc29c3be7ac38b96551",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 0.989112451435,
+      "mae": 1.65244023005,
+      "comfy12_ssim": 0.987275531026
+    },
+    {
+      "name": "portraitlate",
+      "seed": 71253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "through_png_s": 38.74095045,
+      "denoise_ms": 35925.06239,
+      "decode_ms": 2461.805191,
+      "peak_device_bytes": 23630805062,
+      "rgb_sha256": "a38d9766027d2143ceea204df276ce84088109f4495053c79a5338301ce506b1",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 0.99098227026,
+      "mae": 1.39851768812
+    },
+    {
+      "name": "mountainsfour",
+      "seed": 123456789,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        4,
+        6,
+        8,
+        10
+      ],
+      "transformer_blocks": 280,
+      "through_png_s": 32.02476481,
+      "denoise_ms": 29238.31917,
+      "decode_ms": 2466.161908,
+      "peak_device_bytes": 23630454854,
+      "rgb_sha256": "d9d2211de2e2f3dc4b47728d03fb21bef1730bb97534e6c1e503f8caf01833d6",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 0.957703423079,
+      "mae": 5.45233313243,
+      "comfy12_ssim": 0.957613890914
+    },
+    {
+      "name": "portraitfour",
+      "seed": 71253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        4,
+        6,
+        8,
+        10
+      ],
+      "transformer_blocks": 280,
+      "through_png_s": 32.07076882,
+      "denoise_ms": 29256.71632,
+      "decode_ms": 2466.014177,
+      "peak_device_bytes": 23630805062,
+      "rgb_sha256": "bdbba497d70eead8997304ce97cc946231e4f84e857dd7e91f26d7ccc0c0363c",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 0.91030981876,
+      "mae": 10.34816281
+    },
+    {
+      "name": "mountainsthree",
+      "seed": 123456789,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "through_png_s": 35.49847231,
+      "denoise_ms": 32686.47678,
+      "decode_ms": 2460.082333,
+      "peak_device_bytes": 23630454854,
+      "rgb_sha256": "64c0e9196e2184a85dc56d6ee849be761cc2c770f8c87727c4037d78d8a93ef3",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 0.981138781125,
+      "mae": 2.49016857147,
+      "comfy12_ssim": 0.979558122468
+    },
+    {
+      "name": "portraitthree",
+      "seed": 71253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "ideogram4",
+      "denoiser_calls": 12,
+      "reuse_steps": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "through_png_s": 35.40113528,
+      "denoise_ms": 32594.70245,
+      "decode_ms": 2464.442802,
+      "peak_device_bytes": 23630805062,
+      "rgb_sha256": "064ca537d604fa6b9d1650f222801f6d3f2de0edaf4f9cf3ddcfde8fe0554669",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 0.977529984109,
+      "mae": 2.20446650187
+    }
+  ],
+  "portrait_4096_prefix": {
+    "reuse_steps": [
+      2
+    ],
+    "probes": [
+      {
+        "seed": 71253,
+        "rows": 65603,
+        "steps": 12,
+        "noise_sha256": "3b8bd0755057264728942d47c7585849b096ee45d651788ba8c0602cdce4aec8",
+        "latent_sha256": "5c0200f885cde0386a90c281e70ac69014d51c3e322338f7c882db60d36a850d",
+        "transformer_blocks": 34,
+        "cache_hits": 0,
+        "samples_ms": [
+          36351.90414
+        ]
+      },
+      {
+        "seed": 71253,
+        "rows": 65603,
+        "steps": 12,
+        "noise_sha256": "3b8bd0755057264728942d47c7585849b096ee45d651788ba8c0602cdce4aec8",
+        "latent_sha256": "3a0a38b6f44e03b893ac6c72aa493f6d8727e9686c4b086f23cfd66b089af28f",
+        "transformer_blocks": 36,
+        "cache_hits": 1,
+        "samples_ms": [
+          36403.61121,
+          2142.006696
+        ]
+      }
+    ]
+  }
+}

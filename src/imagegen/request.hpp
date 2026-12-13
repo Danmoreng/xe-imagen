@@ -19,6 +19,8 @@ struct Request {
     std::uint64_t seed = 0;
     SamplingOptions sampling;
     SamplingPlan schedule;
+    // Experimental, one-based Euler evaluations that reuse middle blocks.
+    std::vector<int> reuse_steps;
     float cfg = 1;
     std::vector<std::filesystem::path> reference;
     std::filesystem::path base, init, mask, noise_mask;

@@ -1,0 +1,33 @@
+[
+  {
+    "name": "warmup",
+    "prompt": "A yellow enamel mug on a wooden table",
+    "seed": 137
+  },
+  {
+    "name": "mountainsthree",
+    "prompt": "Wide panoramic photograph of a glacier lake at dawn, two tiny yellow kayaks in the middle distance, mist drifting through pine trees, snow-capped Alps reflected in the water. Cinematic natural lighting.",
+    "seed": 123456789,
+    "width": 2048,
+    "height": 2048,
+    "steps": 12,
+    "reuse_steps": [
+      7,
+      9,
+      11
+    ]
+  },
+  {
+    "name": "portraitthree",
+    "prompt": "Candid film photograph of a 55-year-old woman potter in a cobalt blue work shirt and heavy canvas apron. She cups a freshly thrown clay bowl in her hands. Warm light from a high workshop window on the left, shelves softly out of focus, fine film grain.",
+    "seed": 71253,
+    "width": 2048,
+    "height": 2048,
+    "steps": 12,
+    "reuse_steps": [
+      7,
+      9,
+      11
+    ]
+  }
+]

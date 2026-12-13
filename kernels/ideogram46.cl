@@ -14,6 +14,15 @@ inline ushort bf(float f) {
 }
 inline float round_bf(float f) { return expand_bf(bf(f)); }
 
+// The cache initially holds the first block's output. Replace it with
+// the net change across the middle blocks, or apply that change in place.
+kernel void id46_middle_residual(global ushort* state, global ushort* cache, int apply) {
+    const size_t i = get_global_id(0);
+    const float h = expand_bf(state[i]), c = expand_bf(cache[i]);
+    if (apply) state[i] = bf(h + c);
+    else cache[i] = bf(h - c);
+}
+
 // One 256-thread group per row. Modes 0/2 do pre-norm and scale, 1/3
 // do post-norm, gate and residual. Bit 2 marks pre-activated modulators.
 SG16 kernel void id46_norm(

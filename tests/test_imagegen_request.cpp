@@ -23,6 +23,13 @@ void reject(const std::string& object) {
 int main() try {
     auto single = parse(R"({"prompt":"雨","seed":"18446744073709551615"})");
     require(single.encoder_mode == "tiled" && single.mode.empty());
+    require(single.reuse_steps.empty());
+    require(parse(R"({"prompt":"test","reuse_steps":[4,6]})").reuse_steps == std::vector<int>({4,6}));
+    for (auto list : {"1", "[1]", "[4,5]", "[6,4]", "[2,2]", "[12]", "[3.1]"})
+        reject(std::string(R"({"prompt":"test","reuse_steps":)") + list + "}");
+    for (auto extra : {R"("sampler":"heun")", R"("scheduler":"normal")", R"("cfg":2)",
+                       R"("mode":"quality")", R"("init":"a.png")", R"("reference":"a.png")", R"("denoise":0.4)"})
+        reject(std::string(R"({"prompt":"test","reuse_steps":[3],)") + extra + "}");
     require(parse(R"({"prompt":"x","mode":"speed"})").mode == "speed");
     require(parse(R"({"prompt":"test","width":4096,"height":4096})").sampling.width == 4096);
     reject(R"({"prompt":"test","width":4112,"height":4096})");

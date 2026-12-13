@@ -105,8 +105,10 @@ struct Format {
 struct Workspace {
     int pixels = 0, vae_pixels = 0, rows = image_rows, refs = 0, evaluations = 0, branches = 1;
     uint64_t expected = 0;
+    bool cache_middle = false;
     const Weights* encoder_cache = nullptr;
     void merge(const Workspace& job) {
+        cache_middle |= job.cache_middle;
         rows = std::max(rows,job.rows);
         pixels = std::max(pixels,job.pixels);
         vae_pixels = std::max(vae_pixels,job.vae_pixels);
@@ -120,6 +122,7 @@ struct Workspace {
         pixels = std::max(pixels,w*h);
     }
     void include(Request& r) {
+        cache_middle |= !r.reuse_steps.empty();
         auto& o = r.sampling;
         int ref_count = 0;
         auto inspect = [&](const fs::path& path, bool init) {
@@ -163,6 +166,7 @@ struct Workspace {
                                       -(5*hidden+2*ffn)*sizeof(float));
             expected = expected-saved+uint64_t(rows)*(ffn+sizeof(float));
         }
+        if (cache_middle) expected += uint64_t(rows)*hidden*2;
         check(largest <= uint64_t(profile.at("max_alloc_bytes").i64),
               "single GPU allocation too large, reduce output size or reference pixels");
     }
@@ -293,6 +297,7 @@ struct Context {
 struct Solver {
     Device& gpu;
     void *x, *v;
+    size_t blocks_run = 0, hits = 0;
     Solver(Device& device, const Workspace& ws) : gpu(device) {
         x = gpu.l0_.alloc_device(ws.pixels*2);
         v = gpu.l0_.alloc_device(ws.pixels*2);
@@ -317,6 +322,9 @@ struct Solver {
         };
         if (p.sampler == "euler" && !job.needs_negative() && images.mask.empty()) {
             L0Runtime::DmaUnwindGuard guard(runtime);
+            const size_t cache_bytes = size_t(positive.prefix+rows)*hidden*2;
+            void* cache = job.reuse_steps.empty() ? nullptr : runtime.alloc_device(cache_bytes);
+            size_t next_hit = 0;
             runtime.h2d(x,z.data(),bytes);
             const auto before = runtime.image_h2d_bytes_;
             // Keep the entire schedule and all precomputed conditioning intact.
@@ -328,7 +336,16 @@ struct Solver {
             for (size_t i = 0; i < count; ++i) {
                 if (sample_count) runtime.ts_begin();
                 const auto tick = sample_count ? Clock::now() : Clock::time_point{};
-                evaluate(positive,i);
+                auto action = Predict::Middle::full;
+                if (next_hit < job.reuse_steps.size()) {
+                    const int until = job.reuse_steps[next_hit] - int(i+1);
+                    if (until == 1) action = Predict::Middle::capture;
+                    if (until == 0) {
+                        action = Predict::Middle::reuse;
+                        ++next_hit;
+                    }
+                }
+                predict.run(positive.cond,int(i),positive.prefix,rows,positive.rope,x,v,action,cache);
                 predict.advance(int(n),x,v,p.sigmas[i],p.sigmas[i+1]);
                 runtime.sync();
                 if (sample_count) times.push_back(elapsed_ms(tick));
@@ -339,6 +356,9 @@ struct Solver {
             check(!uploads, "unexpected Euler loop uploads");
             runtime.d2h(z.data(),x,bytes);
             runtime.sync();
+            if (cache) runtime.free_device(cache,cache_bytes);
+            blocks_run = predict.blocks_run;
+            hits = predict.hits;
             return z;
         }
         const auto before = runtime.image_h2d_bytes_;
@@ -407,6 +427,8 @@ struct Solver {
             });
         }
         uploads = runtime.image_h2d_bytes_-before;
+        blocks_run = predict.blocks_run;
+        hits = predict.hits;
         return z;
     }
 };
@@ -449,6 +471,7 @@ std::string describe(const Request& r, const Tokens& ids, const Tokens& negative
       << ",\"negative_token_ids\":" << (negative.empty()?"null":array(negative))
       << ",\"noise_sha256\":" << json_escape(hash_bytes(draw.data(),draw.size()*4))
       << ",\"sigmas\":" << array(r.schedule.sigmas) << ",\"eval_sigmas\":" << array(r.schedule.eval_sigmas);
+    if (!r.reuse_steps.empty()) s << ",\"reuse_steps\":" << array(r.reuse_steps);
     if (!r.mode.empty()) s << ",\"render_mode\":" << json_escape(r.mode);
     if (!r.magic_lora.empty())
         s << ",\"original_prompt\":" << json_escape(r.original_prompt)
@@ -642,6 +665,9 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     }
     const auto& mode = jobs.front().mode;
     const bool speed = mode == "speed";
+    for (const auto& job : jobs)
+        if (!job.reuse_steps.empty())
+            check(speed && !persistent && !preload, "reuse_steps requires a standalone Speed job");
     bool qkv_int8 = speed;
     // Explicit mode wins over the older QKV-only experiment.
     if (!preview) {
@@ -866,6 +892,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             check(times.size()==sample_count,"missing Euler measurements");
             std::cout << '{' << describe(job,ids,neg,draw)
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
+                      << ",\"transformer_blocks\":" << solver.blocks_run << ",\"cache_hits\":" << solver.hits
                       << ",\"int8_attention\":" << std::boolalpha << gpu.use_i8_attention(gpu.rows)
                       << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && gpu.use_i8_attention(gpu.rows))
                       << ",\"int8_value\":" << gpu.use_i8_v(gpu.rows)
@@ -903,6 +930,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             << ",\"reference_rows\":" << images.refs.rows() << ",\"vae_cache_hits\":" << vae_input.hits-old_hits
             << ",\"unit_cfg_fallback\":" << job.unit_cfg_fallback()
             << ",\"denoiser_calls\":" << job.schedule.eval_sigmas.size()*(!job.evaluates_negative() ? 1 : 2)
+            << ",\"transformer_blocks\":" << solver.blocks_run << ",\"cache_hits\":" << solver.hits
             << ",\"input_ms\":" << input_ms << ",\"image_encoder_ms\":" << vae_ms
             << ",\"encoder_ms\":" << positive.encoder_ms+(!job.evaluates_negative() ? 0 : negative.encoder_ms)
             << ",\"conditioning_ms\":" << positive.setup_ms+(!job.evaluates_negative() ? 0 : negative.setup_ms)

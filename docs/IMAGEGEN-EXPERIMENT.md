@@ -62,6 +62,14 @@ Open [the layout editor](../tools/imagegen/layout.html) directly in a modern bro
 | `--encoder-mode` | Quality uses `tiled`. Speed selects `xmx` for positive prompts of 128 or more tokens and `tiled` for shorter prompts. An explicit choice takes precedence. The `tiled` path shares inputs across eight columns while preserving the original FP32 sum order. `reference` runs the original single-column kernel. `xmx` splits each activation into two BF16 terms and uses two FP32 accumulators. It is faster for long prompts and can change image details at the same seed. This option applies to the diffusion text features only. |
 | `--jobs FILE` | Ordered JSON array of up to 1024 requests, one image at a time. Use underscore keys such as `prompt_file` and `s_noise`. Paths are relative to the list. Use `reference` for a path or array of paths. `structured` takes an object. `name` is an optional filename label. |
 
+### Experimental transformer cache
+
+The standalone Speed CLI accepts `--reuse-steps '[8,10]'` or a `reuse_steps` array in a jobs file. Positions are one-based. The cache is off by default. It requires text-to-image generation, Euler, the standard `ideogram4` scheduler, CFG 1 and full denoise. Studio does not activate this experiment.
+
+Each listed step runs the first block, adds the preceding evaluation's BF16 residual across blocks 2–33 and runs block 34 with fresh normalization. The scheduler, noise and number of Euler updates stay fixed. The approximation can change the image. Select increasing, nonadjacent positions strictly between the first and last steps. Every hit needs a full evaluation immediately before it. The buffer belongs to one job and occupies 9,216 bytes per joint token. Reports include actual `transformer_blocks` and `cache_hits` alongside the original schedule.
+
+See the [fixed-schedule comparison](../benchmarks/README.md#transformer-cache-at-fixed-settings) for timing and pixel differences.
+
 ### Short sampling benchmarks
 
 `bench-sampling` times the first **COUNT** Euler updates on the original schedule. For example, the following command runs two of twelve steps. It keeps all twelve timesteps for conditioning and uses the same starting noise as a full render.
