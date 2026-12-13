@@ -26,12 +26,12 @@ One warm pass per configuration on the same B70, excluding one separate warm-up 
 
 [Per-image measurements, settings and limitations](benchmarks/README.md) · [Raw results](benchmarks/b70.json) · [Workload](benchmarks/jobs.json)
 
-**4096 × 4096** · In a separate [high-resolution comparison](benchmarks/README.md#high-resolution), a 12-step portrait took 637.97 s in ComfyUI, 640.43 s in Quality (SSIM 0.9386) and 560.44 s in Speed (SSIM 0.9219). These timings cover one image per mode.
+**4096 × 4096** · In a separate [high-resolution comparison](benchmarks/README.md#speed-with-int8-attention), a 12-step portrait took 637.97 s in ComfyUI, 640.43 s in Quality (SSIM 0.9386) and 449.72 s in Speed (SSIM 0.9209). These timings cover one image per mode.
 
 | Mode | Diffusion projections | Typical use |
 | --- | --- | --- |
 | Quality (default) | BF16 | Final renders and comparisons |
-| Speed | INT8 QKV and feed-forward projections | Exploring prompts and layouts |
+| Speed | INT8 projections and INT8 Q/K attention at 16,384+ positions | Exploring prompts and layouts |
 
 Both modes use the same INT8 ConvRot checkpoint. Switching modes does not require the BF16 model download.
 
@@ -70,7 +70,7 @@ scripts/build.sh --test
 build/xe-imagen options
 ```
 
-Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks 78 kernel entry points on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
+Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks 80 kernel entry points on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
 
 ### Optional visual search build
 
@@ -237,6 +237,8 @@ R=$(mktemp -d "$ROOT/outputs/imagen.XXXXXXXX")
 build/xe-imagen generate "$M" @embedded "$R/cover" --structured tools/imagegen/poster.json --seed 1977
 build/xe-imagen generate "$M" @embedded "$R/batch" --jobs tools/imagegen/workloads.json --mode speed
 ```
+
+For [short sampling benchmarks](docs/IMAGEGEN-EXPERIMENT.md#short-sampling-benchmarks), use `bench-sampling` to time a few Euler steps with the full schedule and skip image decoding.
 
 See the [technical guide](docs/IMAGEGEN-EXPERIMENT.md) for image editing, masks, pixel snapback, Magic Prompt, sampler controls, comparison tools and historical B70 measurements.
 

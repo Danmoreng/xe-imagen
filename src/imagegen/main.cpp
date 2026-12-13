@@ -123,6 +123,16 @@ int main(int argc, char** argv) try {
         return magic(argv[2],argv[3],argv[4],argv[5],argc-6,argv+6);
     if (cmd == "snapback" && argc >= 5)
         return postprocess(argv[2],argv[3],argv[4],argc-5,argv+5);
+    if (cmd == "bench-sampling" && argc >= 7) {
+        size_t count = 0;
+        const auto end = argv[4] + std::strlen(argv[4]);
+        auto [p, ec] = std::from_chars(argv[4],end,count);
+        if (p != end || ec != std::errc{} || count == 0)
+            throw std::invalid_argument("expected a positive sampling count");
+        std::string digest;
+        auto jobs = read_requests(argc-5,argv+5,digest);
+        return generate(argv[2],argv[3],{},std::move(jobs),digest,false,{},false,nullptr,false,count);
+    }
     if ((cmd == "generate" && argc >= 7) || (cmd == "inspect" && argc >= 5)) {
         const bool preview = cmd == "inspect";
         const int offset = preview ? 3 : 5;
@@ -166,6 +176,7 @@ int main(int argc, char** argv) try {
     }
     std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --prompt TEXT [--mode quality|speed] [--seed N] [--width W --height H]\n"
                  "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --jobs FILE.json [--mode quality|speed]\n"
+                 "       xe-imagen bench-sampling MANIFEST KERNEL_DIR COUNT --prompt TEXT [--steps N] [--mode speed|quality]\n"
                  "       xe-imagen inspect MANIFEST --prompt-file TEXT_FILE [--sampler NAME --scheduler NAME --steps N]\n"
                  "       xe-imagen magic MANIFEST KERNEL_DIR LORA NEW_DIR --prompt TEXT [--image FILE] [--mode quality|speed|reference] [--text-precision auto|bf16|w8a16|w8a8|legacy] [--temperature 0 --draft auto|off|lookup|dflash|hybrid [--dflash FILE] [--draft-tokens 1..7]]\n"
                  "       xe-imagen snapback EDIT.png REFERENCE.png NEW.png [--mask FILE --mask-channel red]\n"

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accelerate long sequences in Speed with per-head INT8 Q/K attention using existing scratch storage.
+- Add `bench-sampling` for timing the first Euler steps of a full schedule without decoding an image.
 - Generate images up to 16,777,216 pixels, including 4096 × 4096, with automatic tiled VAE encoding and decoding.
 - Adapt the text-encoder cache to the available GPU memory and report tile progress and memory use per job.
 - Add a high-resolution benchmark and report RGB SSIM and mean absolute error against ComfyUI.

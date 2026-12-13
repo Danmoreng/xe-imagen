@@ -297,7 +297,8 @@ struct Solver {
         v = gpu.l0_.alloc_device(ws.pixels*2);
     }
     Latent run(const Resident& weights, const SafetensorsStore& dit, Request& job, const EncodedImages& images,
-               Context& positive, Context& negative, const Latent& draw, uint64_t& uploads) {
+               Context& positive, Context& negative, const Latent& draw, uint64_t& uploads,
+               size_t sample_count, std::vector<double>& times) {
         auto& runtime = gpu.l0_;
         const auto& p = job.schedule;
         const auto total = p.sampler == "dpm_adaptive" ? 0 : p.eval_sigmas.size();
@@ -317,10 +318,20 @@ struct Solver {
             L0Runtime::DmaUnwindGuard guard(runtime);
             runtime.h2d(x,z.data(),bytes);
             const auto before = runtime.image_h2d_bytes_;
-            for (size_t i = 0; i < p.eval_sigmas.size(); ++i) {
+            // Keep the entire schedule and all precomputed conditioning intact.
+            const size_t count = sample_count ? sample_count : p.eval_sigmas.size();
+            if (sample_count) {
+                times.reserve(count);
+                runtime.sync();
+            }
+            for (size_t i = 0; i < count; ++i) {
+                if (sample_count) runtime.ts_begin();
+                const auto tick = sample_count ? Clock::now() : Clock::time_point{};
                 evaluate(positive,i);
                 predict.advance(int(n),x,v,p.sigmas[i],p.sigmas[i+1]);
                 runtime.sync();
+                if (sample_count) times.push_back(elapsed_ms(tick));
+                if (sample_count) runtime.ts_dump("Euler step",times.back());
                 ObserveJob::report(Phase::sampling,i+1,total);
             }
             uploads = runtime.image_h2d_bytes_-before;
@@ -561,6 +572,7 @@ struct ImageState {
         mode = next;
         gpu.qkv_quant = gpu.qkv_prefill = gpu.gu_w8 = gpu.down_quant = nullptr;
         gpu.norm_quant = gpu.speed_attention = nullptr;
+        gpu.pack_qk = gpu.attention_i8 = nullptr;
         if (mode == 1) return;
         if (!tiers) tiers = rt.load_module(kernels,"qwen4_i8_tiers");
         gpu.qkv_quant = rt.get_kernel(gpu.image,"id46_qkv_quant");
@@ -572,6 +584,10 @@ struct ImageState {
                 gpu.norm_quant = rt.get_kernel(gpu.image,"id46_norm_quant");
             if (gpu.shared_attention && !std::getenv("XE_IMAGEGEN_NO_FAST_ATTN"))
                 gpu.speed_attention = rt.get_kernel(gpu.image,"id46_attention_speed");
+            if (gpu.speed_attention && !std::getenv("XE_IMAGEGEN_NO_I8_ATTN")) {
+                gpu.pack_qk = rt.get_kernel(gpu.image,"id46_pack_qk");
+                gpu.attention_i8 = rt.get_kernel(gpu.image,"id46_attention_i8");
+            }
         }
     }
 
@@ -602,15 +618,23 @@ void ImageCache::make_room(uint64_t bytes) {
 
 int generate(const fs::path& manifest, const std::string& kernels, const fs::path& output,
              std::vector<Request> jobs, const std::string& jobs_hash, bool preview,
-             const std::function<uint64_t(uint64_t)>& retain_magic, bool quiet, ImageCache* persistent, bool preload) {
+             const std::function<uint64_t(uint64_t)>& retain_magic, bool quiet, ImageCache* persistent, bool preload, size_t sample_count) {
     const auto begin = Clock::now();
     check(!jobs.empty(), "missing image jobs");
+    if (sample_count) {
+        const auto& job = jobs.front();
+        check(jobs.size()==1 && !persistent && !preload && !preview && job.magic_lora.empty() &&
+              job.reference.empty() && job.init.empty() && job.noise_mask.empty() &&
+              job.schedule.sampler=="euler" && !job.needs_negative(),
+              "bench-sampling requires one text-to-image Euler job at CFG 1");
+        check(sample_count<=job.schedule.eval_sigmas.size(),"sampling count exceeds the schedule");
+    }
     const auto& mode = jobs.front().mode;
     const bool speed = mode == "speed";
     bool qkv_int8 = speed;
     // Explicit mode wins over the older QKV-only experiment.
     if (!preview) {
-        if (!preload) check_output(output);
+        if (!preload && !sample_count) check_output(output);
         if (const auto* legacy = std::getenv("XE_IMAGEGEN_QKV_INT8"); legacy && mode.empty()) {
             check(std::string_view(legacy) == "0" || std::string_view(legacy) == "1",
                   "XE_IMAGEGEN_QKV_INT8 must be 0 or 1");
@@ -692,7 +716,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     check(inventory.at("manifest_sha256").as_str() == key.front(),"manifest changed during preflight");
     check(inventory.at("precision").as_str() == "int8_convrot","requires INT8 ConvRot checkpoints");
     ws.admit(doc.at("profile"), inventory.at("bf16_expanded"),speed);
-    if (!created && !preload) check(fs::create_directories(output),"cannot create run directory");
+    if (!created && !preload && !sample_count) check(fs::create_directories(output),"cannot create run directory");
     const double preflight_ms = elapsed_ms(begin)-rewrite_ms;
     const auto device_start = Clock::now();
     ObserveJob::report(Phase::loading);
@@ -824,7 +848,18 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
         const auto load_ms = elapsed_ms(load);
         const auto sample = Clock::now();
         uint64_t loop_uploads = 0;
-        auto z = solver.run(*weights,dit,job,images,positive,negative,draw,loop_uploads);
+        std::vector<double> times;
+        auto z = solver.run(*weights,dit,job,images,positive,negative,draw,loop_uploads,sample_count,times);
+        if (sample_count) {
+            check(versions()==key,"model files changed during benchmark");
+            check(times.size()==sample_count,"missing Euler measurements");
+            std::cout << '{' << describe(job,ids,neg,draw)
+                      << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
+                      << ",\"int8_attention\":" << std::boolalpha << gpu.use_i8_attention(gpu.rows)
+                      << ",\"rows\":" << gpu.rows << ",\"in_loop_upload_bytes\":" << loop_uploads
+                      << ",\"latent_sha256\":\"" << hash_bytes(z.data(),z.size()*sizeof(float)) << "\"}\n";
+            return 0;
+        }
         const auto denoise_ms = elapsed_ms(sample);
         const auto decode = Clock::now();
         ObserveJob::report(Phase::decoding);
@@ -866,6 +901,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             << ",\"qkv_int8\":" << bool(gpu.qkv_prefill) << ",\"ffn_int8\":" << speed
             << ",\"silu_table\":" << bool(gpu.silu_values)
             << ",\"norm_quant\":" << bool(gpu.norm_quant)
+            << ",\"int8_attention\":" << gpu.use_i8_attention(gpu.rows)
             << ",\"fast_attention\":" << bool(gpu.speed_attention && gpu.use_shared_attention(gpu.rows))
             << ",\"fast_attention_positive\":" << bool(gpu.speed_attention &&
                 gpu.use_shared_attention(positive.prefix + int(draw.size()/128)))

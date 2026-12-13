@@ -109,7 +109,13 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     l0_.launch(rotate, block_rope ? n*36 : n, block_rope ? 1 : 18, block_rope ? 1 : 2, 16, 1, 1, qkv,
                dev.at("attention.norm_q.weight"), dev.at("attention.norm_k.weight"), rope);
     constexpr int attn_sg = 16, queries = attn_sg * 8;
-    if (use_shared_attention(n))
+    if (use_i8_attention(n)) {
+        // The QKV projection has consumed the quantized activations. Reuse
+        // their FFN-sized storage until the output projection needs it again.
+        static_assert(18ULL*130*4*(16384+15) <= 16384ULL*ffn);
+        l0_.launch(pack_qk,(n+15)/16,18,1,256,1,1,qkv,activation_codes,n);
+        l0_.launch(attention_i8,(n+queries-1)/queries,18,1,attn_sg*16,1,1,qkv,a,n,activation_codes);
+    } else if (use_shared_attention(n))
         l0_.launch(speed_attention ? speed_attention : shared_attention,
                    (n+queries-1)/queries, 18, 1, attn_sg*16, 1, 1, qkv, a, n);
     else

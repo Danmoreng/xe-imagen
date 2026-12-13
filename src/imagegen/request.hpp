@@ -47,6 +47,6 @@ int postprocess(const std::filesystem::path& image, const std::filesystem::path&
 int generate(const std::filesystem::path& manifest, const std::string& kernels,
              const std::filesystem::path& output, std::vector<Request> jobs, const std::string& jobs_hash, bool preview,
              const std::function<uint64_t(uint64_t)>& retain_magic = {}, bool quiet = false,
-             ImageCache* persistent = nullptr, bool preload = false);
+             ImageCache* persistent = nullptr, bool preload = false, size_t sample_count = 0);
 
 } // namespace xe2::imagegen

@@ -62,6 +62,28 @@ Open [the layout editor](../tools/imagegen/layout.html) directly in a modern bro
 | `--encoder-mode` | Quality uses `tiled`. Speed selects `xmx` for positive prompts of 128 or more tokens and `tiled` for shorter prompts. An explicit choice takes precedence. The `tiled` path shares inputs across eight columns while preserving the original FP32 sum order. `reference` runs the original single-column kernel. `xmx` splits each activation into two BF16 terms and uses two FP32 accumulators. It is faster for long prompts and can change image details at the same seed. This option applies to the diffusion text features only. |
 | `--jobs FILE` | Ordered JSON array of up to 1024 requests, one image at a time. Use underscore keys such as `prompt_file` and `s_noise`. Paths are relative to the list. Use `reference` for a path or array of paths. `structured` takes an object. `name` is an optional filename label. |
 
+### Short sampling benchmarks
+
+`bench-sampling` times the first **COUNT** Euler updates on the original schedule. For example, the following command runs two of twelve steps. It keeps all twelve timesteps for conditioning and uses the same starting noise as a full render.
+
+```sh
+build/xe-imagen bench-sampling "$M" @embedded 2 --mode speed \
+    --prompt 'A blue ceramic bowl on a table' --seed 71253 \
+    --width 4096 --height 4096 --sampler euler --steps 12
+```
+
+- Supply one text-to-image job, CFG 1, without image inputs or Magic Prompt. Use a single-entry `--jobs` file for an exact replay. The requested count cannot exceed the number of Euler evaluations.
+- The last line of stdout is JSON. The result includes the complete schedule, actual attention length (`rows`), `samples_ms` in execution order, the selected `int8_attention` path and a SHA-256 digest of the final FP32 latent. Check token IDs, schedule and initial noise before comparing runs. The latent digest tests exact equality only at the same stopping point.
+- Each interval starts before the denoiser and ends after the synchronized Euler update. Model setup, prompt conditioning and latent transfer are outside those intervals. The first step can include lazy initialization. The command skips VAE decoding and PNG output. Use a full render for visual comparisons and end-to-end timing.
+- Set `XE_SERVE_TS_PROFILE=1` to print per-kernel GPU statistics for each measured step on stderr. Profiling adds overhead. Use matching settings for both runs. A private, trusted `XE_IMAGEGEN_VERIFIED_CACHE` directory can reduce repeated checkpoint verification time.
+- For a Speed control run set `XE_IMAGEGEN_NO_I8_ATTN=1`. This keeps the original BF16 attention products alongside the existing INT8 projection kernels. Run each comparison in a fresh process with exclusive GPU access.
+
+#### Long sequences in Speed
+
+Starting at 16,384 joint positions (text, image and any references), Speed quantizes the rotated Q and K vectors independently per head and token. Each 256-channel vector has one FP32 scale. XMX computes the integer dot products, then the kernel restores both scales before online softmax. V and the probability products remain BF16 with FP32 accumulation. The kernel attends to the entire sequence.
+
+The packed planes and scales use the existing FFN activation buffer between the QKV and output projections. They require 9,360 bytes per row including scales, rounded up to groups of 16 rows. The allocation already reserves 12,288 bytes per row. The threshold is conservative and the crossover can depend on the input. Quality keeps BF16 attention throughout. Results can change at the same seed when Speed crosses the threshold.
+
 ### High-resolution memory use
 
 The transformer processes the full image in one pass per solver evaluation. A 4096 × 4096 output has 65,536 spatial positions. Attention cost grows quadratically with sequence length. Additional references, long schedules or guidance can still exceed the device budget or the single-allocation limit.

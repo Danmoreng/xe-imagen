@@ -1180,38 +1180,85 @@ SG16 kernel void id46_packed_swiglu(
 // Local size 256, one workgroup per (128 queries, head). Each of the
 // 16 subgroups loads 16 channels from 16 K and V rows. Keep all subgroups
 // active for the barrier, including those outside the partial query tile.
+// Quantize rotated Q and K independently per token and head. V remains BF16.
+__attribute__((reqd_work_group_size(256,1,1)))
+SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int rows) {
+    const int sg = get_sub_group_id();
+    const int head = get_group_id(1);
+    const int t = get_group_id(0)*16 + sg;
+    const int pitch = (rows+15)&~15;
+    // 64 dwords per row for each of Q and K plus one scale for each.
+    // Replicate the last row in padding. The attention mask excludes it.
+    global uint* dst = kv + head*pitch*130;
+    for (int k=0; k<2; ++k) {
+        global float* scale = (global float*)(dst+(128+k)*pitch);
+        float x[16], amax = 0.0f;
+        global const ushort* src = qkv + min(t,rows-1)*PITCH + head*256 + k*D;
+        ushort b[16];
+        vstore8(intel_sub_group_block_read_us8(src),0,b);
+        vstore8(intel_sub_group_block_read_us8(src+128),1,b);
+        #pragma unroll
+        for (int i=0; i<16; ++i) {
+            x[i] = expand_bf(b[i]);
+            amax = fmax(amax,fabs(x[i]));
+        }
+        const float s = fmax(sub_group_reduce_max(amax),1e-12f)/127.0f;
+        char c[16];
+        #pragma unroll
+        for (int i=0; i<16; ++i) c[i] = convert_char_sat_rte(x[i]/s);
+        global uchar* out = (global uchar*)(dst+(k*pitch+t)*64);
+        intel_sub_group_block_write_uc8(out,as_uchar8(vload8(0,c)));
+        intel_sub_group_block_write_uc8(out+128,as_uchar8(vload8(1,c)));
+        if (!get_sub_group_local_id()) scale[t] = s;
+    }
+}
+
 // Keep the full attention grid in both modes. Speed uses the Xe2 text
 // kernel's base-2 exponential on centered logits. Quality retains exp().
 static inline void id46_attention_tiles(
-    global const ushort* qkv, global ushort* out, int rows, int fast,
+    global const ushort* qkv, global ushort* out, int rows, int fast, int i8, global const uint* packed,
     local uint (*keys)[16][128], local uint (*values)[16][128]
 ) {
     const int q0 = (get_group_id(0) * (get_local_size(0)/16) + get_sub_group_id()) * 8;
     const int h = get_group_id(1) * 256;
     const int lane = get_sub_group_local_id();
     const int sg = get_sub_group_id();
+    // Each head owns two padded byte planes and two FP32 scale vectors.
+    const int pitch = (rows+15)&~15;
+    global const uint* qs = i8 ? packed + get_group_id(1)*pitch*130 : 0;
+    global const uint* ks = i8 ? qs + pitch*64 : 0;
+    global const float* scale = i8 ? (global const float*)(qs + pitch*128) : 0;
+    // The last group must keep inactive subgroups participating in barriers.
+    float8 sq = i8 ? vload8(0,scale+min(q0,pitch-8))*0.0625f : (float8)(0);
     short8 q[16];
     float8 result[16];
     #pragma unroll
-    for (int d = 0; d < 16; d += 2) {
+    for (int d = 0; d < (i8 ? 8 : 16); d += 2) {
         ushort tile[16];
-        intel_sub_group_2d_block_read_16b_8r16x2c((global void*)(qkv + h),
+        if (i8)
+            intel_sub_group_2d_block_read_16b_8r16x2c((global void*)qs,
+                256, rows, 256, (int2)(d*16, min(q0, rows-1)), tile);
+        else intel_sub_group_2d_block_read_16b_8r16x2c((global void*)(qkv + h),
             2*256, rows, 2*PITCH, (int2)(d*16, min(q0, rows-1)), tile);
         #pragma unroll
         for (int i = 0; i < 2; ++i) {
             q[d+i] = as_short8(vload8(i, tile));
-            result[d+i] = (float8)(0);
         }
     }
+    #pragma unroll
+    for (int d=0; d<16; ++d) result[d] = (float8)(0);
     float8 maximum = (float8)(-INFINITY), sum = (float8)(0);
     {
         const int t = 0;
         uint key[8], val[8];
-        intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
+        if (i8) {
+            if (sg<8) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)ks,
+                256, rows, 256, (int2)(8*sg, t), key);
+        } else intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
             2*PITCH, rows, 2*PITCH, (int2)((D+h)/2 + 8*sg, t), key);
         intel_sub_group_2d_block_read_transform_16b_16r16x1c((global void*)qkv,
             2*PITCH, rows, 2*PITCH, (int2)(2*D+h + 16*sg, t), val);
-        intel_sub_group_block_write8(keys[0][sg], vload8(0, key));
+        if (!i8 || sg<8) intel_sub_group_block_write8(keys[0][sg], vload8(0, key));
         intel_sub_group_block_write8(values[0][sg], vload8(0, val));
     }
     __attribute__((opencl_unroll_hint(1)))
@@ -1221,28 +1268,46 @@ static inline void id46_attention_tiles(
         // overlap the barrier. The last iteration discards this load.
         const int ahead = min(t + 16, rows - 1);
         uint key[8], val[8];
-        intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
+        if (i8) {
+            if (sg<8) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)ks,
+                256, rows, 256, (int2)(8*sg, ahead), key);
+        } else intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
             2*PITCH, rows, 2*PITCH, (int2)((D+h)/2 + 8*sg, ahead), key);
         intel_sub_group_2d_block_read_transform_16b_16r16x1c((global void*)qkv,
             2*PITCH, rows, 2*PITCH, (int2)(2*D+h + 16*sg, ahead), val);
         // Wait for this bank to be ready and all readers of the other
         // bank to finish before writing the next K/V tile there.
         barrier(CLK_LOCAL_MEM_FENCE);
-        intel_sub_group_block_write8(keys[bank ^ 1][sg], vload8(0, key));
+        if (!i8 || sg<8) intel_sub_group_block_write8(keys[bank ^ 1][sg], vload8(0, key));
         intel_sub_group_block_write8(values[bank ^ 1][sg], vload8(0, val));
-        // Subgroups 0 to 7 prefetch K, 8 to 15 prefetch V. Each
-        // subgroup requests 16 rows of 32 contiguous BF16 values.
-        const int px = D + h + (sg & 7)*32 + (sg >= 8 ? D : 0);
         const int py = min(t + 32, rows - 1);
-        intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)qkv,
-            2*PITCH, rows, 2*PITCH, (int2)(px, py));
         float8 score = (float8)(0);
-        #pragma unroll
-        for (int d = 0; d < 16; ++d) {
-            const int8 k = as_int8(intel_sub_group_block_read8(keys[bank][d]));
-            score = intel_sub_group_bf16_bf16_matrix_mad_k16(q[d], k, score);
+        if (i8) {
+            // Eight subgroups cover V, four cover the half-width K plane.
+            if (sg<8)
+                intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)qkv,
+                    2*PITCH, rows, 2*PITCH, (int2)(2*D+h+sg*32,py));
+            else if (sg<12)
+                intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)ks,
+                    256, rows, 256, (int2)((sg-8)*32,py));
+            int8 dot = 0;
+            #pragma unroll
+            for (int d=0; d<8; ++d) {
+                const int8 k = as_int8(intel_sub_group_block_read8(keys[bank][d]));
+                dot = intel_sub_group_i8_i8_matrix_mad_k32(q[d], k, dot);
+            }
+            score = convert_float8(dot)*(sq*scale[pitch+t+lane]);
+        } else {
+            const int px = D + h + (sg & 7)*32 + (sg >= 8 ? D : 0);
+            intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)qkv,
+                2*PITCH, rows, 2*PITCH, (int2)(px, py));
+            #pragma unroll
+            for (int d=0; d<16; ++d) {
+                const int8 k = as_int8(intel_sub_group_block_read8(keys[bank][d]));
+                score = intel_sub_group_bf16_bf16_matrix_mad_k16(q[d], k, score);
+            }
+            score *= 0.0625f;
         }
-        score *= 0.0625f;
         if (t + 16 > rows)
             score = select(score, (float8)(-INFINITY), (int8)(-(t + lane >= rows)));
         // For most tiles no query sets a new running maximum. Then
@@ -1288,7 +1353,7 @@ SG16 kernel void id46_attention_slm(
     // Each subgroup writes a contiguous 16x8 dword panel in DPAS lane order.
     local uint keys[2][16][128] __attribute__((aligned(64)));
     local uint values[2][16][128] __attribute__((aligned(64)));
-    id46_attention_tiles(qkv, out, rows, 0, keys, values);
+    id46_attention_tiles(qkv, out, rows, 0, 0, 0, keys, values);
 }
 
 __attribute__((reqd_work_group_size(256,1,1)))
@@ -1298,7 +1363,17 @@ SG16 kernel void id46_attention_speed(
     // Each subgroup writes a contiguous 16x8 dword panel in DPAS lane order.
     local uint keys[2][16][128] __attribute__((aligned(64)));
     local uint values[2][16][128] __attribute__((aligned(64)));
-    id46_attention_tiles(qkv, out, rows, 1, keys, values);
+    id46_attention_tiles(qkv, out, rows, 1, 0, 0, keys, values);
+}
+
+__attribute__((reqd_work_group_size(256,1,1)))
+SG16 kernel void id46_attention_i8(
+    global const ushort* qkv, global ushort* out, int rows, global const uint* packed
+) {
+    // Each subgroup writes a contiguous 16x8 dword panel in DPAS lane order.
+    local uint keys[2][16][128] __attribute__((aligned(64)));
+    local uint values[2][16][128] __attribute__((aligned(64)));
+    id46_attention_tiles(qkv, out, rows, 1, 1, packed, keys, values);
 }
 
 // View each 4608-channel row as 18 rows of 256 BF16 elements. Subgroup

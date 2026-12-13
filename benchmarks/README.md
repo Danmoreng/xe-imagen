@@ -56,9 +56,28 @@ node benchmarks/chart.mjs
 
 The chart script validates the ordered workload and its digest, then regenerates the SVG from the recorded measurements. It does not run inference.
 
+## Speed with INT8 attention
+
+We reran the [high-resolution workload](highres.json) on the same B70 after enabling INT8 Q/K attention for long sequences. The reference PNGs, Quality results and previous Speed run come from the [original comparison](highres-b70.json) below. Times include PNG output. Both SSIM columns and the new MAE column use ComfyUI as the reference.
+
+| Output | Previous Speed (s) | New Speed (s) | Saved vs previous | Saved vs ComfyUI | Previous SSIM | New SSIM | New MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2048 × 2048 | 51.74 | 45.55 | 12.0% | 43.8% | 0.9930 | 0.9952 | 0.86 |
+| 4096 × 4096 | 560.44 | 449.72 | 19.8% | 29.5% | 0.9219 | 0.9209 | 7.59 |
+
+Each row uses one timed run following a separate warm-up. These two examples do not predict similarity on other prompts. The warm-up at 1024 × 1024 takes the existing path. Its RGB hash matched the previous run. The same 2048 × 2048 image was also rendered in a separate two-job check and produced the same PNG bytes.
+
+We first [timed one Euler step](../docs/IMAGEGEN-EXPERIMENT.md#short-sampling-benchmarks) of the portrait with the original 12-step schedule. The GPU profile recorded 38.63 s in attention across 34 blocks. With INT8 Q/K this fell to 29.22 s plus 0.26 s for packing. The synchronized step took 45.41 s before and 36.02 s after. The full timings above are independent renders without profiling.
+
+Comparing the two Speed outputs directly gives 0.9913 SSIM at 2048 × 2048 and 0.9425 at 4096 × 4096. A separate Quality regression check reproduced both the 1024 × 1024 warm-up PNG and the 2048 × 2048 lake PNG byte for byte. The 4096 × 4096 Quality result is from the earlier run.
+
+The first three Euler updates of the lake took 12.13 s with the control and 10.63 s with INT8 Q/K, a 12.3% reduction. Both used the same executable and all twelve scheduled timesteps. The full render saved 12.0%. The first-step and three-step probes exclude model setup, decoding and PNG output.
+
+[Measurements and first-step hashes](speed-b70.json) use the same checks as the original comparison. To repeat the control on the current build, set `XE_IMAGEGEN_NO_I8_ATTN=1` for the Speed process, then repeat with the variable unset. For both runs, follow the [high-resolution instructions](#reproduce-the-high-resolution-run) and use separate output directories.
+
 ## High resolution
 
-This separate run on 13 December 2026 used a 1024 × 1024 mug for warm-up, a 2048 × 2048 lake and a 4096 × 4096 portrait. Each mode generated each image once. Times are seconds through PNG output. Savings and RGB similarity use the matching ComfyUI image. MAE is the mean absolute difference per channel on a 0–255 scale.
+The original run before INT8 Q/K attention on 13 December 2026 used a 1024 × 1024 mug for warm-up, a 2048 × 2048 lake and a 4096 × 4096 portrait. Each mode generated each image once. Times are seconds through PNG output. Savings and RGB similarity use the matching ComfyUI image. MAE is the mean absolute difference per channel on a 0–255 scale.
 
 | Output | ComfyUI | Quality | Saved | SSIM | MAE | Speed | Saved | SSIM | MAE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

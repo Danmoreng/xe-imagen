@@ -373,6 +373,42 @@ void attention(Device& gpu, int rows, std::mt19937& rng) {
     l0_.d2h(output.data(), gpu.h, count*2);
     l0_.sync();
     require(compare(output,ref).relative_l2 < 0.001, "speed attention drift");
+    // Also cover partial groups and both sides of the 16-key tile boundary
+    // for the long-context kernel, independent of the production crossover.
+    if (rows==1 || rows==127 || rows==128 || rows==129 || rows==4096 || rows==5149) {
+        const auto pack = l0_.get_kernel(gpu.image,"id46_pack_qk");
+        const auto i8 = l0_.get_kernel(gpu.image,"id46_attention_i8");
+        const size_t bytes = size_t((rows+15)&~15)*18*130*4;
+        std::vector<int8_t> packed(bytes);
+        auto* scratch = l0_.alloc_device(bytes);
+        l0_.launch(pack,(rows+15)/16,18,1,256,1,1,gpu.qkv,scratch,rows);
+        l0_.launch(i8,(rows+127)/128,18,1,256,1,1,gpu.qkv,gpu.h,rows,scratch);
+        l0_.d2h(packed.data(),scratch,bytes);
+        l0_.d2h(output.data(),gpu.h,count*2);
+        l0_.sync();
+        l0_.free_device(scratch,bytes);
+        // Check the scale and byte order independently, including replicated
+        // tail rows that are masked by the attention kernel.
+        for (int h : {0, 9, 17}) for (int k : {0,1}) {
+            const int pitch = (rows+15)&~15;
+            const size_t base = size_t(h)*pitch*130*4;
+            for (int r : {0,rows/2,rows-1,pitch-1}) {
+                const auto* src = input.data()+(3*std::min(r,rows-1)+k)*hidden+h*256;
+                const auto* dst = packed.data()+base+(k*pitch+r)*256;
+                float scale;
+                std::memcpy(&scale,packed.data()+base+((128+k)*pitch+r)*4,4);
+                float expected = 1e-12f;
+                for (int d=0; d<256; ++d)
+                    expected = std::max(expected,std::abs(from_bf16(src[d])));
+                expected /= 127.f;
+                require(scale == expected, "wrong attention vector scale");
+                for (int d=0; d<256; ++d)
+                    require(dst[d] == std::nearbyint(from_bf16(src[d])/expected), "wrong attention byte");
+            }
+        }
+        const auto error = compare(output,ref).relative_l2;
+        require(error < 0.02, "INT8 attention drift");
+    }
 }
 
 // All 65,280 finite BF16 encodings, including subnormals and both zeros.
@@ -651,7 +687,7 @@ int main(int argc, char** argv) try {
         }
     }
     if (q8) std::cout << "PASS 4 QKV and FFN W8A8 checks (H256, VNNI and scaled integer products)\n";
-    std::cout << "PASS 65280 SiLU table values, 18 H256 imports with both projection tiles, 30 attention comparisons (Quality exact, Speed L2 < 0.001), 2 Q/K rotations, 10 SwiGLU, "
+    std::cout << "PASS 65280 SiLU table values, 18 H256 imports with both projection tiles, 30 attention comparisons (Quality exact, Speed L2 < 0.001), 12 INT8 QK checks (L2 < 0.02), 2 Q/K rotations, 10 SwiGLU, "
                  "24 residual, 8 fused INT8 norm and pre-norm checks (exact BF16), 32 encoder checks (exact FP32)\n";
     return 0;
 } catch (const std::exception& e) {

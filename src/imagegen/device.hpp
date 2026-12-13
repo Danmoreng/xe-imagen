@@ -42,6 +42,8 @@ struct Device {
     ze_kernel_handle_t qkv_quant = nullptr, qkv_prefill = nullptr;
     ze_kernel_handle_t gu_w8 = nullptr, down_quant = nullptr;
     ze_kernel_handle_t norm_quant = nullptr, speed_attention = nullptr;
+    ze_kernel_handle_t pack_qk = nullptr, attention_i8 = nullptr;
+    bool use_i8_attention(int n) const { return attention_i8 && n >= 16384; }
     void* activation_codes = nullptr;
     void* activation_scales = nullptr;
     bool prepared_mods = false;
