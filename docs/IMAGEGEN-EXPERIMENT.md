@@ -73,16 +73,22 @@ build/xe-imagen bench-sampling "$M" @embedded 2 --mode speed \
 ```
 
 - Supply one text-to-image job, CFG 1, without image inputs or Magic Prompt. Use a single-entry `--jobs` file for an exact replay. The requested count cannot exceed the number of Euler evaluations.
-- The last line of stdout is JSON. The result includes the complete schedule, actual attention length (`rows`), `samples_ms` in execution order, the selected `int8_attention` path and a SHA-256 digest of the final FP32 latent. Check token IDs, schedule and initial noise before comparing runs. The latent digest tests exact equality only at the same stopping point.
+- The last line of stdout is JSON. The result includes the complete schedule, actual attention length (`rows`), `samples_ms` in execution order, the active `int8_attention` (Q/K) and `int8_value` paths and a SHA-256 digest of the final FP32 latent. Check token IDs, schedule and initial noise before comparing runs. The latent digest tests exact equality only at the same stopping point.
 - Each interval starts before the denoiser and ends after the synchronized Euler update. Model setup, prompt conditioning and latent transfer are outside those intervals. The first step can include lazy initialization. The command skips VAE decoding and PNG output. Use a full render for visual comparisons and end-to-end timing.
 - Set `XE_SERVE_TS_PROFILE=1` to print per-kernel GPU statistics for each measured step on stderr. Profiling adds overhead. Use matching settings for both runs. A private, trusted `XE_IMAGEGEN_VERIFIED_CACHE` directory can reduce repeated checkpoint verification time.
 - For a Speed control run set `XE_IMAGEGEN_NO_I8_ATTN=1`. This keeps the original BF16 attention products alongside the existing INT8 projection kernels. Run each comparison in a fresh process with exclusive GPU access.
 
 #### Long sequences in Speed
 
-Starting at 16,384 joint positions (text, image and any references), Speed quantizes the rotated Q and K vectors independently per head and token. Each 256-channel vector has one FP32 scale. XMX computes the integer dot products, then the kernel restores both scales before online softmax. V and the probability products remain BF16 with FP32 accumulation. The kernel attends to the entire sequence.
+Starting at 16,384 joint positions (text, image and any references), Speed quantizes the rotated Q and K vectors independently per head and token. Each 256-channel vector has one FP32 scale. XMX computes the integer dot products, then the kernel restores both scales before online softmax. By default, V and the probability products remain BF16 with FP32 accumulation. The kernel attends to the entire sequence.
 
 The packed planes and scales use the existing FFN activation buffer between the QKV and output projections. They require 9,360 bytes per row including scales, rounded up to groups of 16 rows. The allocation already reserves 12,288 bytes per row. The threshold is conservative and the crossover can depend on the input. Quality keeps BF16 attention throughout. Results can change at the same seed when Speed crosses the threshold.
+
+#### Experimental INT8 values
+
+Set `XE_IMAGEGEN_I8_V=1` before starting a Speed process to test INT8 V at the same 16,384-position threshold on G31. Quality, shorter inputs and runs with `XE_IMAGEGEN_NO_I8_ATTN` or `XE_IMAGEGEN_NO_FAST_ATTN` use the existing paths. Leave the variable unset to restore BF16 V. The option can change lighting and composition even at a fixed seed. See the [B70 comparison](../benchmarks/README.md#experimental-int8-values).
+
+The kernel reduces a peak per V channel across the sequence, then packs 32 rows at a time for XMX. The scan starts at the image end so a large text score cannot suppress small image weights early in the scan. The packer carries each channel’s rounding error to the next value within the same panel. The attention kernel carries the residual of each probability pair to the next panel and rescales it with the running maximum. It rounds centered exponential weights to unsigned bytes and applies the same weights to the normalization sum. Signed INT32 accumulators are rescaled when the running maximum increases. The weight range is limited for long sequences to keep the sum within the signed range. All positions participate. The V panels, partial peaks and scales reuse the attention output arena. Once the input panels are packed, the original QKV arena holds the attention result until the INT8 output projection consumes it.
 
 ### High-resolution memory use
 

@@ -43,7 +43,10 @@ struct Device {
     ze_kernel_handle_t gu_w8 = nullptr, down_quant = nullptr;
     ze_kernel_handle_t norm_quant = nullptr, speed_attention = nullptr;
     ze_kernel_handle_t pack_qk = nullptr, attention_i8 = nullptr;
-    bool use_i8_attention(int n) const { return attention_i8 && n >= 16384; }
+    ze_kernel_handle_t v_peaks = nullptr, v_scales = nullptr, pack_v = nullptr, attention_qkv = nullptr;
+    static constexpr int i8_min_rows = 16384;
+    bool use_i8_attention(int n) const { return attention_i8 && n >= i8_min_rows; }
+    bool use_i8_v(int n) const { return gu_w8 && attention_qkv && use_i8_attention(n); }
     void* activation_codes = nullptr;
     void* activation_scales = nullptr;
     bool prepared_mods = false;

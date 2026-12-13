@@ -386,7 +386,6 @@ void attention(Device& gpu, int rows, std::mt19937& rng) {
         l0_.d2h(packed.data(),scratch,bytes);
         l0_.d2h(output.data(),gpu.h,count*2);
         l0_.sync();
-        l0_.free_device(scratch,bytes);
         // Check the scale and byte order independently, including replicated
         // tail rows that are masked by the attention kernel.
         for (int h : {0, 9, 17}) for (int k : {0,1}) {
@@ -408,7 +407,72 @@ void attention(Device& gpu, int rows, std::mt19937& rng) {
         }
         const auto error = compare(output,ref).relative_l2;
         require(error < 0.02, "INT8 attention drift");
+        // Exercise both halves of a 32-key panel, including inactive lanes.
+        const int vp = (rows+31)&~31;
+        const size_t vbytes = size_t(hidden)*(vp+4*(1+(rows+255)/256));
+        std::vector<int8_t> v(vbytes);
+        auto* panel = l0_.alloc_device(vbytes);
+        l0_.launch(l0_.get_kernel(gpu.image,"id46_v_peaks"),(rows+255)/256,18,1,256,1,1,gpu.qkv,panel,rows);
+        l0_.launch(l0_.get_kernel(gpu.image,"id46_v_scales"),1,18,1,256,1,1,panel,rows);
+        l0_.launch(l0_.get_kernel(gpu.image,"id46_pack_v"),vp/32,18,1,256,1,1,gpu.qkv,panel,rows);
+        l0_.launch(l0_.get_kernel(gpu.image,"id46_attention_qkv"),(rows+127)/128,18,1,256,1,1,
+                   scratch,panel,gpu.qkv,rows);
+        l0_.d2h(v.data(),panel,vbytes);
+        l0_.d2h(output.data(),gpu.qkv,count*2);
+        l0_.sync();
+        l0_.free_device(scratch,bytes);
+        l0_.free_device(panel,vbytes);
+        for (int c : {0, 15, 16, 255, 256, 2331, hidden-1}) {
+            auto value = [&](int r) { return from_bf16(input[(3*r+2)*hidden+c]); };
+            float peak = 1e-12f;
+            for (int r=0; r<rows; ++r) peak = std::max(peak,std::abs(value(r)));
+            float scale;
+            std::memcpy(&scale,v.data()+vp*hidden+c*4,4);
+            require(scale == peak/127.f, "wrong V channel scale");
+            for (int t=0; t<vp; t+=32) {
+                float residual = 0;
+                for (int i=0; i<32; ++i) {
+                    const int r = t + i/2 + i%2*16;
+                    const int offset = (c/256*vp+t)*256 + c%256/16*512 +
+                                       i/4*64 + c%16*4 + i%4;
+                    float u = r<rows ? value(r)*(1.f/scale)+residual : 0.f;
+                    float expected = std::nearbyint(std::clamp(u,-127.f,127.f));
+                    residual = u-expected;
+                    require(v[offset] == expected, "wrong V interleave or padding");
+                }
+            }
+        }
+        const auto drift = compare(output,ref).relative_l2;
+        require(drift < 0.05, "INT8 QKV attention drift");
     }
+}
+
+// Uniform scores give every key the largest weight. At 70,001 positions
+// a fixed 254 x 127 product would overflow signed INT32. Submit one query
+// workgroup and one head to keep this linear in the sequence length.
+void attention_accumulator(Device& gpu) {
+    constexpr int n = 70001, pitch = (n+15)&~15, vp = (n+31)&~31;
+    static_assert(254LL*127*n > 2147483647);
+    auto& rt = gpu.l0_;
+    std::vector<uint32_t> zeros(130*pitch);
+    std::vector<uint32_t> panel(64*vp);
+    for (size_t i=0; i<panel.size(); ++i)
+        panel[i] = i%2 ? 0x81818181u : 0x7f7f7f7fu;
+    std::vector<float> scales(256,1.f);
+    std::vector<uint16_t> output(128*hidden);
+    constexpr size_t offset = size_t(vp)*hidden, bytes = offset+256*sizeof(float);
+    auto* v = static_cast<uint8_t*>(rt.alloc_device(bytes));
+    L0Runtime::DmaUnwindGuard guard(rt);
+    rt.h2d(gpu.qkv,zeros.data(),zeros.size()*4);
+    rt.h2d(v,panel.data(),panel.size()*4);
+    rt.h2d(v+offset,scales.data(),scales.size()*4);
+    rt.launch(rt.get_kernel(gpu.image,"id46_attention_qkv"),1,1,1,256,1,1,gpu.qkv,v,gpu.a,int(n));
+    rt.d2h(output.data(),gpu.a,output.size()*2);
+    rt.sync();
+    rt.free_device(v,bytes);
+    for (int r=0; r<128; ++r)
+        for (int c=0; c<256; ++c)
+            require(from_bf16(output[r*hidden+c]) == (c%2 ? -127.f : 127.f), "INT8 attention overflow");
 }
 
 // All 65,280 finite BF16 encodings, including subnormals and both zeros.
@@ -664,6 +728,8 @@ int main(int argc, char** argv) try {
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
     Device gpu(5400,argv[1]);
     silu_values(gpu);
+    attention_accumulator(gpu);
+    std::cout << "PASS long INT8 attention accumulator limits\n";
     std::mt19937 magic_rng(1977);
     magic_decode(gpu,magic_rng);
     magic_xmx(gpu,magic_rng);
@@ -687,7 +753,7 @@ int main(int argc, char** argv) try {
         }
     }
     if (q8) std::cout << "PASS 4 QKV and FFN W8A8 checks (H256, VNNI and scaled integer products)\n";
-    std::cout << "PASS 65280 SiLU table values, 18 H256 imports with both projection tiles, 30 attention comparisons (Quality exact, Speed L2 < 0.001), 12 INT8 QK checks (L2 < 0.02), 2 Q/K rotations, 10 SwiGLU, "
+    std::cout << "PASS 65280 SiLU table values, 18 H256 imports with both projection tiles, 30 attention comparisons (Quality exact, Speed L2 < 0.001), 12 INT8 QK checks (L2 < 0.02), 12 INT8 QKV checks (L2 < 0.05), 2 Q/K rotations, 10 SwiGLU, "
                  "24 residual, 8 fused INT8 norm and pre-norm checks (exact BF16), 32 encoder checks (exact FP32)\n";
     return 0;
 } catch (const std::exception& e) {

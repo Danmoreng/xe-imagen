@@ -33,6 +33,8 @@ One warm pass per configuration on the same B70, excluding one separate warm-up 
 | Quality (default) | BF16 | Final renders and comparisons |
 | Speed | INT8 projections and INT8 Q/K attention at 16,384+ positions | Exploring prompts and layouts |
 
+The [experimental INT8 V path](docs/IMAGEGEN-EXPERIMENT.md#experimental-int8-values) trades additional speed for visible changes at a fixed seed. It is off by default.
+
 Both modes use the same INT8 ConvRot checkpoint. Switching modes does not require the BF16 model download.
 
 ## Get started
@@ -70,7 +72,7 @@ scripts/build.sh --test
 build/xe-imagen options
 ```
 
-Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks 80 kernel entry points on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
+Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks 84 kernel entry points on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
 
 ### Optional visual search build
 

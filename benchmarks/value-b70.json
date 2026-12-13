@@ -1,0 +1,148 @@
+{
+  "gpu": "Intel(R) Arc(TM) Pro B70 Graphics",
+  "driver": "1.17.39758",
+  "model_revision": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "jobs_sha256": "febcfbbdba765923e717538c8fc462189d959858fb1129c5f2cd5775eab91a95",
+  "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+  "results": [
+    {
+      "name": "mountains",
+      "width": 2048,
+      "height": 2048,
+      "seed": 123456789,
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "probe": {
+        "rows": 16432,
+        "profiled": false,
+        "bf16_v": {
+          "samples_ms": [
+            3489.385727,
+            3570.732576,
+            3577.611241
+          ],
+          "latent_sha256": "d09796d28e834428947170659a0512e647c2076e9815f035c05d51a123d11821"
+        },
+        "int8_v": {
+          "samples_ms": [
+            3146.757367,
+            3216.162306,
+            3216.591613
+          ],
+          "latent_sha256": "b5414fa9599844e5c335ba981442b488acbc5a09127d27ecd2085b20ba99af63"
+        }
+      },
+      "comfy": {
+        "seconds": 81.00630791099684,
+        "denoise_s": 78.18624262999947,
+        "decode_s": 1.78863940500014,
+        "xpu_peak_bytes": 21446584320,
+        "rgb_sha256": "b37db258ec6ee9d865f449413295cb0fb23b10d600a10886192af78d619d8127"
+      },
+      "bf16_v": {
+        "seconds": 45.54736202,
+        "denoise_s": 42.74892958,
+        "decode_s": 2.446343469,
+        "ssim": 0.995186673516,
+        "mae": 0.862861394882,
+        "vae_tiles": 1,
+        "peak_device_bytes": 26448781382,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "2b8c667d3ebdd60563e40d1e374fe2d853816880297e33388dc075b23140f040"
+      },
+      "int8_v": {
+        "seconds": 41.24939038,
+        "denoise_s": 38.461569759999996,
+        "decode_s": 2.43960586,
+        "ssim": 0.94975469538,
+        "mae": 5.30780982971,
+        "vae_tiles": 1,
+        "peak_device_bytes": 26448781382,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "c9a8e1ee69a0fef8577e09e4f8a6f12e2a554ab92ce30ea0a5cb82aff067427c"
+      },
+      "initial_int8_v": {
+        "seconds": 40.11261205,
+        "denoise_s": 37.330925730000004,
+        "decode_s": 2.434690674,
+        "ssim": 0.873532990467,
+        "mae": 14.1570724646,
+        "vae_tiles": 1,
+        "peak_device_bytes": 26448781382,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "a755acebe705707a969d475e02a2f690c0027d397ab9ccb4cbfd3963ee32e5c6"
+      },
+      "vs_bf16_v": {
+        "ssim": 0.949850568626,
+        "mae": 5.50710527102
+      }
+    },
+    {
+      "name": "portrait",
+      "width": 4096,
+      "height": 4096,
+      "seed": 71253,
+      "noise_sha256": "3b8bd0755057264728942d47c7585849b096ee45d651788ba8c0602cdce4aec8",
+      "probe": {
+        "rows": 65603,
+        "profiled": true,
+        "bf16_v": {
+          "samples_ms": [
+            36007.60906
+          ],
+          "latent_sha256": "5c0200f885cde0386a90c281e70ac69014d51c3e322338f7c882db60d36a850d"
+        },
+        "int8_v": {
+          "samples_ms": [
+            27733.92019
+          ],
+          "latent_sha256": "2088c52f342f0bf0ec59a46dd62b8a42912a562aa4d4aaeef3c42faba4281b3b"
+        }
+      },
+      "comfy": {
+        "seconds": 637.971110257,
+        "denoise_s": 621.9005808059956,
+        "decode_s": 13.083876559998316,
+        "xpu_peak_bytes": 19550721536,
+        "rgb_sha256": "5c150a52a50b515c51a08c424620e5ab84a93779e9d18fbad020c3b6fd758ae2"
+      },
+      "bf16_v": {
+        "seconds": 449.721774,
+        "denoise_s": 438.8646373,
+        "decode_s": 9.897448013,
+        "ssim": 0.920944958505,
+        "mae": 7.58794011672,
+        "vae_tiles": 9,
+        "peak_device_bytes": 26448956486,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "4427434d7560c673cc6c5d7bcbfb5ca407c3c3dd6b09a063fd499d7672743f9e"
+      },
+      "int8_v": {
+        "seconds": 343.8902237,
+        "denoise_s": 333.0650597,
+        "decode_s": 9.880471352,
+        "ssim": 0.83416702224,
+        "mae": 10.8075897495,
+        "vae_tiles": 9,
+        "peak_device_bytes": 26448956486,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "028d067d36b1eaf70efc83792a881c921431b9ac6383039b3940a1a1f825ac46"
+      },
+      "initial_int8_v": {
+        "seconds": 331.5977586,
+        "denoise_s": 320.7813312,
+        "decode_s": 9.877997454,
+        "ssim": 0.584106275619,
+        "mae": 39.6971656481,
+        "vae_tiles": 9,
+        "peak_device_bytes": 26448956486,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "57c4def1baa8fb43700e6519a06448faa68f4cd73a500bb3a03a3eab14c69cf3"
+      },
+      "vs_bf16_v": {
+        "ssim": 0.822591040153,
+        "mae": 11.2019893726
+      }
+    }
+  ]
+}

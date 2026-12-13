@@ -56,6 +56,23 @@ node benchmarks/chart.mjs
 
 The chart script validates the ordered workload and its digest, then regenerates the SVG from the recorded measurements. It does not run inference.
 
+## Experimental INT8 values
+
+The default Speed path uses INT8 Q/K and BF16 V for these two jobs. The experimental path also quantizes V and the softmax weights. Both attend to every position. [Recorded measurements](value-b70.json) include the initial noise hashes, partial latent hashes and decoded RGB hashes.
+
+| Image | Speed (s) | INT8 V (s) | Saved | Speed SSIM | INT8 V SSIM | INT8 V MAE | SSIM vs Speed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2048 × 2048 lake | 45.55 | 41.25 | 9.4% | 0.9952 | 0.9498 | 5.31 | 0.9499 |
+| 4096 × 4096 portrait | 449.72 | 343.89 | 23.5% | 0.9209 | 0.8342 | 10.81 | 0.8226 |
+
+One timed render per subject and configuration with the same 12 Euler steps, including PNG output after a separate warm-up. The Speed and ComfyUI baselines come from the earlier runs. Savings use default Speed. RGB SSIM and MAE use ComfyUI except for the final column, which compares both Speed images directly. These examples measure agreement at a fixed seed. They cannot establish a general quality score. The warm-up at 1024 × 1024 kept the same RGB hash and tracked peak device allocations matched the previous run at both larger sizes.
+
+The first three lake updates took 10.64 s with BF16 V and 9.58 s with INT8 V. For the portrait, the first profiled update took 36.01 s and 27.73 s respectively. The attention kernel fell from 29.22 s to 20.64 s across 34 blocks. Preparing V took an additional 0.63 s, included in the 27.73 s. Both short runs used the original schedule and skipped VAE and PNG output.
+
+A first version scanned from the text end and rounded each value independently. It took 40.11 s and 331.60 s, with SSIM of 0.8735 and 0.5841. The final implementation scans from the image end and compensates for rounding in both V and the softmax weights. A separate lake run with just the reversed traversal reached 0.9112. Adding error feedback for V reached 0.9405. With feedback for both, a repeat run reproduced the final lake PNG byte for byte. In a separate diagnostic, quantizing V then converting it back to BF16 for the original probability product reached 0.8962 and took 46.73 s. These diagnostics used a warm-up and the lake only.
+
+To repeat, use the [full workload](#reproduce-the-high-resolution-run) with separate Speed output directories. Run once with `XE_IMAGEGEN_I8_V` unset and once with `XE_IMAGEGEN_I8_V=1`. The [short benchmark](../docs/IMAGEGEN-EXPERIMENT.md#short-sampling-benchmarks) accepts one job at a time. Extract the lake with `jq '[.[1]]' benchmarks/highres.json > lake.json` and the portrait with `jq '[.[2]]' benchmarks/highres.json > portrait.json`.
+
 ## Speed with INT8 attention
 
 We reran the [high-resolution workload](highres.json) on the same B70 after enabling INT8 Q/K attention for long sequences. The reference PNGs, Quality results and previous Speed run come from the [original comparison](highres-b70.json) below. Times include PNG output. Both SSIM columns and the new MAE column use ComfyUI as the reference.

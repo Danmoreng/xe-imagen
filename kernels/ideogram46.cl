@@ -1180,7 +1180,7 @@ SG16 kernel void id46_packed_swiglu(
 // Local size 256, one workgroup per (128 queries, head). Each of the
 // 16 subgroups loads 16 channels from 16 K and V rows. Keep all subgroups
 // active for the barrier, including those outside the partial query tile.
-// Quantize rotated Q and K independently per token and head. V remains BF16.
+// Quantize rotated Q and K independently per token and head.
 __attribute__((reqd_work_group_size(256,1,1)))
 SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int rows) {
     const int sg = get_sub_group_id();
@@ -1374,6 +1374,167 @@ SG16 kernel void id46_attention_i8(
     local uint keys[2][16][128] __attribute__((aligned(64)));
     local uint values[2][16][128] __attribute__((aligned(64)));
     id46_attention_tiles(qkv, out, rows, 1, 1, packed, keys, values);
+}
+
+// Experimental Speed path. Per-channel V scales factor out of the
+// weighted sum. Reduce peaks in two passes so the scale covers every
+// token without serializing an entire head. Storage in a, in order:
+// padded INT8 panels, D FP32 scales, ceil(rows/256) x D partial peaks.
+inline int id46_v_offset(int rows) { return ((rows+31)&~31)*(D/4); }
+
+SG16 kernel void id46_v_peaks(global const ushort* qkv, global uint* v, int rows) {
+    const int c = get_group_id(1)*256 + get_local_id(0);
+    const int t = get_group_id(0)*256;
+    float peak = 0.0f;
+    for (int i=t; i<min(rows,t+256); ++i)
+        peak = fmax(peak,fabs(expand_bf(qkv[i*PITCH+2*D+c])));
+    global float* scales = (global float*)(v+id46_v_offset(rows));
+    scales[(get_group_id(0)+1)*D+c] = peak;
+}
+
+SG16 kernel void id46_v_scales(global uint* v, int rows) {
+    const int c = get_group_id(1)*256 + get_local_id(0);
+    global float* scales = (global float*)(v+id46_v_offset(rows));
+    float peak = 1e-12f;
+    for (int i=1; i<=(rows+255)/256; ++i) peak = fmax(peak,scales[i*D+c]);
+    scales[c] = peak / 127.0f;
+}
+
+SG16 kernel void id46_pack_v(global const ushort* qkv, global uint* v, int rows) {
+    const int head = get_group_id(1), c = head*256 + get_local_id(0);
+    const int t = get_group_id(0)*32;
+    global const float* scales = (global const float*)(v+id46_v_offset(rows));
+    float inv = 1.0f / scales[c];
+    // Each XMX lane supplies two probabilities. Arrange their V rows as
+    // 0,16,1,17,...,15,31 to match the low/high bytes without shuffles.
+    // Carry the rounding residual along each channel within this panel.
+    float error = 0.0f;
+    global uint* dst = v + (head*((rows+31)&~31)+t)*64 + get_sub_group_id()*128;
+    #pragma unroll
+    for (int i=0; i<8; ++i) {
+        char bytes[4];
+        #pragma unroll
+        for (int j=0; j<4; ++j) {
+            int r = t + i*2 + j/2 + (j&1)*16;
+            float u = r < rows ? expand_bf(qkv[r*PITCH+2*D+c])*inv + error : 0.0f;
+            bytes[j] = convert_char_rte(clamp(u,-127.f,127.f));
+            error = u - (float)bytes[j];
+        }
+        dst[i*16+get_sub_group_local_id()] = as_uint(vload4(0,bytes));
+    }
+}
+
+__attribute__((reqd_work_group_size(256,1,1)))
+SG16 kernel void id46_attention_qkv(
+    global const uint* packed, global const uint* v, global ushort* out, int rows
+) {
+    local uint keys[2][16][128] __attribute__((aligned(64)));
+    local uint values[2][16][128] __attribute__((aligned(64)));
+    const int sg = get_sub_group_id(), lane = get_sub_group_local_id();
+    const int q0 = (get_group_id(0)*16 + sg)*8;
+    const int head = get_group_id(1), h = head*256;
+    const int pitch = (rows+15)&~15, vp = (rows+31)&~31;
+    global const uint* qs = packed + head*pitch*130;
+    global const uint* ks = qs + pitch*64;
+    global const float* scale = (global const float*)(qs + pitch*128);
+    global const uint* vs = v + head*vp*64;
+    global const float* sv = (global const float*)(v+id46_v_offset(rows));
+    float8 sq = vload8(0,scale+min(q0,pitch-8))*0.0625f;
+    short8 q[8];
+    int8 result[16];
+    #pragma unroll
+    for (int d=0; d<8; d+=2) {
+        ushort tile[16];
+        intel_sub_group_2d_block_read_16b_8r16x2c((global void*)qs,
+            256, rows, 256, (int2)(d*16, min(q0, rows-1)), tile);
+        q[d] = as_short8(vload8(0,tile));
+        q[d+1] = as_short8(vload8(1,tile));
+    }
+    #pragma unroll
+    for (int d=0; d<16; ++d) result[d] = 0;
+    float8 maximum = (float8)(-INFINITY), sum = (float8)(0);
+    // Bound the signed dot product even for a uniform distribution on
+    // very long sequences. V is in [-127,127]. Leave rounding headroom.
+    float8 carry = 0;
+    const float cap = fmin(254.0f,floor(2147000000.0f/(127.0f*rows)));
+    {
+        uint key[8];
+        intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)ks,
+            256, rows, 256, (int2)(8*(sg&7), vp-32+(sg/8)*16), key);
+        intel_sub_group_block_write8(keys[0][sg],vload8(0,key));
+        intel_sub_group_block_write8(values[0][sg],intel_sub_group_block_read8(vs+(vp-32)*64+128*sg));
+    }
+    // Visit the image end first. A large text score early in the scan
+    // can otherwise round many later image weights to zero.
+    __attribute__((opencl_unroll_hint(1)))
+    for (int t=vp-32; t>=0; t-=32) {
+        const int bank = ((vp-32-t)/32)&1;
+        const int ahead = max(t-32,0);
+        uint key[8];
+        intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)ks,
+            256, rows, 256, (int2)(8*(sg&7), ahead+(sg/8)*16), key);
+        uint8 val = intel_sub_group_block_read8(vs+ahead*64+128*sg);
+        barrier(CLK_LOCAL_MEM_FENCE);
+        intel_sub_group_block_write8(keys[bank^1][sg],vload8(0,key));
+        intel_sub_group_block_write8(values[bank^1][sg],val);
+        const int py = max(t-64,0);
+        if (sg<8) intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)ks,
+            256, rows, 256, (int2)((sg&3)*32,py+(sg/4)*16));
+        else intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)vs,
+            64, vp*4, 64, (int2)(0,py*4+16*(sg-8)));
+        // Two 16-key QK products share the same 32-key PV update.
+        int8 x=0, y=0;
+        #pragma unroll
+        for (int d=0; d<8; ++d) {
+            x = intel_sub_group_i8_i8_matrix_mad_k32(q[d],as_int8(intel_sub_group_block_read8(keys[bank][d])),x);
+            y = intel_sub_group_i8_i8_matrix_mad_k32(q[d],as_int8(intel_sub_group_block_read8(keys[bank][d+8])),y);
+        }
+        float8 a = convert_float8(x)*(sq*scale[pitch+t+lane]);
+        float8 b = convert_float8(y)*(sq*scale[pitch+min(t+16+lane,pitch-1)]);
+        if (t+32>rows) {
+            a = select(a,(float8)(-INFINITY),(int8)(-(t+lane>=rows)));
+            b = select(b,(float8)(-INFINITY),(int8)(-(t+16+lane>=rows)));
+        }
+        float8 top = fmax(a,b);
+        if (sub_group_ballot(any(top > maximum) != 0).x != 0u) {
+            float8 next;
+            #pragma unroll
+            for (int r=0; r<8; ++r)
+                next[r] = fmax(maximum[r],sub_group_reduce_max(top[r]));
+            const float8 factor = native_exp2((maximum-next)*1.4426950408889634f);
+            maximum = next;
+            sum *= factor;
+            carry *= factor;
+            #pragma unroll
+            for (int d=0; d<16; ++d)
+                result[d] = convert_int8_rte(convert_float8(result[d])*factor);
+        }
+        // Normalize with the same rounded weights used in the numerator.
+        // Carry the rounding error into the next tile. The high byte
+        // is the difference of the rounded pair and its first term.
+        float8 p = native_exp2((a-maximum)*1.4426950408889634f)*cap + carry;
+        float8 z = native_exp2((b-maximum)*1.4426950408889634f)*cap;
+        ushort8 lo = convert_ushort8_rte(p);
+        ushort8 total = convert_ushort8_rte(p+z);
+        ushort8 hi = total-lo;
+        carry = (p+z)-convert_float8(total);
+        sum += convert_float8(total);
+        ushort8 prob = lo | (hi<<8);
+        #pragma unroll
+        for (int d=0; d<16; ++d)
+            result[d] = intel_sub_group_u8_i8_matrix_mad_k32(prob,as_int8(intel_sub_group_block_read8(values[bank][d])),result[d]);
+    }
+    #pragma unroll
+    for (int r=0; r<8; ++r) {
+        const float inv = 1.0f/sub_group_reduce_add(sum[r]);
+        if (q0+r<rows) {
+            #pragma unroll
+            for (int d=0; d<16; ++d) {
+                int c = h+16*d+lane;
+                out[(q0+r)*D+c] = bf(convert_float(result[d][r])*sv[c]*inv);
+            }
+        }
+    }
 }
 
 // View each 4608-channel row as 18 rows of 256 BF16 elements. Subgroup

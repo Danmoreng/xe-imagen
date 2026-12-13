@@ -18,6 +18,7 @@
 #include <map>
 #include <mutex>
 #include <sstream>
+#include <string_view>
 
 namespace xe2::imagegen {
 namespace {
@@ -573,6 +574,7 @@ struct ImageState {
         gpu.qkv_quant = gpu.qkv_prefill = gpu.gu_w8 = gpu.down_quant = nullptr;
         gpu.norm_quant = gpu.speed_attention = nullptr;
         gpu.pack_qk = gpu.attention_i8 = nullptr;
+        gpu.v_peaks = gpu.v_scales = gpu.pack_v = gpu.attention_qkv = nullptr;
         if (mode == 1) return;
         if (!tiers) tiers = rt.load_module(kernels,"qwen4_i8_tiers");
         gpu.qkv_quant = rt.get_kernel(gpu.image,"id46_qkv_quant");
@@ -587,6 +589,12 @@ struct ImageState {
             if (gpu.speed_attention && !std::getenv("XE_IMAGEGEN_NO_I8_ATTN")) {
                 gpu.pack_qk = rt.get_kernel(gpu.image,"id46_pack_qk");
                 gpu.attention_i8 = rt.get_kernel(gpu.image,"id46_attention_i8");
+                if (const char* v = std::getenv("XE_IMAGEGEN_I8_V"); v && std::string_view(v) == "1") {
+                    gpu.v_peaks = rt.get_kernel(gpu.image,"id46_v_peaks");
+                    gpu.v_scales = rt.get_kernel(gpu.image,"id46_v_scales");
+                    gpu.pack_v = rt.get_kernel(gpu.image,"id46_pack_v");
+                    gpu.attention_qkv = rt.get_kernel(gpu.image,"id46_attention_qkv");
+                }
             }
         }
     }
@@ -856,6 +864,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             std::cout << '{' << describe(job,ids,neg,draw)
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"int8_attention\":" << std::boolalpha << gpu.use_i8_attention(gpu.rows)
+                      << ",\"int8_value\":" << gpu.use_i8_v(gpu.rows)
                       << ",\"rows\":" << gpu.rows << ",\"in_loop_upload_bytes\":" << loop_uploads
                       << ",\"latent_sha256\":\"" << hash_bytes(z.data(),z.size()*sizeof(float)) << "\"}\n";
             return 0;
@@ -902,6 +911,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             << ",\"silu_table\":" << bool(gpu.silu_values)
             << ",\"norm_quant\":" << bool(gpu.norm_quant)
             << ",\"int8_attention\":" << gpu.use_i8_attention(gpu.rows)
+            << ",\"int8_value\":" << gpu.use_i8_v(gpu.rows)
             << ",\"fast_attention\":" << bool(gpu.speed_attention && gpu.use_shared_attention(gpu.rows))
             << ",\"fast_attention_positive\":" << bool(gpu.speed_attention &&
                 gpu.use_shared_attention(positive.prefix + int(draw.size()/128)))

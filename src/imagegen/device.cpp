@@ -109,19 +109,33 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     l0_.launch(rotate, block_rope ? n*36 : n, block_rope ? 1 : 18, block_rope ? 1 : 2, 16, 1, 1, qkv,
                dev.at("attention.norm_q.weight"), dev.at("attention.norm_k.weight"), rope);
     constexpr int attn_sg = 16, queries = attn_sg * 8;
+    auto* attn_out = a;
     if (use_i8_attention(n)) {
         // The QKV projection has consumed the quantized activations. Reuse
         // their FFN-sized storage until the output projection needs it again.
-        static_assert(18ULL*130*4*(16384+15) <= 16384ULL*ffn);
+        static_assert(18ULL*130*4*(i8_min_rows+15) <= uint64_t(i8_min_rows)*ffn);
         l0_.launch(pack_qk,(n+15)/16,18,1,256,1,1,qkv,activation_codes,n);
-        l0_.launch(attention_i8,(n+queries-1)/queries,18,1,attn_sg*16,1,1,qkv,a,n,activation_codes);
+        if (use_i8_v(n)) {
+            // Store V panels, scales and reduction scratch in a. Once the
+            // panels are ready the original QKV buffer is free for output.
+            // Per channel: round_up(n,32) bytes + 4*(1+ceil(n/256)).
+            // Overhead increases by at most 4 bytes per 256 extra rows.
+            static_assert(31+4*(2+i8_min_rows/256) <= i8_min_rows);
+            l0_.launch(v_peaks,(n+255)/256,18,1,256,1,1,qkv,a,n);
+            l0_.launch(v_scales,1,18,1,256,1,1,a,n);
+            l0_.launch(pack_v,(n+31)/32,18,1,256,1,1,qkv,a,n);
+            attn_out = qkv;
+            l0_.launch(attention_qkv,(n+queries-1)/queries,18,1,attn_sg*16,1,1,activation_codes,a,attn_out,n);
+        } else {
+            l0_.launch(attention_i8,(n+queries-1)/queries,18,1,attn_sg*16,1,1,qkv,a,n,activation_codes);
+        }
     } else if (use_shared_attention(n))
         l0_.launch(speed_attention ? speed_attention : shared_attention,
                    (n+queries-1)/queries, 18, 1, attn_sg*16, 1, 1, qkv, a, n);
     else
         l0_.launch(attention, (n+queries-1)/queries, 18, 1, attn_sg*16, 1, 1, qkv, a, n);
     if (gu_w8) {
-        quantize(a, false);
+        quantize(attn_out, false);
         project_i8("attention.o.weight", qkv, d, d);
     } else {
         gemm(a, "attention.o.weight", qkv, n, d, d);
