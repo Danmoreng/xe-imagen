@@ -1,0 +1,119 @@
+{
+  "gpu": "Intel(R) Arc(TM) Pro B70 Graphics",
+  "driver": "1.17.39758",
+  "model_revision": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "torch": "2.15.0+xpu",
+  "jobs_sha256": "febcfbbdba765923e717538c8fc462189d959858fb1129c5f2cd5775eab91a95",
+  "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+  "warmup": {
+    "name": "warmup",
+    "width": 1024,
+    "height": 1024,
+    "seed": 137,
+    "noise_sha256": "3e37e3f4bc482c55ae11a806a93994e096fd13d3ff1ee14e90e9dc3e049ace08",
+    "comfy": {
+      "seconds": 26.830010245001176,
+      "denoise_s": 22.531068197000423,
+      "decode_s": 1.3502962610000395,
+      "xpu_peak_bytes": 21023689216,
+      "rgb_sha256": "5970a3969bcd7d408116c65886ea696e3536c7a5dc95e6839433b3ecd33a2795"
+    },
+    "quality": {
+      "seconds": 12.94054796,
+      "denoise_s": 11.07733347,
+      "decode_s": 0.5734863779999999,
+      "ssim": 0.994105924463,
+      "mae": 1.57267888387,
+      "vae_tiles": 1,
+      "peak_device_bytes": 21428271174,
+      "encoder_cached_bytes": 1856720896,
+      "rgb_sha256": "c5c16e861f50cf877c72f4a4fbf866d9864bab7f4d76aee229ec68baeb2e88b8"
+    },
+    "speed": {
+      "seconds": 9.128434314,
+      "denoise_s": 7.16225955,
+      "decode_s": 0.577977293,
+      "ssim": 0.99037611648,
+      "mae": 2.50639438629,
+      "vae_tiles": 1,
+      "peak_device_bytes": 26448486470,
+      "encoder_cached_bytes": 6951979008,
+      "rgb_sha256": "c2a402b1f3487dbdba2f2cfa65fa0b1350ffcf240881666192dd75ac4807c8de"
+    }
+  },
+  "results": [
+    {
+      "name": "mountains",
+      "width": 2048,
+      "height": 2048,
+      "seed": 123456789,
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "comfy": {
+        "seconds": 81.00630791099684,
+        "denoise_s": 78.18624262999947,
+        "decode_s": 1.78863940500014,
+        "xpu_peak_bytes": 21446584320,
+        "rgb_sha256": "b37db258ec6ee9d865f449413295cb0fb23b10d600a10886192af78d619d8127"
+      },
+      "quality": {
+        "seconds": 69.40945158,
+        "denoise_s": 66.29938881999999,
+        "decode_s": 2.47222876,
+        "ssim": 0.994037282867,
+        "mae": 0.829516649246,
+        "vae_tiles": 1,
+        "peak_device_bytes": 26864384070,
+        "encoder_cached_bytes": 1856720896,
+        "rgb_sha256": "2dfd813b4e120762672d35181391d2717f592e0e7d48ba369bc73ec108fa8ce0"
+      },
+      "speed": {
+        "seconds": 51.73549424,
+        "denoise_s": 48.92509462,
+        "decode_s": 2.446286306,
+        "ssim": 0.993009877885,
+        "mae": 0.986891667048,
+        "vae_tiles": 1,
+        "peak_device_bytes": 26448781382,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "33a7f164c73830d3360001dca128d94baef7b41000fc662fe24da7d15ff735b1"
+      }
+    },
+    {
+      "name": "portrait",
+      "width": 4096,
+      "height": 4096,
+      "seed": 71253,
+      "noise_sha256": "3b8bd0755057264728942d47c7585849b096ee45d651788ba8c0602cdce4aec8",
+      "comfy": {
+        "seconds": 637.971110257,
+        "denoise_s": 621.9005808059956,
+        "decode_s": 13.083876559998316,
+        "xpu_peak_bytes": 19550721536,
+        "rgb_sha256": "5c150a52a50b515c51a08c424620e5ab84a93779e9d18fbad020c3b6fd758ae2"
+      },
+      "quality": {
+        "seconds": 640.426232,
+        "denoise_s": 629.2844972,
+        "decode_s": 9.90056158,
+        "ssim": 0.938595036145,
+        "mae": 6.26673907042,
+        "vae_tiles": 9,
+        "peak_device_bytes": 26864384070,
+        "encoder_cached_bytes": 1856720896,
+        "rgb_sha256": "52db6ddff74b01658e06574580f559ed1f89ac196b5a0d1465c9998cc594a59a"
+      },
+      "speed": {
+        "seconds": 560.4399152,
+        "denoise_s": 549.5732585999999,
+        "decode_s": 9.902281581999999,
+        "ssim": 0.921923188053,
+        "mae": 7.78927807013,
+        "vae_tiles": 9,
+        "peak_device_bytes": 26448956486,
+        "encoder_cached_bytes": 6951979008,
+        "rgb_sha256": "f663bf0b913fc051870c9dfc422a6271327cf84994eb9a02b003fba6d1395405"
+      }
+    }
+  ]
+}

@@ -55,3 +55,46 @@ node benchmarks/chart.mjs
 ```
 
 The chart script validates the ordered workload and its digest, then regenerates the SVG from the recorded measurements. It does not run inference.
+
+## High resolution
+
+This separate run on 13 December 2026 used a 1024 × 1024 mug for warm-up, a 2048 × 2048 lake and a 4096 × 4096 portrait. Each mode generated each image once. Times are seconds through PNG output. Savings and RGB similarity use the matching ComfyUI image. MAE is the mean absolute difference per channel on a 0–255 scale.
+
+| Output | ComfyUI | Quality | Saved | SSIM | MAE | Speed | Saved | SSIM | MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2048 × 2048 | 81.01 | 69.41 | 14.3% | 0.9940 | 0.83 | 51.74 | 36.1% | 0.9930 | 0.99 |
+| 4096 × 4096 | 637.97 | 640.43 | -0.4% | 0.9386 | 6.27 | 560.44 | 12.2% | 0.9219 | 7.79 |
+
+The following breakdown covers the **4096 × 4096 portrait** in seconds.
+
+| Mode | Sampling | VAE decode | Other |
+| --- | ---: | ---: | ---: |
+| ComfyUI | 621.90 | 13.08 | 2.99 |
+| Quality | 629.28 | 9.90 | 1.24 |
+| Speed | 549.57 | 9.90 | 0.96 |
+
+The reference uses synchronized ComfyUI node timings. The native sampler and VAE timers have slightly different boundaries. Other time includes text conditioning and PNG output. Use total time for comparisons. The subjects differ across sizes, so this run cannot establish a typical scaling factor or a general quality ranking.
+
+At 2048 × 2048 all three paths decode the full frame. At 4096 × 4096 ComfyUI averages three tile layouts with `VAEDecodeTiled` (tile size 1536, overlap 128). XE Imagen uses one grid of nine overlapping tiles. Differences in the VAE can affect both scores. The high-resolution cases are excluded from the eleven-image mean above.
+
+### Reproduce the high-resolution run
+
+Use the [ordered workload](highres.json) with the same model files and solver defaults as above. The [4096 ComfyUI API graph](comfy-highres.json) contains the measured portrait settings. For the other two images use the full-frame graph, changing prompt, seed and both dimension pairs. Use the same pinned revision and warm-up order.
+
+```sh
+build/xe-imagen generate "$M" @embedded "$ROOT/quality-large" --jobs benchmarks/highres.json --mode quality
+build/xe-imagen generate "$M" @embedded "$ROOT/speed-large" --jobs benchmarks/highres.json --mode speed
+build/ssim /path/to/comfy-portrait.png "$ROOT/quality-large/2-portrait.png" --json
+```
+
+[Recorded results](highres-b70.json) include RGB hashes, noise hashes, timing and tracked allocations. Speed used a shared maximum workspace. The initial Quality batch exceeded the runtime memory budget before sampling. We added a fallback that resizes buffers for batches that fail the shared allocation check, then measured Quality. The Speed run predates this fallback and fits the shared budget. Quality resized the VAE and attention buffers between jobs to respect the same device limit. The ComfyUI counter uses the PyTorch XPU allocator. These counters have different scopes. Neither measures whole-card memory use.
+
+In a separate HTTP test, the resident Quality session moved from 768 × 768 to a single-step 4096 × 4096 render and back. It released 4,248,423,424 bytes of cached text weights and retained 2,740,897,792 bytes. The next small render restored the full 6,951,979,008-byte cache and reproduced the original PNG. This memory check is excluded from the timing table.
+
+With an instrumented ComfyUI report and the matching PNGs, run the following check. The external runner writes `report.json` with per-job timings, token IDs, sigmas, noise and image hashes. A regular ComfyUI image export supports the pairwise comparison above.
+
+```sh
+node benchmarks/highres.mjs build/ssim "$ROOT/comfy-large" "$ROOT/quality-large" "$ROOT/speed-large"
+```
+
+The check verifies the workload and model manifest digests, prompt tokens, initial noise, FP32 evaluation schedules and saved RGB bytes. It also checks that no device uploads occurred during native sampling.

@@ -24,6 +24,8 @@ int main() try {
     auto single = parse(R"({"prompt":"雨","seed":"18446744073709551615"})");
     require(single.encoder_mode == "tiled" && single.mode.empty());
     require(parse(R"({"prompt":"x","mode":"speed"})").mode == "speed");
+    require(parse(R"({"prompt":"test","width":4096,"height":4096})").sampling.width == 4096);
+    reject(R"({"prompt":"test","width":4112,"height":4096})");
     require(parse(R"({"prompt":"x","mode":"quality"})").mode == "quality");
     reject(R"({"prompt":"x","mode":"fast"})");
     reject(R"({"prompt":"x","mode":null})");

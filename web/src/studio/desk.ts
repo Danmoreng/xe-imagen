@@ -647,9 +647,9 @@ export const progressText = computed(() => {
     case 'sampling':
       return total ? 'Sampling · ' + step + ' / ' + total : 'Sampling · ' + step + ' evaluations'
     case 'encoding':
-      return 'Encoding inputs'
+      return total ? 'Encoding tile ' + (step + 1) + ' of ' + total : 'Encoding inputs'
     case 'decoding':
-      return 'Decoding image'
+      return total ? 'Decoding tile ' + (step + 1) + ' of ' + total : 'Decoding image'
     case 'saving':
       return 'Saving result'
     case 'prefill':

@@ -2,12 +2,15 @@
 // Copyright 2026 xe-serve contributors
 // Modified for the standalone XE Imagen runtime.
 #include "decoder.hpp"
+#include "vae_tiles.hpp"
+#include "progress.hpp"
+#include <type_traits>
 #include "host_util.hpp"
 
 namespace xe2::imagegen {
 void Decoder::resize(int pixels) {
     if (pixels == capacity) return;
-    if (pixels < 256*256 || pixels > 2048*2048) throw std::invalid_argument("invalid VAE workspace dimensions");
+    if (pixels < 256*256 || pixels > VaeTiles::full_pixels) throw std::invalid_argument("invalid VAE workspace dimensions");
     for (auto buf : {&h,&a,&b}) {
         l0_.free_device(*buf, size_t(capacity)*512);
         *buf = static_cast<Word*>(l0_.alloc_device(size_t(pixels)*512));
@@ -32,7 +35,7 @@ constexpr int tile_elements = tile_pixels*9*512;
 
 Decoder::Decoder(Device& device, const SafetensorsStore& vae, int max_pixels)
     : gpu(device), l0_(device.l0_), source(vae), capacity(max_pixels) {
-    if (max_pixels < 256*256 || max_pixels > 2048*2048)
+    if (max_pixels < 256*256 || max_pixels > VaeTiles::full_pixels)
         throw std::invalid_argument("invalid VAE workspace dimensions");
     const size_t frame_bytes = size_t(max_pixels)*256*2;
     columns = l0_.get_kernel(gpu.image, "id46_columns");
@@ -152,7 +155,62 @@ void Decoder::attention(Grid grid) {
     std::swap(h,b);
 }
 
+namespace {
+// The VAE uses 32-channel NHWC latents at 1/8 scale. Only the VAE is
+// spatially partitioned. The transformer always sees the full image.
+template<class T, class Run>
+std::vector<uint16_t> tiled_vae(std::span<const T> input, int w, int h, int capacity, Run run) {
+    constexpr bool decode = std::is_same_v<T,uint16_t>;
+    constexpr int in_scale = decode ? 8 : 1, out_scale = decode ? 1 : 8;
+    constexpr int in_c = decode ? 32 : 3, out_c = decode ? 3 : 32;
+    const VaeTiles grid(w,h);
+    if (input.size()!=size_t(w/in_scale)*(h/in_scale)*in_c || grid.capacity>capacity)
+        throw std::invalid_argument("invalid VAE input or workspace");
+    if (grid.count()==1) return run(input,w,h);
+
+    const int stride = w/out_scale;
+    std::vector<float> joined(size_t(stride)*(h/out_scale)*out_c);
+    std::vector<T> patch;
+    int done = 0;
+    for (auto y : grid.y) for (auto x : grid.x) {
+        ObserveJob::report(decode ? Phase::decoding : Phase::encoding,done++,grid.count());
+        const int row = x.length/in_scale*in_c;
+        patch.resize(size_t(row)*(y.length/in_scale));
+        for (int i=0; i<y.length/in_scale; ++i) {
+            const size_t base = ((y.start/in_scale+i)*(w/in_scale)+x.start/in_scale)*in_c;
+            std::copy_n(input.data()+base,row,patch.data()+size_t(i)*row);
+        }
+        const auto output = run(std::span<const T>(patch),x.length,y.length);
+        const int cols = x.length/out_scale;
+        for (int j=0; j<y.length/out_scale; ++j) {
+            const float wy = y.weight(j*out_scale,h,out_scale);
+            const auto* src = output.data()+j*cols*out_c;
+            auto* dst = joined.data()+((y.start/out_scale+j)*stride+x.start/out_scale)*out_c;
+            for (int i=0; i<cols; ++i) {
+                const float weight = wy*x.weight(i*out_scale,w,out_scale);
+                for (int c=0; c<out_c; ++c) dst[i*out_c+c] += weight*from_bf16(src[i*out_c+c]);
+            }
+        }
+    }
+    std::vector<uint16_t> result(joined.size());
+    std::transform(joined.begin(),joined.end(),result.begin(),[](float v){return f32_to_bf16_rn(v);});
+    return result;
+}
+} // namespace
+
 std::vector<uint16_t> Decoder::decode(std::span<const Word> input, int w, int height) {
+    return tiled_vae(input,w,height,capacity,[&](auto data,int width,int hgt) {
+        return decode_tile(data,width,hgt);
+    });
+}
+
+std::vector<uint16_t> Decoder::encode_rgb(std::span<const float> input, int w, int height) {
+    return tiled_vae(input,w,height,capacity,[&](auto data,int width,int hgt) {
+        return encode_tile(data,width,hgt);
+    });
+}
+
+std::vector<uint16_t> Decoder::decode_tile(std::span<const Word> input, int w, int height) {
     IdeogramGeometry shape(w,height);
     if (input.size() != shape.latent_elements() || w*height > capacity)
         throw std::invalid_argument("invalid VAE decode size");
@@ -190,7 +248,7 @@ std::vector<uint16_t> Decoder::decode(std::span<const Word> input, int w, int he
     return rgb;
 }
 
-std::vector<uint16_t> Decoder::encode_rgb(std::span<const float> rgb, int w, int height) {
+std::vector<uint16_t> Decoder::encode_tile(std::span<const float> rgb, int w, int height) {
     IdeogramGeometry shape(w,height);
     if (w*height > capacity || rgb.size() != size_t(w)*height*3)
         throw std::invalid_argument("invalid VAE encode size");

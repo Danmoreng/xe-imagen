@@ -361,7 +361,7 @@ Response error(unsigned code, const char* message) {
 
 std::string read_result(const fs::path& path) {
     auto size = fs::file_size(path);
-    require(size <= 32u << 20, "Result exceeds size limit");
+    require(size <= ((path.extension() == ".png" ? 64u : 32u) << 20), "Result exceeds size limit");
     std::string data(size, '\0');
     require(bool(std::ifstream(path, std::ios::binary).read(data.data(), size)), "Cannot read result");
     return data;
@@ -392,7 +392,8 @@ void finish(Json& status, const fs::path& dir, Operation op) {
         for (auto k : {"magic_resident_bytes", "image_weights_reused", "mode_switched",
                        "encoder_weights_reused", "encoder_resident"})
             status[k] = report.at(k);
-        for (auto k : {"dit_load_ms", "encoder_ms", "conditioning_reused", "h2d_bytes"})
+        for (auto k : {"dit_load_ms", "encoder_ms", "conditioning_reused", "h2d_bytes", "vae_tiles",
+                       "vae_workspace_pixels", "encoder_cached_bytes", "encoder_evicted_bytes", "peak_device_bytes"})
             status[k] = row.at(k);
     }
 }

@@ -4,7 +4,7 @@
 
 #include "plan.hpp"
 #include "verified.hpp"
-#include "geometry.hpp"
+#include "vae_tiles.hpp"
 #include "convrot.hpp"
 #include "proto_common.hpp"
 #include "sha256.hpp"
@@ -50,6 +50,7 @@ Bytes number(const JsonVal& v, const std::string& key, Bytes lo = 1, Bytes hi = 
 
 struct Job {
     IdeogramGeometry shape;
+    VaeTiles tiles;
     Bytes text, device, reserve, max_alloc;
 };
 
@@ -61,7 +62,7 @@ Job parse_job(const JsonVal& request, const JsonVal& profile) {
     const auto device = number(profile.at("device_bytes"), "device_bytes");
     const auto text_rows = number(request.at("text_rows"), "text_rows");
     check_text_rows(text_rows);
-    return {IdeogramGeometry(int(width), int(height)), text_rows, device,
+    return {IdeogramGeometry(int(width), int(height)), VaeTiles(int(width),int(height)), text_rows, device,
             number(profile.at("reserve_bytes"), "reserve_bytes", 0, device),
             number(profile.at("max_alloc_bytes"), "max_alloc_bytes", 1, device)};
 }
@@ -311,7 +312,7 @@ JsonVal account(const Job& job, const Components& weights, bool expand) {
     const Bytes latent = align(job.shape.latent_elements() * 4);
     const Bytes hidden = align(rows * 4608 * 2);
     const Bytes qkv = align(rows * 3 * 4608 * 2);
-    const Bytes frame = align(pixels * 256 * 2);
+    const Bytes frame = align(Bytes(job.tiles.capacity) * 256 * 2);
     const Bytes encode = job.reserve + encoder + taps;
     const Bytes prepare = job.reserve + dit + taps + prompt + latent;
 
@@ -348,6 +349,7 @@ JsonVal account(const Job& job, const Components& weights, bool expand) {
     report.obj = {{"storage", jv_str(expand ? "bf16_expanded" : "as_stored")}, {"components", std::move(components)},
                   {"image_rows", jv_int(images)}, {"packed_rows", jv_int(rows)},
                   {"tap_bytes", jv_int(taps)}, {"conditioning_bytes", jv_int(prompt)},
+                  {"vae_tiles", jv_int(job.tiles.count())}, {"vae_frame_bytes", jv_int(frame)},
                   {"latent_bytes", jv_int(latent)}, {"denoise_scratch_bytes", jv_int(scratch)},
                   {"phase_bytes", std::move(phases)}, {"peak_device_bytes", jv_int(peak)},
                   {"largest_allocation_bytes", jv_int(largest)},

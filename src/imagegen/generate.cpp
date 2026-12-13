@@ -4,6 +4,7 @@
 #include "progress.hpp"
 #include "request.hpp"
 #include "decoder.hpp"
+#include "vae_tiles.hpp"
 #include "magic.hpp"
 #include "edit.hpp"
 #include "plan.hpp"
@@ -101,9 +102,22 @@ struct Format {
 // Check the largest actual job of each kind. All rows share one model set,
 // one VAE arena and at most two live conditionings (positive and negative).
 struct Workspace {
-    int pixels = 0, rows = image_rows, refs = 0, evaluations = 0, branches = 1;
+    int pixels = 0, vae_pixels = 0, rows = image_rows, refs = 0, evaluations = 0, branches = 1;
     uint64_t expected = 0;
-    Weights* encoder_cache = nullptr;
+    const Weights* encoder_cache = nullptr;
+    void merge(const Workspace& job) {
+        rows = std::max(rows,job.rows);
+        pixels = std::max(pixels,job.pixels);
+        vae_pixels = std::max(vae_pixels,job.vae_pixels);
+        refs = std::max(refs,job.refs);
+        evaluations = std::max(evaluations,job.evaluations);
+        branches = std::max(branches,job.branches);
+    }
+    void include_image(int w, int h) {
+        const VaeTiles tiles(w,h);
+        vae_pixels = std::max(vae_pixels,tiles.capacity);
+        pixels = std::max(pixels,w*h);
+    }
     void include(Request& r) {
         auto& o = r.sampling;
         int ref_count = 0;
@@ -115,9 +129,8 @@ struct Workspace {
                 o.height = init ? h : h/32*32;
             }
             if (!init) {
-                (void)IdeogramGeometry(w,h);
+                include_image(w,h);
                 ref_count += ((w+31)/32)*((h+31)/32);
-                pixels = std::max(pixels,w*h);
             }
         };
         if (!r.init.empty()) inspect(r.init,true);
@@ -126,15 +139,15 @@ struct Workspace {
         if (!r.mask.empty()) (void)load_image(r.mask);
         if (r.auto_size) r.schedule = make_sampling_plan(o);
         const auto shape = IdeogramGeometry(o.width,o.height);
-        pixels = std::max(pixels,o.width*o.height);
+        include_image(o.width,o.height);
         rows = std::max(rows,int(shape.image_rows())+ref_count+2048);
         refs = std::max(refs,ref_count);
         evaluations = std::max(evaluations,int(r.schedule.eval_sigmas.size()));
         if (r.evaluates_negative()) branches = 2;
-        check(refs <= 20480 && pixels <= 2048*2048 && evaluations <= 600, "image workspace too large");
+        check(refs <= 20480 && evaluations <= 600, "image workspace too large");
     }
-    void admit(const JsonVal& profile, const JsonVal& expanded) {
-        const uint64_t frame = uint64_t(pixels)*512;
+    void admit(const JsonVal& profile, const JsonVal& expanded, bool speed) {
+        const uint64_t frame = uint64_t(vae_pixels)*512;
         const uint64_t qkv = uint64_t(rows)*hidden*6;
         const uint64_t mods = uint64_t(evaluations)*hidden*layers*8;
         const uint64_t taps = 2048ULL*53248*4;
@@ -144,8 +157,13 @@ struct Workspace {
         // spatial sums, long-caption and noise workspaces, and rotary tables.
         expected = profile.at("reserve_bytes").i64 + weights + silu_table_bytes + 3*frame + uint64_t(rows)*hidden*10 +
                    2*taps + 640ULL*1024*1024 + branches*(mods+uint64_t(refs+2048)*hidden*2+rows*1024ULL);
-        check(largest <= uint64_t(profile.at("max_alloc_bytes").i64) &&
-              expected <= uint64_t(profile.at("device_bytes").i64), "dynamic request exceeds device memory profile");
+        if (speed) {
+            constexpr uint64_t saved = uint64_t(layers)*(4*hidden*hidden+3*hidden*ffn
+                                      -(5*hidden+2*ffn)*sizeof(float));
+            expected = expected-saved+uint64_t(rows)*(ffn+sizeof(float));
+        }
+        check(largest <= uint64_t(profile.at("max_alloc_bytes").i64),
+              "single GPU allocation too large, reduce output size or reference pixels");
     }
 };
 
@@ -463,11 +481,16 @@ struct ImageState {
         gpu.prepared_mods = true;
     }
 
-    void drop_encoder() {
-        for (const auto& [name,ptr] : encoder_cache)
-            gpu.l0_.free_device(ptr,encoder.get(name).nbytes);
-        encoder_cache.clear();
-        encoder_bytes = 0;
+    // The host mapping stays live. Only trim as many cached tensors as
+    // necessary before growing a workspace. Missing tensors stream through QKV.
+    void trim_encoder(uint64_t budget) {
+        while (encoder_bytes > budget) {
+            auto it = std::prev(encoder_cache.end());
+            const auto bytes = encoder.get(it->first).nbytes;
+            gpu.l0_.free_device(it->second,bytes);
+            encoder_bytes -= bytes;
+            encoder_cache.erase(it);
+        }
     }
 
     void fill_conditioning() {
@@ -485,14 +508,13 @@ struct ImageState {
         gpu.l0_.sync();
     }
 
-    void fill_encoder() {
-        if (!encoder_cache.empty()) return;
+    void fill_encoder(uint64_t budget) {
         // The embedding table is indexed on the host. Only selected rows
         // travel to the device. Never apply the Magic adapter here.
         for (const auto& [name,t] : encoder.tensors()) {
             if (!name.starts_with("model.layers.") ||
                 (!name.ends_with(".weight") && !name.ends_with(".weight_scale"))) continue;
-            check(t.nbytes <= encoder_budget-encoder_bytes,"encoder exceeds residency budget");
+            if (encoder_cache.contains(name) || t.nbytes > budget-encoder_bytes) continue;
             encoder_cache.emplace(name,gpu.upload(encoder,t));
             encoder_bytes += t.nbytes;
         }
@@ -505,6 +527,7 @@ struct ImageState {
             weights->release(gpu,dit);
             weights.reset();
         }
+        if (decoder && ws.vae_pixels < decoder->workspace()) decoder->resize(ws.vae_pixels);
         if (mode != next || rows != ws.rows) {
             if (gpu.activation_codes) {
                 rt.free_device(gpu.activation_codes,size_t(rows)*(mode==2 ? ffn : hidden));
@@ -531,9 +554,9 @@ struct ImageState {
             rt.free_device(solver.v,pixels*2);
             solver.x = rt.alloc_device(ws.pixels*2);
             solver.v = rt.alloc_device(ws.pixels*2);
-            decoder->resize(ws.pixels);
             pixels = ws.pixels;
         }
+        if (decoder && ws.vae_pixels > decoder->workspace()) decoder->resize(ws.vae_pixels);
         if (mode == next) return;
         mode = next;
         gpu.qkv_quant = gpu.qkv_prefill = gpu.gu_w8 = gpu.down_quant = nullptr;
@@ -573,7 +596,7 @@ void ImageCache::make_room(uint64_t bytes) {
     if (!state) return;
     if (state->mode != 2) { state.reset(); return; }
     const auto room = available(joint_limit,bytes);
-    if (info().image > room) state->drop_encoder();
+    if (info().image > room) state->trim_encoder(available(room,info().image-state->encoder_bytes));
     if (info().image > room) state.reset();
 }
 
@@ -601,7 +624,11 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     const auto doc = JsonParser::parse_document(manifest_text,true);
     const Format format(base/"tokenizer");
     Workspace ws;
-    for (auto& job : jobs) ws.include(job);
+    std::vector<Workspace> individual(jobs.size());
+    for (size_t i=0; i<jobs.size(); ++i) {
+        individual[i].include(jobs[i]);
+        ws.merge(individual[i]);
+    }
     const auto input_hashes = preview ? "{}" : image_digests(jobs);
     const auto tokenizer_start = Clock::now();
     auto tokenizer = prompt_tokenizer(base/"tokenizer");
@@ -664,7 +691,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     const auto inventory = owner ? owner->inventory : plan(manifest);
     check(inventory.at("manifest_sha256").as_str() == key.front(),"manifest changed during preflight");
     check(inventory.at("precision").as_str() == "int8_convrot","requires INT8 ConvRot checkpoints");
-    ws.admit(doc.at("profile"), inventory.at("bf16_expanded"));
+    ws.admit(doc.at("profile"), inventory.at("bf16_expanded"),speed);
     if (!created && !preload) check(fs::create_directories(output),"cannot create run directory");
     const double preflight_ms = elapsed_ms(begin)-rewrite_ms;
     const auto device_start = Clock::now();
@@ -674,12 +701,9 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     if (retain_magic) {
         uint64_t room = 0;
         if (speed && jobs.size()==1 && doc.at("profile").at("reserve_bytes").i64 >= (3LL<<30)) {
-            constexpr uint64_t saved = uint64_t(layers)*(4*hidden*hidden+3*hidden*ffn
-                                      -(5*hidden+2*ffn)*sizeof(float));
-            const uint64_t scratch = uint64_t(ws.rows)*(ffn+sizeof(float));
             // Only the two large encoder staging buffers scale with actual
             // token count. All other allocations retain the full margin.
-            cost = ws.expected-saved+scratch-uint64_t(2048-max_tokens)*53248*8;
+            cost = ws.expected-uint64_t(2048-max_tokens)*53248*8;
             room = available(std::min<uint64_t>(joint_limit,doc.at("profile").at("device_bytes").i64),
                              cost+(512ULL<<20));
         }
@@ -696,14 +720,32 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     auto& state = *owner;
     auto& gpu = state.gpu;
     auto& runtime = gpu.l0_;
-    check(runtime.device_id_ == 0xe223 && runtime.total_vram_bytes_ >= ws.expected,"requires an admitted B70");
+    check(runtime.device_id_ == 0xe223,"requires a B70");
     const auto limit = std::min<uint64_t>(runtime.total_vram_bytes_,doc.at("profile").at("device_bytes").i64);
+    // The biggest VAE frame and the longest attention sequence can occur
+    // in different jobs. If the combined arena fails admission, resize those
+    // two allocations between jobs. Keep all other maxima and the reserve.
+    const bool resize_batch = jobs.size()>1 && ws.expected>limit;
+    if (resize_batch) {
+        cost = 0;
+        for (const auto& job : individual) {
+            ws.rows = job.rows;
+            ws.vae_pixels = job.vae_pixels;
+            ws.admit(doc.at("profile"), inventory.at("bf16_expanded"),speed);
+            cost = std::max(cost,ws.expected);
+        }
+        ws.rows = individual.front().rows;
+        ws.vae_pixels = individual.front().vae_pixels;
+    }
+    check((resize_batch ? cost : ws.expected) <= limit,"dynamic request exceeds device memory budget");
     // The full conditioning tower is optional. Stream it when a larger
     // workspace or the independent Magic Prompt context needs its space.
-    const bool cache_encoder = (persistent || jobs.size()>1) && cost+retained+encoder_budget<=limit &&
-                               !std::getenv("XE_IMAGEGEN_STREAM_ENCODER");
-    if (!cache_encoder) state.drop_encoder();
-    if (cache_encoder) ws.encoder_cache = &state.encoder_cache;
+    const uint64_t cache_budget = (persistent || jobs.size()>1) && !std::getenv("XE_IMAGEGEN_STREAM_ENCODER")
+        ? std::min(encoder_budget,available(limit,cost+retained)) : 0;
+    const auto previous_encoder_bytes = state.encoder_bytes;
+    state.trim_encoder(cache_budget);
+    const auto evicted = previous_encoder_bytes-state.encoder_bytes;
+    if (cache_budget) ws.encoder_cache = &state.encoder_cache;
     state.configure(ws,kernels,next);
     auto& solver = state.solver;
     auto& encoder = state.encoder;
@@ -734,7 +776,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
            << ",\"encoder_resident\":" << std::boolalpha << (ws.encoder_cache != nullptr)
            << ",\"image_weights_reused\":" << reused << ",\"mode_switched\":" << switched
            << ",\"encoder_weights_reused\":" << encoder_reused
-           << ",\"budget_including_reserve\":" << cost+retained+(cache_encoder?encoder_budget:0) << ",\"results\":[";
+           << ",\"budget_including_reserve\":" << cost+retained+cache_budget << ",\"results\":[";
     for (size_t index = 0; index < jobs.size(); ++index) {
         auto& job = jobs[index];
         const auto& o = job.sampling;
@@ -743,6 +785,11 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
         const auto cached_before = gpu.stream.cached_bytes();
         runtime.image_peak_bytes_ = runtime.alloc_device_bytes_.load();
         const auto up = runtime.image_h2d_bytes_, down = runtime.image_d2h_bytes_;
+        if (resize_batch && index) {
+            ws.rows = individual[index].rows;
+            ws.vae_pixels = individual[index].vae_pixels;
+            state.configure(ws,kernels,next);
+        }
         auto ids = preload ? Tokens{} : tokens(job.prompt);
         auto neg = job.needs_negative() ? tokens(job.negative) : Tokens{};
         const auto draw = preload ? Latent{} : noise(job.seed,IdeogramGeometry(o.width,o.height).latent_elements());
@@ -751,12 +798,10 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             open(encoder,"encoder");
             open(dit,"dit");
             open(vae,"vae");
-            decoder.emplace(gpu,vae,ws.pixels);
+            decoder.emplace(gpu,vae,ws.vae_pixels);
         }
-        if (persistent) {
-            state.fill_conditioning();
-            if (cache_encoder) state.fill_encoder();
-        }
+        if (persistent) state.fill_conditioning();
+        if (cache_budget && !index) state.fill_encoder(cache_budget);
         if (preload) {
             state.load(cache ? &*cache : nullptr);
             decoder->preload();
@@ -803,6 +848,10 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
         row << '{' << describe(job,ids,neg,draw) << std::boolalpha << std::setprecision(10)
             << ",\"png\":" << json_escape(stem+".png") << ",\"rgb_sha256\":" << json_escape(rgb_hash(image))
             << ",\"conditioning_reused\":" << reuse << ",\"timestep_reused\":" << positive.time_reused
+            << ",\"vae_tiles\":" << VaeTiles(o.width,o.height).count()
+            << ",\"vae_workspace_pixels\":" << ws.vae_pixels
+            << ",\"encoder_cached_bytes\":" << state.encoder_bytes
+            << ",\"encoder_evicted_bytes\":" << (index ? 0 : evicted)
             << ",\"reference_rows\":" << images.refs.rows() << ",\"vae_cache_hits\":" << vae_input.hits-old_hits
             << ",\"unit_cfg_fallback\":" << job.unit_cfg_fallback()
             << ",\"denoiser_calls\":" << job.schedule.eval_sigmas.size()*(!job.evaluates_negative() ? 1 : 2)

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // RGB SSIM at valid centers, Gaussian 11x11, sigma 1.5, population moments.
 #include <png.h>
+#include "../src/sha256.hpp"
 #include <array>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 struct RGB {
@@ -19,7 +21,7 @@ struct RGB {
         width = p.width;
         height = p.height;
         if (width < 11 || height < 11 || width > 8192 || height > 8192 ||
-            width * height > 4194304 || p.format != PNG_FORMAT_RGB) {
+            width * height > 4096 * 4096 || p.format != PNG_FORMAT_RGB) {
             png_image_free(&p);
             throw std::runtime_error("Expected an 8-bit RGB render");
         }
@@ -30,8 +32,9 @@ struct RGB {
 };
 
 int main(int argc, char** argv) try {
-    if (argc != 3)
-        throw std::runtime_error("Usage: ssim reference.png candidate.png");
+    const bool json = argc == 4 && std::string_view(argv[3]) == "--json";
+    if (argc != 3 && !json)
+        throw std::runtime_error("Usage: ssim reference.png candidate.png [--json]");
     const RGB a(argv[1]), b(argv[2]);
     if (a.width != b.width || a.height != b.height)
         throw std::runtime_error("Image dimensions differ");
@@ -71,7 +74,17 @@ int main(int argc, char** argv) try {
             }
         }
     }
-    std::cout << std::setprecision(12) << total / (3.0 * w * (a.height - 10)) << '\n';
+    const double ssim = total / (3.0 * w * (a.height - 10));
+    std::cout << std::setprecision(12);
+    if (json) {
+        double absolute = 0;
+        for (size_t i = 0; i < a.data.size(); ++i)
+            absolute += std::abs(int(a.data[i])-int(b.data[i]));
+        std::cout << "{\"width\":" << a.width << ",\"height\":" << a.height
+                  << ",\"ssim\":" << ssim << ",\"mae\":" << absolute/a.data.size()
+                  << ",\"reference_rgb_sha256\":\"" << xe2::sha256_hex(xe2::sha256_bytes(a.data))
+                  << "\",\"candidate_rgb_sha256\":\"" << xe2::sha256_hex(xe2::sha256_bytes(b.data)) << "\"}\n";
+    } else std::cout << ssim << '\n';
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     return 1;

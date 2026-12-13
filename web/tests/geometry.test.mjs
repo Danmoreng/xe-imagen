@@ -43,6 +43,9 @@ test('scale the canvas on the 16-pixel grid without ratio drift', () => {
     [1344, 768],
     [992, 1312],
     [1536, 256],
+    [4096, 4096],
+    [8192, 2048],
+    [2880, 576],
   ]) {
     const { x, y, min, max, value } = resolutionScale(w, h)
     assert.equal(x * value, w)
@@ -58,7 +61,7 @@ test('scale the canvas on the 16-pixel grid without ratio drift', () => {
     [0, 0],
     ['', 768],
     [1023, 768],
-    [4096, 4096],
+    [4112, 4096],
     [256, 1600],
   ])
     assert.equal(resolutionScale(w, h), null)

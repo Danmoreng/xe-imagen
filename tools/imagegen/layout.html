@@ -176,6 +176,7 @@ dialog::backdrop { background:#1a1b1966 }
         <option value="768x1344">Portrait · 768 × 1344</option>
         <option value="1344x768">Wide · 1344 × 768</option>
         <option value="2048x2048">Square · 2048 × 2048</option>
+        <option value="4096x4096">Square · 4096 × 4096</option>
       </select>
     </section>
     <section>
@@ -360,7 +361,7 @@ function string(item,key,fallback='') {
 function sizeCheck(w,h) {
   check([w,h].every(n => Number.isInteger(n) && n>=256 && n<=8192 && n%16===0),
     'Use multiples of 16 between 256 and 8192 pixels.');
-  check(w*h<=2048*2048 && w<=6*h && h<=6*w,'Use at most 4,194,304 pixels and a ratio within 6:1.');
+  check(w*h<=4096*4096 && w<=6*h && h<=6*w,'Use at most 16,777,216 pixels and a ratio within 6:1.');
 }
 function hex(value) {
   check(typeof value === 'string' && /^#?[a-f0-9]{6}$/i.test(value),'Use a six-digit hex color such as #CD3119.');

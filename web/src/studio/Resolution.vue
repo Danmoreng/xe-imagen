@@ -32,6 +32,7 @@ function resize(event: Event) {
     <small v-if="scale && scale.min === scale.max"
       >Only one size fits this ratio. Choose a different aspect ratio to scale.</small
     >
+    <small v-if="scale && width * height > 2048 ** 2">Tiled VAE · Large images take longer to render.</small>
     <small v-if="!scale">Choose valid dimensions in steps of 16 pixels.</small>
   </div>
 </template>

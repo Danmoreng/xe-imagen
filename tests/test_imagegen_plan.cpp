@@ -105,14 +105,17 @@ void test_budget() {
     profile.obj["device_bytes"] = jv_int(32LL << 30);
     request.obj["width"] = request.obj["height"] = jv_int(4096);
     r = run();
-    check(r.at("fits").b && r.at("evicted_dit_bytes").i64 > 0 && r.at("retained_dit_bytes").i64 > 0,
-          "partial retention at 4K");
+    check(r.at("fits").b && r.at("evicted_dit_bytes").i64 == 0 &&
+          r.at("vae_tiles").i64 == 9 && r.at("vae_frame_bytes").i64 <= 1536LL*1536*512,
+          "keep the DiT through a tiled 4K decode");
     check(r.at("peak_device_bytes").i64 <= (32LL << 30), "respect budget");
-    profile.obj["max_alloc_bytes"] = jv_int((8LL << 30) - 1);
-    check(run().at("limiting_phase").str == "single_allocation", "frame too large");
-    profile.obj["max_alloc_bytes"] = jv_int(8LL << 30);
-    profile.obj["device_bytes"] = jv_int(24LL << 30);
-    check(run().at("limiting_phase").str == "decode" && !run().at("fits").b, "4K decode refused");
+    profile.obj["max_alloc_bytes"] = jv_int(2LL << 30);
+    check(run().at("fits").b, "4K fits with a 2 GiB allocation limit");
+    profile.obj["max_alloc_bytes"] = jv_int(r.at("largest_allocation_bytes").i64 - 1);
+    check(run().at("limiting_phase").str == "single_allocation", "reject oversized QKV");
+    profile.obj["max_alloc_bytes"] = jv_int(2LL << 30);
+    profile.obj["device_bytes"] = jv_int(20LL << 30);
+    check(!run().at("fits").b, "reject insufficient device capacity");
     request.obj["text_rows"] = jv_int(2049);
     rejects(run, "text tokens");
     request.obj["text_rows"] = jv_int(29);

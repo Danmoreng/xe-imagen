@@ -47,6 +47,6 @@ Condition condition(Device& gpu, const SafetensorsStore& source,
                     std::span<const uint16_t> reference = {},
                     Condition retained = {}, bool adaptive = false);
 std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
-                          Weights* cache = nullptr, std::string_view mode = "tiled");
+                          const Weights* cache = nullptr, std::string_view mode = "tiled");
 
 } // namespace xe2::imagegen

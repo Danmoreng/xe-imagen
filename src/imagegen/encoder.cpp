@@ -46,7 +46,7 @@ Matrix matrix(const SafetensorsStore& encoder, const std::string& key, int n, in
 // identity and supplied the rendered token IDs. Never load the vision tower,
 // LM head or final norm. Only the requested embedding rows cross the bus.
 std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
-                          Weights* cache, std::string_view mode) {
+                          const Weights* cache, std::string_view mode) {
     check_text_rows(ids.size());
     const int tokens = int(ids.size());
     for (auto id : ids)
@@ -132,10 +132,11 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
     l0_.launch(init, state/256,1,1, 256,1,1, gpu.a, h);
 
     auto staged = [&](const std::string& name, const TensorView& t, void* scratch) {
-        if (!cache) return gpu.upload(encoder,t,scratch);
-        auto [it,load] = cache->try_emplace(name,nullptr);
-        if (load) it->second = gpu.upload(encoder,t);
-        return it->second;
+        if (cache) {
+            auto it = cache->find(name);
+            if (it != cache->end()) return it->second;
+        }
+        return gpu.upload(encoder,t,scratch);
     };
     auto norm_weight = [&](const std::string& key, int count) {
         const auto g = required(encoder, key + ".weight", "BF16", {count});

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Generate images up to 16,777,216 pixels, including 4096 × 4096, with automatic tiled VAE encoding and decoding.
+- Adapt the text-encoder cache to the available GPU memory and report tile progress and memory use per job.
+- Add a high-resolution benchmark and report RGB SSIM and mean absolute error against ComfyUI.
+
 ## 0.1.0-alpha · 2026-12-13
 
 First standalone public source snapshot, derived from the xe-serve image experiment.

@@ -662,6 +662,9 @@ function select(index: number) {
           <option
             v-for="p in [
               '1024x1024',
+              '2048x2048',
+              '3072x3072',
+              '4096x4096',
               '768x1024',
               '1024x768',
               '1344x768',

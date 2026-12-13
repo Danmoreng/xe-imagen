@@ -30,8 +30,8 @@ function sizeCheck(w, h) {
     'Use multiples of 16 between 256 and 8192 pixels.'
   )
   check(
-    w * h <= 2048 * 2048 && w <= 6 * h && h <= 6 * w,
-    'Use at most 4,194,304 pixels and a ratio within 6:1.'
+    w * h <= 4096 * 4096 && w <= 6 * h && h <= 6 * w,
+    'Use at most 16,777,216 pixels and a ratio within 6:1.'
   )
 }
 function hex(value) {

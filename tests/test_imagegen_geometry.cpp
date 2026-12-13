@@ -2,6 +2,7 @@
 // Copyright 2026 xe-serve contributors
 
 #include "../src/imagegen/geometry.hpp"
+#include "../src/imagegen/vae_tiles.hpp"
 
 #include <bit>
 #include <cstdio>
@@ -20,6 +21,34 @@ void rejects(Fn fn, const char* message) {
     try { fn(); }
     catch (const std::invalid_argument&) { return; }
     throw std::runtime_error(message);
+}
+
+void test_vae_tiles() {
+    check(VaeTiles(2048,2048).count()==1, "full decode at previous limit");
+    check(VaeTiles(4096,4096).count()==9, "4K decode grid");
+    auto verify = [](const std::vector<VaeTiles::Span>& spans, int n) {
+        for (int scale : {1,8}) {
+            std::vector<float> coverage(n/scale);
+            for (auto span : spans) {
+                check(span.start%16==0 && span.length%16==0 && span.start+span.length<=n,
+                      "tile alignment");
+                for (int i=0; i<span.length; i+=scale)
+                    coverage[(span.start+i)/scale] += span.weight(i,n,scale);
+            }
+            for (auto v : coverage) check(std::abs(v-1)<1e-6f, "VAE overlap brightness");
+        }
+    };
+    for (auto [w,h] : {std::pair{4096,4096}, {8192,2048}, {2064,2048}, {1536,6144}, {3024,3312}}) {
+        VaeTiles grid(w,h);
+        check(grid.capacity <= 1536*1536, "bounded VAE frame");
+        verify(grid.x,w);
+        verify(grid.y,h);
+        for (auto x : grid.x)
+            for (auto y : grid.y) {
+                (void)IdeogramGeometry(x.length,y.length);
+                check(x.length*y.length<=grid.capacity, "tile fits workspace");
+            }
+    }
 }
 
 void test_geometry() {
@@ -137,6 +166,7 @@ void test_encoder() {
 int main() {
     try {
         test_geometry();
+        test_vae_tiles();
         test_schedule();
         test_latent();
         test_encoder();

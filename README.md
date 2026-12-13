@@ -26,6 +26,8 @@ One warm pass per configuration on the same B70, excluding one separate warm-up 
 
 [Per-image measurements, settings and limitations](benchmarks/README.md) · [Raw results](benchmarks/b70.json) · [Workload](benchmarks/jobs.json)
 
+**4096 × 4096** · In a separate [high-resolution comparison](benchmarks/README.md#high-resolution), a 12-step portrait took 637.97 s in ComfyUI, 640.43 s in Quality (SSIM 0.9386) and 560.44 s in Speed (SSIM 0.9219). These timings cover one image per mode.
+
 | Mode | Diffusion projections | Typical use |
 | --- | --- | --- |
 | Quality (default) | BF16 | Final renders and comparisons |
@@ -120,7 +122,7 @@ The **GPU** menu at the top right shows memory held by XE Imagen in GiB. This ex
 ![Layout editor with text and object regions on the example concert poster](docs/assets/layout.jpg)
 
 - **Generate** accepts plain text or an applied layout. Choose Quality or Speed, a sampler, a scheduler and an unsigned seed. A batch increments the seed for each job and wraps at 64 bits. Set **Batch** to send the entire batch in one request. During a render, change your settings and select **Queue** to add another job. The server keeps a separate copy of each request.
-- **Resolution** scales both dimensions together in Generate and Layout. The slider keeps the current aspect ratio exact and uses valid multiples of 16 up to 4,194,304 pixels. Choose another ratio or enter dimensions manually if only one size fits.
+- **Resolution** scales both dimensions together in Generate and Layout. The slider keeps the current aspect ratio exact and uses valid multiples of 16 up to 16,777,216 pixels (4096 × 4096 square). Above 4,194,304 pixels, the VAE automatically uses overlapping tiles. Choose another ratio or enter dimensions manually if only one size fits.
 - **Jobs** shows the current operation, pending positions and recent results across all tabs. The button shows the pending count when jobs are waiting. **Stop** cancels the active job at the next safe point. Remove individual waiting jobs or use **Clear pending** to leave the active job running. The Enhance dialog has its own stop button.
 - **Job history** also includes older results from the shared gallery, even after a restart. Choose **View** to load the original prompt, seed, sampler, size, mode and available references. Choose **Layout** to open a working copy of the saved scene, boxes and object links. Older jobs can recover only what was saved. Captions without coordinates get suggested positions.
 - The arrows and thumbnails switch between results and remember up to 30 working copies in the open tab. **Reuse** restores the original settings. Selecting a result stops the queue from changing your selection when another job finishes. **Generate** or **Queue** submits a new job and leaves the original unchanged.
@@ -222,7 +224,8 @@ A successful submission returns HTTP 202 and a job ID. Add `"batch": 3` to an im
 
 - Poll `/v1/queue` or `/v1/images/{id}` for `queued`, `running`, `cancelling`, `finalizing`, `complete`, `cancelled` or `failed`. A queued job has a one-based `position`. While running, `elapsed_s` excludes time in the queue. The `progress` object reports `phase`, `step`, `total` and `pass`. Sampling counts completed solver evaluations. A zero total indicates an unknown length, including adaptive sampling and Enhance decoding.
 - Cancellation returns 200 for a removed or already cancelled job and 202 for a running job. Wait for `cancelled` before considering it stopped. Finalizing or finished results reject cancellation with 409. Sleeping, loading or conflicting GPU controls can also return 409. The [technical guide](docs/IMAGEGEN-EXPERIMENT.md#server-queue) covers shared GPU behavior.
-- Omit the seed for a random unsigned 64-bit value. Use decimal strings to preserve large seeds in JavaScript. For image inputs use raw base64 PNG strings in `reference_png`, `init_png`, `noise_mask_png` or `mask_png`. `reference_png` also accepts an ordered array of up to 16 strings. The request limit is 16 MiB. The server accepts no input file paths.
+- Omit the seed for a random unsigned 64-bit value. Use decimal strings to preserve large seeds in JavaScript. For image inputs use raw base64 PNG strings in `reference_png`, `init_png`, `noise_mask_png` or `mask_png`. `reference_png` also accepts an ordered array of up to 16 strings. The request limit is 16 MiB. Uploaded images are limited to 4,194,304 pixels each, even when generating larger outputs. The server accepts no input file paths.
+- Large renders report tile progress during decoding. Completed image jobs include `vae_tiles`, `vae_workspace_pixels`, `encoder_cached_bytes`, `encoder_evicted_bytes` and `peak_device_bytes`. The peak counts allocations tracked by the engine.
 - Status URLs cover all active jobs and the latest 128 terminal jobs until restart. Rendered files and reports stay in the output directory. Reports can include prompts and local paths. Temporary uploads are removed after the job.
 
 ## Native CLI and tests
@@ -249,6 +252,8 @@ ctest --test-dir build --output-on-failure
 cmake --build build --target test_imagegen_layout_gpu -j4
 build/test_imagegen_layout_gpu kernels --qkv-w8a8
 node tests/residency.mjs build/xe-imagen "$M"
+# Include a 4096 × 4096 render and check GPU cache eviction and refill
+node tests/residency.mjs build/xe-imagen "$M" --highres
 ```
 
 ## License

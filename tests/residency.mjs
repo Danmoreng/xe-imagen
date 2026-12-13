@@ -8,14 +8,15 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const [binary, manifest] = process.argv.slice(2).map(p => resolve(p))
+const highres = process.argv.includes('--highres')
+const [binary, manifest] = process.argv.slice(2,4).map(p => resolve(p))
 assert(binary && manifest, 'Pass the xe-imagen executable and model manifest')
 const cwd = mkdtempSync(join(tmpdir(), 'xe-residency-'))
 writeFileSync(join(cwd,'admit'), '#!/bin/sh\ntest ! -f occupied\n', {mode:0o700})
 const proc = spawn(binary, ['serve','--manifest',manifest,'--port','0','--isolate','--preload','speed','--session-check',join(cwd,'admit')],
   { cwd, stdio:['ignore','pipe','inherit'] })
 const ended = once(proc,'exit')
-const deadline = setTimeout(() => proc.kill('SIGKILL'), 180000)
+const deadline = setTimeout(() => proc.kill('SIGKILL'), highres ? 480000 : 180000)
 try {
   const [line] = await Promise.race([once(proc.stdout,'data'),ended])
   const base = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0]
@@ -50,7 +51,7 @@ try {
   assert(loaded.isolated && loaded.encoder_resident_bytes > 0)
   const speed = await render('speed',false)
   async function waitFor(id, match) {
-    for (let i=0;i<650;i++) {
+    for (let i=0;i<(highres ? 6000 : 650);i++) {
       const job = await call('/v1/images/'+id)
       if (match(job)) return job
       assert(['queued','running','cancelling','finalizing'].includes(job.state),JSON.stringify(job))
@@ -111,6 +112,52 @@ try {
   assert.equal((await call('/v1/queue')).waiting_for_gpu,false)
   console.log('Concurrent submissions, GPU handoff and resumed batch edit passed.')
   const quality = await render('quality',true)
+  if (highres) {
+    // Exercise live resizing, as opposed to a CLI batch's shared maximum arena.
+    const before = (await call('/health')).encoder_resident_bytes
+    assert(before > 0)
+    const large = await call('/v1/images',{...input,mode:'quality',prompt:'A green glass vase',
+      width:4096,height:4096,steps:1},202)
+    const tiles = new Set()
+    const result = await waitFor(large.id, job=>{
+      if (job.progress.phase==='decoding' && job.progress.total===9) tiles.add(job.progress.step)
+      return job.state==='complete'
+    })
+    console.log('4096² Quality, cache before / evicted / retained (bytes), tiles observed:',
+      before,result.encoder_evicted_bytes,result.encoder_cached_bytes,[...tiles])
+    assert.equal(result.vae_tiles,9)
+    assert.equal(result.vae_workspace_pixels,1456*1456)
+    assert(tiles.size>1 && result.image_weights_reused)
+    assert(result.encoder_evicted_bytes>0 && result.encoder_cached_bytes>0 && result.encoder_cached_bytes<before)
+    const png = async path=>{
+      const response = await fetch(base+path)
+      assert.equal(response.status,200,path)
+      return Buffer.from(await response.arrayBuffer())
+    }
+    const original = await png(result.image)
+    assert.equal(original.readUInt32BE(16),4096)
+    assert.equal(original.readUInt32BE(20),4096)
+    assert(original.equals(await png('/v1/gallery/media/'+large.id+'.png')))
+    assert.equal((await png('/v1/gallery/thumb/'+large.id+'.png')).readUInt32BE(16),384)
+    assert(quality.equals(await render('quality',false)))
+    assert.equal((await call('/health')).encoder_resident_bytes,before)
+    console.log('Full-resolution PNG, thumbnail, cache refill and repeat small render passed.')
+    // Resize a small upload to the output canvas. This exercises the tiled
+    // input encoder without increasing the upload limit.
+    const init = {...input,mode:'quality',init_png:reference,denoise:0.5,width:2064,height:2048,steps:1}
+    const stop = await call('/v1/images',init,202)
+    await waitFor(stop.id,j=>j.progress.phase==='encoding' && j.progress.total===4)
+    await waitFor(stop.id,j=>j.progress.phase==='decoding' && j.progress.total===4)
+    await cancel(stop,202)
+    await waitFor(stop.id,j=>j.state==='cancelled')
+    assert.equal((await fetch(base+'/v1/images/'+stop.id+'.png')).status,404)
+    const retry = await call('/v1/images',init,202)
+    const edited = await waitFor(retry.id,j=>j.state==='complete')
+    assert.equal(edited.vae_tiles,4)
+    assert.equal(edited.width,2064)
+    assert.equal(edited.height,2048)
+    console.log('Tiled input encoding, cancellation during decode and retry passed.')
+  }
   assert(quality.equals(await render('quality',false)))
   assert(speed.equals(await render('speed',true)))
   await call('/v1/sleep',{})

@@ -30,11 +30,14 @@ class Decoder {
     void norm(const std::string& name, Word* src, Word* dst, Grid grid, int channels, int silu = 1);
     void residual(const std::string& name, Grid grid, int in, int out);
     void attention(Grid grid);
+    std::vector<Word> decode_tile(std::span<const Word> input, int w, int height);
+    std::vector<Word> encode_tile(std::span<const float> rgb, int w, int height);
 
 public:
     Decoder(Device& device, const SafetensorsStore& vae, int max_pixels = 1024*1024);
     void preload();
     void resize(int pixels);
+    int workspace() const { return capacity; }
     std::vector<Word> decode(std::span<const Word> input, int w = 1024, int height = 1024);
     // Returns the posterior means. No random posterior sampling.
     std::vector<Word> encode_rgb(std::span<const float> rgb, int w, int height);

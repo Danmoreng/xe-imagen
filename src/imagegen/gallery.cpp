@@ -61,7 +61,7 @@ bool ref_ok(std::string_view s) {
 }
 bool regular(const Path& p) { return fs::is_regular_file(fs::symlink_status(p)); }
 std::string bytes(const Path& p) {
-    check(regular(p) && fs::file_size(p) <= (32u << 20), "Gallery file unavailable");
+    check(regular(p) && fs::file_size(p) <= ((p.extension() == ".png" ? 64u : 32u) << 20), "Gallery file unavailable");
     std::string data(fs::file_size(p), '\0');
     check(bool(std::ifstream(p, std::ios::binary).read(data.data(), data.size())));
     return data;

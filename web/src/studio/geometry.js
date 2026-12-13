@@ -26,7 +26,7 @@ export function pixels(box, width, height) {
 export function resolutionScale(width, height) {
   if (
     ![width, height].every((n) => Number.isInteger(n) && n >= 256 && n <= 8192 && n % 16 === 0) ||
-    width * height > 2048 ** 2 ||
+    width * height > 4096 ** 2 ||
     Math.max(width, height) > 6 * Math.min(width, height)
   )
     return null
@@ -36,6 +36,6 @@ export function resolutionScale(width, height) {
   const x = (16 * width) / a,
     y = (16 * height) / a
   const min = Math.ceil(256 / Math.min(x, y))
-  const max = Math.floor(Math.sqrt(2048 ** 2 / (x * y)))
+  const max = Math.floor(Math.min(8192 / Math.max(x, y), Math.sqrt(4096 ** 2 / (x * y))))
   return { x, y, min, max, value: a / 16, ratio: x / 16 + ':' + y / 16 }
 }
