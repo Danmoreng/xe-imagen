@@ -36,6 +36,7 @@ export const defaults = () => ({
   prompt: 'A navy book cover with the title "ORBIT 42" in white, one orange circle below',
   mode: 'generate',
   precision: 'quality',
+  cacheThreshold: 0,
   width: 1024,
   height: 1024,
   seed: '42',
@@ -59,6 +60,10 @@ export const defaults = () => ({
 export type Draft = ReturnType<typeof defaults>
 export type Recipe = Draft & { layout?: Layout }
 export const draft = reactive<Draft>(defaults())
+export function cacheSupported(d: Draft) {
+  return d.precision === 'speed' && d.mode === 'generate' && !d.referenceIds.length &&
+    d.sampler === 'euler' && d.scheduler === 'ideogram4' && d.cfg === 1 && d.steps >= 3
+}
 export const hasStart = computed(() => draft.init && draft.referenceIds.length > 0)
 export const editingLayout = computed(
   () =>
@@ -503,6 +508,8 @@ function requestFields(recipe: Recipe) {
     denoise: recipe.init && referenceIds.length && scheduler !== 'custom' ? denoise : 1,
     mode: precision,
   }
+  if (cacheSupported(recipe) && recipe.cacheThreshold)
+    data.cache_threshold = recipe.cacheThreshold
   if (layout) data.structured = JSON.parse(encodeLayout(layout))
   else data.prompt = recipe.prompt
   if (scheduler === 'custom') {
@@ -970,6 +977,7 @@ export async function generate(batch: number) {
     if (!Number.isInteger(batch) || batch < 1 || activeCount.value + batch > capacity.value)
       throw new Error('Queue up to ' + capacity.value + ' jobs including the current render.')
     const base: Recipe = structuredClone(toRaw(draft))
+    if (!cacheSupported(base)) base.cacheThreshold = 0
     if (draft.structured) base.layout = structuredClone(toRaw(layout.value))
     const version = selectionVersion
     const snapshot = editorSnapshot()

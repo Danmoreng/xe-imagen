@@ -1,0 +1,103 @@
+[
+  {
+    "name": "warmup",
+    "prompt": "A yellow enamel mug on a wooden table",
+    "seed": 137
+  },
+  {
+    "name": "portrait",
+    "prompt": "Candid film photograph of a 55-year-old woman potter in a cobalt blue work shirt and heavy canvas apron. She cups a freshly thrown clay bowl in her hands. Warm light from a high workshop window on the left, shelves softly out of focus, fine film grain.",
+    "seed": 71253,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "portrait-b",
+    "prompt": "Candid film photograph of a 55-year-old woman potter in a cobalt blue work shirt and heavy canvas apron. She cups a freshly thrown clay bowl in her hands. Warm light from a high workshop window on the left, shelves softly out of focus, fine film grain.",
+    "seed": 81070,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "type",
+    "prompt": "A Swiss modernist concert poster on cream paper. Large black uppercase text reads \"NACHTZUG\". Below it a single line of red text reads \"BERLIN 22:15\". A stylized black train on diagonal tracks. Precisely aligned typography.",
+    "seed": 1977,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "type-b",
+    "prompt": "A Swiss modernist concert poster on cream paper. Large black uppercase text reads \"NACHTZUG\". Below it a single line of red text reads \"BERLIN 22:15\". A stylized black train on diagonal tracks. Precisely aligned typography.",
+    "seed": 11794,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "motion",
+    "prompt": "A red fox leaps across a stream, water droplets frozen against the morning sun, mossy rocks, sharp wildlife photography, eye level.",
+    "seed": 0,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "motion-b",
+    "prompt": "A red fox leaps across a stream, water droplets frozen against the morning sun, mossy rocks, sharp wildlife photography, eye level.",
+    "seed": 9817,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "objects",
+    "prompt": "Three objects in a row on a pale lavender plinth. Left, a transparent green glass sphere. Center, a small matte yellow cube. Right, a tall polished copper cone. Soft studio light from above, crisp shadows, minimalist product photograph.",
+    "seed": 1307,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "objects-b",
+    "prompt": "Three objects in a row on a pale lavender plinth. Left, a transparent green glass sphere. Center, a small matte yellow cube. Right, a tall polished copper cone. Soft studio light from above, crisp shadows, minimalist product photograph.",
+    "seed": 11124,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "pixel",
+    "prompt": "An isometric pixel art greenhouse filled with exotic plants and a single orange cat asleep by the door, pastel blue background.",
+    "seed": 4711,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "pixel-b",
+    "prompt": "An isometric pixel art greenhouse filled with exotic plants and a single orange cat asleep by the door, pastel blue background.",
+    "seed": 14528,
+    "width": 1024,
+    "height": 1024,
+    "steps": 12
+  },
+  {
+    "name": "type-2k",
+    "prompt": "A Swiss modernist concert poster on cream paper. Large black uppercase text reads \"NACHTZUG\". Below it a single line of red text reads \"BERLIN 22:15\". A stylized black train on diagonal tracks. Precisely aligned typography.",
+    "seed": 2180,
+    "width": 2048,
+    "height": 2048,
+    "steps": 12
+  },
+  {
+    "name": "motion-2k",
+    "prompt": "A red fox leaps across a stream, water droplets frozen against the morning sun, mossy rocks, sharp wildlife photography, eye level.",
+    "seed": 203,
+    "width": 2048,
+    "height": 2048,
+    "steps": 12
+  }
+]

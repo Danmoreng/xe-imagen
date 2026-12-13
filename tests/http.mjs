@@ -68,6 +68,8 @@ try {
   for(const bad of ['{','{"prompt":"A","prompt":"B"}',{}, {prompt:' '},{prompt:'x',structured:{}},
     {prompt:'x',mode:'turbo'}, {prompt:'x',seed:'18446744073709551616'}, {prompt:'x',seed:-1},
     {prompt:'x',reference_png:[]},{prompt:'x',reference_png:'broken'}, {prompt:'x',steps:-1},
+    {prompt:'x',cache_threshold:0.1},{prompt:'x',mode:'speed',cache_threshold:1.5},
+    {prompt:'x',mode:'speed',cache_threshold:0.1,sampler:'heun'},
     {structured:{width:512,height:512},width:640}]) await call('/v1/images',400,bad)
   for(const field of ['prompt_file','name','reference','init','noise_mask','mask','magic_lora','magic_dflash'])
     await call('/v1/images',400,{prompt:'x',[field]:'path'})

@@ -61,6 +61,27 @@ try {
   }
   const input = { prompt:'A ceramic vase on a wooden table', mode:'speed', seed:'42',
     width:768, height:768, steps:2 }
+  const cached = {...input,steps:12,cache_threshold:1}
+  const submitCached = async () => {
+    const job = await call('/v1/images',cached,202)
+    const result = await waitFor(job.id,j=>j.state==='complete')
+    assert.equal(result.denoiser_calls,cached.steps)
+    assert.equal(result.cache_reused.length,result.cache_hits)
+    assert(result.cache_hits > 0)
+    assert.equal(result.transformer_blocks,34*cached.steps-32*result.cache_hits)
+    assert.deepEqual(result.cache_reused,result.cache_probes.filter((_,k)=>result.cache_scores[k]<=1))
+    return Buffer.from(await (await fetch(base+result.image)).arrayBuffer())
+  }
+  const cachedPng = await submitCached()
+  const resident = (await call('/health')).resident_bytes
+  const interrupted = await call('/v1/images',cached,202)
+  await waitFor(interrupted.id,j=>j.progress.phase==='sampling' && j.progress.step>=5)
+  await call('/v1/images/'+interrupted.id+'/cancel',{},202)
+  await waitFor(interrupted.id,j=>j.state==='cancelled')
+  assert.equal((await call('/health')).resident_bytes,resident)
+  assert(cachedPng.equals(await submitCached()))
+  assert.equal((await call('/health')).resident_bytes,resident)
+  console.log('Adaptive cache decisions, cancellation, memory release and repeat PNG passed.')
   const first = await call('/v1/images',{...input,steps:40},202)
   const sampling = await waitFor(first.id, j=>j.progress.phase==='sampling' && j.progress.step>0)
   assert.equal(sampling.progress.total,40)

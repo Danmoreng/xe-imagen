@@ -64,11 +64,17 @@ Open [the layout editor](../tools/imagegen/layout.html) directly in a modern bro
 
 ### Experimental transformer cache
 
-The standalone Speed CLI accepts `--reuse-steps '[8,10]'` or a `reuse_steps` array in a jobs file. Positions are one-based. The cache is off by default. It requires text-to-image generation, Euler, the standard `ideogram4` scheduler, CFG 1 and full denoise. Studio does not activate this experiment.
+The transformer cache is off by default. Both variants require Speed text-to-image generation, Euler, the standard `ideogram4` scheduler, CFG 1 and full denoise. The cache preserves all requested Euler updates and sigma values. It approximates the middle of the transformer, which can change the image. Step positions are one-based.
+
+**Adaptive reuse.** Set `--cache-threshold 0.081` on the CLI or send `"cache_threshold": 0.081` in a jobs file or a `POST /v1/images` request. Use 0 to disable the cache. A smaller positive threshold such as 0.073 makes reuse less likely. The threshold measures change in the first block. The resulting SSIM depends on the image. In Studio, select Speed and choose Adaptive cache. Conservative uses 0.073 and Balanced uses 0.081. The default is Off. Incompatible recipes always run uncached in Studio.
+
+The engine observes the first block's residual over 256 image patches, sampling 1,024 channels per patch and excluding the text prefix. It computes the relative L1 change from the previous full evaluation at each patch, then multiplies the 90th percentile by `max(sigma, 0.5)`. A score at or below the threshold permits reuse. Invalid measurements force a full evaluation. The first third of the schedule (rounded down, at least one evaluation), the final step and the step after every hit run in full. An adaptive render needs about 2 MiB of probe memory in addition to the residual buffer. Each comparison reads back 2 KiB. Results include `cache_probes`, `cache_scores` and `cache_reused` for inspection.
+
+**Fixed reuse.** For a controlled comparison, the standalone Speed CLI accepts `--reuse-steps '[8,10]'` or a `reuse_steps` array in a jobs file. Use only one variant per render.
 
 Each listed step runs the first block, adds the preceding evaluation's BF16 residual across blocks 2–33 and runs block 34 with fresh normalization. The scheduler, noise and number of Euler updates stay fixed. The approximation can change the image. Select increasing, nonadjacent positions strictly between the first and last steps. Every hit needs a full evaluation immediately before it. The buffer belongs to one job and occupies 9,216 bytes per joint token. Reports include actual `transformer_blocks` and `cache_hits` alongside the original schedule.
 
-See the [fixed-schedule comparison](../benchmarks/README.md#transformer-cache-at-fixed-settings) for timing and pixel differences.
+See the [adaptive](../benchmarks/README.md#adaptive-transformer-cache) and [fixed](../benchmarks/README.md#transformer-cache-at-fixed-settings) comparisons for timing and pixel differences.
 
 ### Short sampling benchmarks
 

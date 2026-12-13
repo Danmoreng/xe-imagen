@@ -4,6 +4,7 @@
 #pragma once
 #include "condition.hpp"
 #include "packed_cache.hpp"
+#include <algorithm>
 
 namespace xe2::imagegen {
 
@@ -118,6 +119,52 @@ struct Resident {
     }
 };
 
+// One snapshot per render. Measure relative L1 change per patch so a
+// quiet background cannot completely hide a changing foreground.
+struct AdaptiveReuse {
+    static constexpr size_t patches = 256, scratch_floats = 2*patches*1024;
+    static constexpr size_t bytes = (scratch_floats+2*patches)*sizeof(float);
+    float* scratch = nullptr;
+    double threshold = 0;
+    std::span<const float> sigmas;
+    std::vector<int> probes, reused;
+    std::vector<float> scores;
+
+    int start() const { return std::max(1,int(sigmas.size())/3); }
+    bool probing(int step) const { return step >= start() && step < int(sigmas.size()); }
+
+    void sample(Device& gpu, int prefix, int count, int phase) {
+        auto& rt = gpu.l0_;
+        rt.launch(rt.get_kernel(gpu.image,"id46_cache_probe"),patches,1,1,256,1,1,
+                  gpu.h+size_t(prefix)*hidden,scratch,scratch+scratch_floats,count,phase);
+    }
+
+    bool decide(Device& gpu, int step) {
+        std::array<float,2*patches> stats;
+        auto& rt = gpu.l0_;
+        L0Runtime::DmaUnwindGuard guard(rt);
+        rt.d2h(stats.data(),scratch+scratch_floats,sizeof(stats));
+        rt.sync();
+        std::array<float,patches> ratios;
+        for (size_t j=0; j<patches; ++j) {
+            const auto diff = stats[2*j], norm = stats[2*j+1];
+            if (!(norm > 0) || !std::isfinite(norm) || !std::isfinite(diff) || !std::isfinite(diff/norm))
+                return false;
+            ratios[j] = diff/norm;
+        }
+        auto p90 = ratios.begin() + 9*patches/10;
+        std::nth_element(ratios.begin(),p90,ratios.end());
+        probes.push_back(step);
+        // Early changes can affect more of the trajectory. Weight the
+        // measured drift by remaining noise, retaining a late detail floor.
+        const float score = *p90 * std::max(0.5f,sigmas[step-1]);
+        scores.push_back(score);
+        if (score > threshold) return false;
+        reused.push_back(step);
+        return true;
+    }
+};
+
 // One raw velocity prediction. Conditioning precedes the output grid.
 // Each evaluation starts with a fresh copy since joint attention updates it.
 struct Predict {
@@ -134,19 +181,31 @@ struct Predict {
     enum class Middle { full, capture, reuse };
     size_t blocks_run = 0, hits = 0;
     void run(const Condition& cond, int i, int prefix, int patches, void* rope, void* latent, void* v,
-             Middle middle = Middle::full, void* cache = nullptr) {
+             Middle middle = Middle::full, void* cache = nullptr, AdaptiveReuse* adaptive = nullptr) {
         auto& l0_ = gpu.l0_;
         gpu.rows = prefix + patches;
         l0_.d2d(gpu.h, cond.caption, prefix*hidden*2);
         l0_.launch(embed, 72,(patches+31)/32,1, 64,1,1, latent, weights.in_w, weights.in_b,
                    weights.image_role, weights.ref_role, gpu.h, prefix, patches);
-        const bool reuse = middle == Middle::reuse;
+        bool reuse = middle == Middle::reuse;
         auto block = [&](int j, bool prepared, bool bridge) {
             gpu.block(weights.blocks[j], gpu.h, cond.mods+(i*layers+j)*4*hidden, rope,
                       prepared, bridge ? &weights.blocks[j+1] : nullptr);
             ++blocks_run;
         };
+        const int step = i+1;
+        const bool probe = adaptive && adaptive->probing(step);
+        if (probe) adaptive->sample(gpu,prefix,patches,0);
         block(0, false, !reuse);
+        if (probe) {
+            // After a hit the next evaluation must rebuild the residual.
+            const bool ready = step > adaptive->start() &&
+                (adaptive->reused.empty() || adaptive->reused.back()+1 != step);
+            adaptive->sample(gpu,prefix,patches,ready ? 2 : 1);
+            reuse = ready && adaptive->decide(gpu,step);
+            if (reuse) middle = Middle::reuse;
+            else if (adaptive->probing(step+1)) middle = Middle::capture;
+        }
         const size_t count = size_t(gpu.rows)*hidden;
         if (middle == Middle::capture) l0_.d2d(cache, gpu.h, count*2);
         if (!reuse)

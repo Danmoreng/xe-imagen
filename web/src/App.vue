@@ -15,6 +15,7 @@ import Train from './studio/Train.vue'
 import {
   setup,
   editingLayout,
+  cacheSupported,
   hasStart,
   gpu,
   gpuBlocked,
@@ -803,6 +804,23 @@ onUnmounted(() => {
                       required
                   /></label>
                 </div>
+                <label v-if="draft.precision === 'speed'" class="desk-inline-field">
+                  <span>Adaptive cache</span>
+                  <select v-if="cacheSupported(draft)" id="adaptive-cache" v-model="draft.cacheThreshold">
+                    <option :value="0">Off</option>
+                    <option :value="0.073">Conservative · 0.073</option>
+                    <option :value="0.081">Balanced · 0.081</option>
+                    <option v-if="![0, 0.073, 0.081].includes(draft.cacheThreshold)" :value="draft.cacheThreshold">
+                      Custom · {{ draft.cacheThreshold }}
+                    </option>
+                  </select>
+                  <select v-else id="adaptive-cache" disabled title="Requires Create, Euler, ideogram4, CFG 1 and at least three steps">
+                    <option>Off · Unavailable</option>
+                  </select>
+                </label>
+                <small v-if="cacheSupported(draft) && draft.cacheThreshold">
+                  Experimental · Reuses transformer results and may change fine details.
+                </small>
                 <details :open="!!draft.negative">
                   <summary>Negative prompt</summary>
                   <textarea

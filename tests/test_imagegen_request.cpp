@@ -24,6 +24,15 @@ int main() try {
     auto single = parse(R"({"prompt":"雨","seed":"18446744073709551615"})");
     require(single.encoder_mode == "tiled" && single.mode.empty());
     require(single.reuse_steps.empty());
+    require(single.cache_threshold == 0);
+    auto adaptive = parse(R"({"prompt":"test","cache_threshold":0.1,"mode":"speed"})");
+    require(adaptive.cache_threshold == 0.1 && adaptive.reuse_steps.empty());
+    require(adaptive.schedule.sigmas == single.schedule.sigmas);
+    for (auto value : {"true", "-0.1", "1.1", "null"})
+        reject(std::string(R"({"prompt":"test","cache_threshold":)") + value + "}");
+    reject(R"({"prompt":"test","cache_threshold":0.1,"reuse_steps":[7]})");
+    reject(R"({"prompt":"test","cache_threshold":0.1,"init":"a.png"})");
+    reject(R"({"prompt":"test","cache_threshold":0.1,"mode":"quality"})");
     require(parse(R"({"prompt":"test","reuse_steps":[4,6]})").reuse_steps == std::vector<int>({4,6}));
     for (auto list : {"1", "[1]", "[4,5]", "[6,4]", "[2,2]", "[12]", "[3.1]"})
         reject(std::string(R"({"prompt":"test","reuse_steps":)") + list + "}");

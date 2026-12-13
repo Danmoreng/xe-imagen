@@ -106,9 +106,11 @@ struct Workspace {
     int pixels = 0, vae_pixels = 0, rows = image_rows, refs = 0, evaluations = 0, branches = 1;
     uint64_t expected = 0;
     bool cache_middle = false;
+    bool adaptive = false;
     const Weights* encoder_cache = nullptr;
     void merge(const Workspace& job) {
         cache_middle |= job.cache_middle;
+        adaptive |= job.adaptive;
         rows = std::max(rows,job.rows);
         pixels = std::max(pixels,job.pixels);
         vae_pixels = std::max(vae_pixels,job.vae_pixels);
@@ -122,7 +124,8 @@ struct Workspace {
         pixels = std::max(pixels,w*h);
     }
     void include(Request& r) {
-        cache_middle |= !r.reuse_steps.empty();
+        adaptive |= r.cache_threshold > 0;
+        cache_middle |= !r.reuse_steps.empty() || adaptive;
         auto& o = r.sampling;
         int ref_count = 0;
         auto inspect = [&](const fs::path& path, bool init) {
@@ -167,6 +170,7 @@ struct Workspace {
             expected = expected-saved+uint64_t(rows)*(ffn+sizeof(float));
         }
         if (cache_middle) expected += uint64_t(rows)*hidden*2;
+        if (adaptive) expected += AdaptiveReuse::bytes;
         check(largest <= uint64_t(profile.at("max_alloc_bytes").i64),
               "single GPU allocation too large, reduce output size or reference pixels");
     }
@@ -298,6 +302,7 @@ struct Solver {
     Device& gpu;
     void *x, *v;
     size_t blocks_run = 0, hits = 0;
+    AdaptiveReuse adaptive;
     Solver(Device& device, const Workspace& ws) : gpu(device) {
         x = gpu.l0_.alloc_device(ws.pixels*2);
         v = gpu.l0_.alloc_device(ws.pixels*2);
@@ -317,13 +322,30 @@ struct Solver {
         for (size_t j = 0; j < n; ++j)
             z[j] = p.sigmas[0]*noise[j] + (init.empty() ? 0.f : (1-p.sigmas[0])*init[j]);
         Predict predict(gpu,weights);
+        adaptive = {};
         auto evaluate = [&](const Context& ctx, size_t index) {
             predict.run(ctx.cond,int(index),ctx.prefix,rows,ctx.rope,x,v);
         };
         if (p.sampler == "euler" && !job.needs_negative() && images.mask.empty()) {
             L0Runtime::DmaUnwindGuard guard(runtime);
             const size_t cache_bytes = size_t(positive.prefix+rows)*hidden*2;
-            void* cache = job.reuse_steps.empty() ? nullptr : runtime.alloc_device(cache_bytes);
+            const bool dynamic = job.cache_threshold > 0;
+            void* cache = !dynamic && job.reuse_steps.empty() ? nullptr : runtime.alloc_device(cache_bytes);
+            if (dynamic) {
+                adaptive.scratch = static_cast<float*>(runtime.alloc_device(AdaptiveReuse::bytes));
+                adaptive.threshold = job.cache_threshold;
+                adaptive.sigmas = p.eval_sigmas;
+            }
+            // Studio keeps the device alive on cancellation. Drop this
+            // job's scratch at the same synchronized boundary as on success.
+            auto release_cache = [&] {
+                if (cache) runtime.free_device(cache,cache_bytes);
+                if (dynamic) {
+                    runtime.free_device(adaptive.scratch,AdaptiveReuse::bytes);
+                    adaptive.scratch = nullptr;
+                    adaptive.sigmas = {};
+                }
+            };
             size_t next_hit = 0;
             runtime.h2d(x,z.data(),bytes);
             const auto before = runtime.image_h2d_bytes_;
@@ -345,18 +367,24 @@ struct Solver {
                         ++next_hit;
                     }
                 }
-                predict.run(positive.cond,int(i),positive.prefix,rows,positive.rope,x,v,action,cache);
+                predict.run(positive.cond,int(i),positive.prefix,rows,positive.rope,x,v,action,cache,
+                            dynamic ? &adaptive : nullptr);
                 predict.advance(int(n),x,v,p.sigmas[i],p.sigmas[i+1]);
                 runtime.sync();
                 if (sample_count) times.push_back(elapsed_ms(tick));
                 if (sample_count) runtime.ts_dump("Euler step",times.back());
-                ObserveJob::report(Phase::sampling,i+1,total);
+                try {
+                    ObserveJob::report(Phase::sampling,i+1,total);
+                } catch (const Cancelled&) {
+                    release_cache();
+                    throw;
+                }
             }
             uploads = runtime.image_h2d_bytes_-before;
             check(!uploads, "unexpected Euler loop uploads");
             runtime.d2h(z.data(),x,bytes);
             runtime.sync();
-            if (cache) runtime.free_device(cache,cache_bytes);
+            release_cache();
             blocks_run = predict.blocks_run;
             hits = predict.hits;
             return z;
@@ -472,6 +500,7 @@ std::string describe(const Request& r, const Tokens& ids, const Tokens& negative
       << ",\"noise_sha256\":" << json_escape(hash_bytes(draw.data(),draw.size()*4))
       << ",\"sigmas\":" << array(r.schedule.sigmas) << ",\"eval_sigmas\":" << array(r.schedule.eval_sigmas);
     if (!r.reuse_steps.empty()) s << ",\"reuse_steps\":" << array(r.reuse_steps);
+    if (r.cache_threshold) s << ",\"cache_threshold\":" << r.cache_threshold;
     if (!r.mode.empty()) s << ",\"render_mode\":" << json_escape(r.mode);
     if (!r.magic_lora.empty())
         s << ",\"original_prompt\":" << json_escape(r.original_prompt)
@@ -665,9 +694,12 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     }
     const auto& mode = jobs.front().mode;
     const bool speed = mode == "speed";
-    for (const auto& job : jobs)
+    for (const auto& job : jobs) {
         if (!job.reuse_steps.empty())
             check(speed && !persistent && !preload, "reuse_steps requires a standalone Speed job");
+        if (job.cache_threshold)
+            check(speed && !preload, "adaptive caching requires Speed mode");
+    }
     bool qkv_int8 = speed;
     // Explicit mode wins over the older QKV-only experiment.
     if (!preview) {
@@ -887,10 +919,15 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
         uint64_t loop_uploads = 0;
         std::vector<double> times;
         auto z = solver.run(*weights,dit,job,images,positive,negative,draw,loop_uploads,sample_count,times);
+        std::ostringstream cache_report;
+        if (job.cache_threshold)
+            cache_report << ",\"cache_probes\":" << array(solver.adaptive.probes)
+                         << ",\"cache_scores\":" << array(solver.adaptive.scores)
+                         << ",\"cache_reused\":" << array(solver.adaptive.reused);
         if (sample_count) {
             check(versions()==key,"model files changed during benchmark");
             check(times.size()==sample_count,"missing Euler measurements");
-            std::cout << '{' << describe(job,ids,neg,draw)
+            std::cout << '{' << describe(job,ids,neg,draw) << cache_report.str()
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"transformer_blocks\":" << solver.blocks_run << ",\"cache_hits\":" << solver.hits
                       << ",\"int8_attention\":" << std::boolalpha << gpu.use_i8_attention(gpu.rows)
@@ -920,7 +957,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
         const auto through_png_s = elapsed_ms(start)/1000;
         const auto png_ms = elapsed_ms(png);
         std::ostringstream row;
-        row << '{' << describe(job,ids,neg,draw) << std::boolalpha << std::setprecision(10)
+        row << '{' << describe(job,ids,neg,draw) << cache_report.str() << std::boolalpha << std::setprecision(10)
             << ",\"png\":" << json_escape(stem+".png") << ",\"rgb_sha256\":" << json_escape(rgb_hash(image))
             << ",\"conditioning_reused\":" << reuse << ",\"timestep_reused\":" << positive.time_reused
             << ",\"vae_tiles\":" << VaeTiles(o.width,o.height).count()

@@ -60,6 +60,34 @@ The chart script validates the ordered workload and its digest, then regenerates
 
 The default Speed path combines Q/K rotation and packing for long sequences. In one profiled 4096 × 4096 Euler update, the two passes took 172.0 and 267.0 ms across 34 blocks. The combined pass took 344.6 ms. That saves 21.5% of preparation time, about 0.26% of the entire update. The total step times were 36.46 and 36.04 s. Variation in attention time accounts for most of that gap. The partial latent hashes matched after one step on the portrait and three on the lake. The full 12-step lake PNG matched the earlier Speed output byte for byte.
 
+### Adaptive transformer cache
+
+The [workload](adaptive-cache.json) covers a potter, a concert poster, a running fox, a product photo and an illustrated greenhouse. Each has two seeds at 1024 × 1024. The poster and fox also have a third seed at 2048 × 2048. All 12 comparisons use the same noise, prompt tokens, 12 Euler updates, Ideogram scheduler, CFG 1 and BF16 V within each case. Speed uses INT8 Q/K at the larger size.
+
+| Policy | Mean time through PNG | Time saved | Sampling saved | Mean SSIM | Lowest SSIM | Mean MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 14.15 s | — | — | 1.0000 | 1.0000 | 0.00 |
+| Fixed 7, 9, 11 | 10.98 s | 22.40% | 23.51% | 0.9811 | 0.9549 | 2.44 |
+| Adaptive 0.073 | 12.19 s | 13.88% | 15.00% | 0.9914 | 0.9803 | 1.59 |
+| Adaptive 0.081 | 11.57 s | 18.24% | 19.71% | 0.9855 | 0.9773 | 2.17 |
+
+One warmed render per case and policy. Time saved uses the ratio of total seconds across the 12 renders. RGB SSIM and 8-bit MAE are arithmetic means against the corresponding uncached Speed images. The fixed control follows its uncached counterpart and reuses prompt conditioning. Both adaptive batches match the uncached batch's conditioning reuse pattern. Use the sampling column for a direct comparison across all policies. [Per-image measurements](adaptive-cache-b70.json) include the decision scores, selected steps, actual block counts and pixel hashes.
+
+Threshold 0.081 chose three hits on eight images and two on four. On the first greenhouse it deferred reuse from step 7 to 8. SSIM rose from 0.9549 with fixed reuse to 0.9786. On the second greenhouse it rose from 0.9652 to 0.9842. A more aggressive four-hit probe on the first greenhouse fell to 0.8414. These are exploratory results. The first seed of each subject informed calibration. The second seeds and larger images were evaluated with the same thresholds. Inspect fine text and local detail before relying on any similarity score.
+
+To repeat the three batches, use a fresh output directory under `$ROOT`, the same manifest as the high-resolution run and leave `XE_IMAGEGEN_I8_V` unset.
+
+```sh
+J=benchmarks/adaptive-cache.json
+jq '.[0:1]+[.[1:][] as $x|$x,($x|.name+="-fixed"|.reuse_steps=[7,9,11])]' "$J" > "$ROOT/controls.json"
+jq '.[0:1]+[.[1:][]|.cache_threshold=0.081]' "$J" > "$ROOT/adaptive.json"
+jq '.[0:1]+[.[1:][]|.cache_threshold=0.073]' "$J" > "$ROOT/careful.json"
+for batch in controls adaptive careful
+do
+  build/xe-imagen generate "$M" @embedded "$ROOT/$batch" --mode speed --jobs "$ROOT/$batch.json"
+done
+```
+
 ### Transformer cache at fixed settings
 
 Speed uses INT8 Q/K and BF16 V for all measured images. The [main batch](transformer-cache.json) and [three-hit batch](transformer-cache-three.json) use 2048 × 2048, 12 Euler updates, CFG 1 and the same Ideogram schedule. For each subject the prompt tokens, initial noise and all evaluation sigmas matched across runs. Each batch starts with a separate warm-up. These are exploratory measurements with one run per subject and setting.

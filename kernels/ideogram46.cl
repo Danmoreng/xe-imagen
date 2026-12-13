@@ -14,6 +14,43 @@ inline ushort bf(float f) {
 }
 inline float round_bf(float f) { return expand_bf(bf(f)); }
 
+// Probe 256 evenly spaced image patches, excluding the caption. Rotate
+// the four 256-channel panels with the patch to cover the hidden width.
+// Phase 0 captures the input. Phase 1 initializes the previous residual.
+// Phase 2 compares two first-block residuals and updates the snapshot.
+SG16 kernel void id46_cache_probe(global const ushort* h, global float* scratch,
+                                 global float2* stats, int patches, int phase) {
+    const int row = get_group_id(0), tid = get_local_id(0);
+    const int patch = ((2*row+1)*patches)/512;
+    float diff = 0, norm = 0;
+    for (int p = 0; p < 4; ++p) {
+        const int col = ((row*7+p*5) % (D/256))*256 + tid;
+        const int i = (row*4+p)*256 + tid;
+        const float value = expand_bf(h[patch*D+col]);
+        if (phase == 0) scratch[i] = value;
+        else {
+            const float residual = value - scratch[i];
+            const int j = i + 256*1024;
+            if (phase == 2) {
+                diff += fabs(residual - scratch[j]);
+                norm += fabs(scratch[j]);
+            }
+            scratch[j] = residual;
+        }
+    }
+    if (phase != 2) return;
+    local float2 sums[16];
+    diff = sub_group_reduce_add(diff);
+    norm = sub_group_reduce_add(norm);
+    if ((tid & 15) == 0) sums[tid/16] = (float2)(diff,norm);
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (tid < 16) {
+        diff = sub_group_reduce_add(sums[tid].x);
+        norm = sub_group_reduce_add(sums[tid].y);
+        if (!tid) stats[row] = (float2)(diff,norm);
+    }
+}
+
 // The cache initially holds the first block's output. Replace it with
 // the net change across the middle blocks, or apply that change in place.
 kernel void id46_middle_residual(global ushort* state, global ushort* cache, int apply) {

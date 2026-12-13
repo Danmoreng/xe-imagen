@@ -146,7 +146,10 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
         else if (key == "eta") o.eta = number(v);
         else if (key == "s_noise") o.s_noise = number(v);
         else if (key == "cfg") r.cfg = number(v);
-        else if (key == "reuse_steps") {
+        else if (key == "cache_threshold") {
+            r.cache_threshold = number(v);
+            require(r.cache_threshold >= 0 && r.cache_threshold <= 1, "cache_threshold must be in [0,1]");
+        } else if (key == "reuse_steps") {
             require(v.type == JsonVal::Array, "reuse_steps must be a JSON array");
             for (const auto& entry : v.arr) {
                 const int step = integer(entry);
@@ -190,11 +193,13 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     r.auto_size = !fields.has("width") && !fields.has("height") && (!r.init.empty() || !r.reference.empty());
     (void)IdeogramGeometry(o.width,o.height);
     r.schedule = make_sampling_plan(o);
-    if (!r.reuse_steps.empty()) {
+    if (!r.reuse_steps.empty() || r.cache_threshold > 0) {
+        require(r.reuse_steps.empty() || !r.cache_threshold, "choose adaptive or fixed reuse");
         require(o.sampler == "euler" && o.scheduler == "ideogram4" && o.denoise == 1 &&
                 r.cfg == 1 && r.init.empty() && r.reference.empty() && r.mode != "quality",
-                "reuse_steps requires Speed text-to-image with Ideogram Euler, CFG 1 and full denoise");
-        require(r.reuse_steps.back() < o.steps, "the last Euler evaluation must run in full");
+                "transformer caching requires Speed text-to-image with Ideogram Euler, CFG 1 and full denoise");
+        if (!r.reuse_steps.empty())
+            require(r.reuse_steps.back() < o.steps, "the last Euler evaluation must run in full");
     }
     return r;
 }

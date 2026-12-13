@@ -221,6 +221,32 @@ async function fixture(t) {
     },
   }
 }
+test('adaptive reuse preserves the sampling controls and only applies to compatible Speed jobs', async (t) => {
+  const { p, jobs, errors } = await fixture(t)
+  await p.click('.modes button:last-child')
+  assert.equal(await p.inputValue('#adaptive-cache'), '0')
+  await p.selectOption('#adaptive-cache', '0.081')
+  await p.selectOption('#scheduler', 'custom')
+  assert(await p.isDisabled('#adaptive-cache'))
+  await p.selectOption('#scheduler', 'ideogram4')
+  assert.equal(await p.inputValue('#adaptive-cache'), '0.081')
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal(jobs[0].cache_threshold, 0.081)
+  assert.equal(jobs[0].steps, 12)
+  assert.equal(jobs[0].sampler, 'euler')
+  assert.equal(jobs[0].scheduler, 'ideogram4')
+  await p.reload()
+  await p.waitForSelector('#run:enabled')
+  assert.equal(await p.inputValue('#adaptive-cache'), '0.081')
+  await p.click('.modes button:first-child')
+  await p.click('#run')
+  await p.waitForFunction(() => document.querySelectorAll('.filmstrip img').length === 2)
+  assert.equal(jobs.length, 2)
+  assert(!('cache_threshold' in jobs[1]))
+  assert.deepEqual(errors, [])
+})
+
 test('draw, resize, edit, reorder and undo, then render and reuse exactly', async (t) => {
   const { p, jobs, errors } = await fixture(t)
   await p.click('a[href="/layout"]')

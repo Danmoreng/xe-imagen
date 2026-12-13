@@ -1,0 +1,1326 @@
+{
+  "device": "Intel(R) Arc(TM) Pro B70 Graphics",
+  "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+  "jobs_sha256": {
+    "controls": "136b2888d7426911118660c23d3b49aaed7c4e044a925e2a688eecef12aacc47",
+    "adaptive": "95d73b8b67bd419b3471a2287643602c0190804b3ec30a1386f620d4f438c632",
+    "careful": "6477ce746c30fe284ad45f428b5b2e41b9cebb4fcc434777e1a942524ba3efcc"
+  },
+  "render_mode": "speed",
+  "sampler": "euler",
+  "scheduler": "ideogram4",
+  "steps": 12,
+  "cfg": 1,
+  "int8_value": false,
+  "reference": "Uncached Speed output at matched settings",
+  "renders": [
+    {
+      "subject": "portrait",
+      "key": "off",
+      "seed": 71253,
+      "width": 1024,
+      "through_png_s": 7.957606939,
+      "denoise_ms": 7206.928297,
+      "encoder_ms": 112.301847,
+      "conditioning_reused": false,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479192646,
+      "rgb_sha256": "be7272c199f9938a68ece9d690e0a0d51ee6da2e1f3c494a6cd48261115e6cd9",
+      "noise_sha256": "00f53cbb1cb45f0b73daa86c25469a0bb480679962264db2605e9bf78f000270",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "portrait",
+      "key": "fixed",
+      "seed": 71253,
+      "width": 1024,
+      "through_png_s": 6.110805675,
+      "denoise_ms": 5514.158158,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23517558854,
+      "rgb_sha256": "fb07962a11c870fb50a7860575f8d0d1bf090abfba86f4220e1ef5acee01a88b",
+      "noise_sha256": "00f53cbb1cb45f0b73daa86c25469a0bb480679962264db2605e9bf78f000270",
+      "ssim": 0.986088716162,
+      "mae": 2.124944369
+    },
+    {
+      "subject": "portrait-b",
+      "key": "off",
+      "seed": 81070,
+      "width": 1024,
+      "through_png_s": 7.799797774,
+      "denoise_ms": 7200.005279,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479192646,
+      "rgb_sha256": "a47a39e19b579f9da0d8cf4161abe82b2e779ebc4c54a24727da51d15e6fd5b9",
+      "noise_sha256": "0b92884772c1d8d2450c7cf3f5a998cb3f3129b02bc08530fdc6b3da1b0c2de6",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "portrait-b",
+      "key": "fixed",
+      "seed": 81070,
+      "width": 1024,
+      "through_png_s": 6.119268922,
+      "denoise_ms": 5519.765186,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23517558854,
+      "rgb_sha256": "63580048a0f9976db0bcdbb2cfe4b8346e47545eadaf35919ba024e57b5b7f8c",
+      "noise_sha256": "0b92884772c1d8d2450c7cf3f5a998cb3f3129b02bc08530fdc6b3da1b0c2de6",
+      "ssim": 0.984828594271,
+      "mae": 2.1463766098
+    },
+    {
+      "subject": "type",
+      "key": "off",
+      "seed": 1977,
+      "width": 1024,
+      "through_png_s": 7.951310109,
+      "denoise_ms": 7205.179857,
+      "encoder_ms": 107.972579,
+      "conditioning_reused": false,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479192646,
+      "rgb_sha256": "e079eb5efb58a01e606fdf1f3db75859b3f3db055e325afd2ccf5793c98ccdba",
+      "noise_sha256": "e63bb7b5f4d5fe1817b611ad81b41d11c5164c96155d61a569711d3646ec45f6",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "type",
+      "key": "fixed",
+      "seed": 1977,
+      "width": 1024,
+      "through_png_s": 6.111230494,
+      "denoise_ms": 5510.539118,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23517503558,
+      "rgb_sha256": "900f2fffac991e450854798432aad0fc59346a48f3e170132cf4aeba1f033b33",
+      "noise_sha256": "e63bb7b5f4d5fe1817b611ad81b41d11c5164c96155d61a569711d3646ec45f6",
+      "ssim": 0.982083659671,
+      "mae": 1.78464635213
+    },
+    {
+      "subject": "type-b",
+      "key": "off",
+      "seed": 11794,
+      "width": 1024,
+      "through_png_s": 7.834503373,
+      "denoise_ms": 7239.036976,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479164998,
+      "rgb_sha256": "c59eea980ff73043604bcc331a325a47833d885eb082e4c1fa615b6a2d12dab7",
+      "noise_sha256": "e0662bcc05ef11af9464ecf1cb3a6b12708af6c9cb76e726302d7743f1803c20",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "type-b",
+      "key": "fixed",
+      "seed": 11794,
+      "width": 1024,
+      "through_png_s": 6.118516961,
+      "denoise_ms": 5519.350016,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23517503558,
+      "rgb_sha256": "a621c8467bfd836d4afc452594eab4bb9164551cc806bb8721e9f6a9367ad898",
+      "noise_sha256": "e0662bcc05ef11af9464ecf1cb3a6b12708af6c9cb76e726302d7743f1803c20",
+      "ssim": 0.991188943663,
+      "mae": 1.25115362803
+    },
+    {
+      "subject": "motion",
+      "key": "off",
+      "seed": 0,
+      "width": 1024,
+      "through_png_s": 7.918361688,
+      "denoise_ms": 7212.247544,
+      "encoder_ms": 65.234731,
+      "conditioning_reused": false,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479164998,
+      "rgb_sha256": "05e639a09e83d5885c7286efaf9bc00abaec9993027ab819272a04ec2c25f3dd",
+      "noise_sha256": "84ff3f017d1b8755c375c4b224521b7ed06b123b6a1ec24cb5e1a2a9adf0a3a1",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "motion",
+      "key": "fixed",
+      "seed": 0,
+      "width": 1024,
+      "through_png_s": 6.12149018,
+      "denoise_ms": 5516.859706,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23516987462,
+      "rgb_sha256": "4dabf42e7164a574fb52f3a652265a95c855d3dd516a173e8b87d0242eb5fce6",
+      "noise_sha256": "84ff3f017d1b8755c375c4b224521b7ed06b123b6a1ec24cb5e1a2a9adf0a3a1",
+      "ssim": 0.98031664233,
+      "mae": 3.51497109731
+    },
+    {
+      "subject": "motion-b",
+      "key": "off",
+      "seed": 9817,
+      "width": 1024,
+      "through_png_s": 7.861800874,
+      "denoise_ms": 7255.57527,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23478906950,
+      "rgb_sha256": "504ce8851355ee39da18acc74df13fa50b06612a92a3a2c6ebf7479b564d4a45",
+      "noise_sha256": "2a5d6a00cc6bc1bb26cbda4bcfea42d4aeb97baf08bbe6f08971562bfb4de008",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "motion-b",
+      "key": "fixed",
+      "seed": 9817,
+      "width": 1024,
+      "through_png_s": 6.126969727,
+      "denoise_ms": 5522.154324,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23516987462,
+      "rgb_sha256": "7b2b17be03ae58077dc4b2e50f8bda34763ea6eef7f264df09e587232e329144",
+      "noise_sha256": "2a5d6a00cc6bc1bb26cbda4bcfea42d4aeb97baf08bbe6f08971562bfb4de008",
+      "ssim": 0.978432887925,
+      "mae": 4.26809565226
+    },
+    {
+      "subject": "objects",
+      "key": "off",
+      "seed": 1307,
+      "width": 1024,
+      "through_png_s": 8.034207253,
+      "denoise_ms": 7286.661711,
+      "encoder_ms": 101.6696,
+      "conditioning_reused": false,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479100486,
+      "rgb_sha256": "0423ec60d05732616ce61749a722b5051e4defdc9992e8ee6605e8a4cdf4d2bc",
+      "noise_sha256": "63030717b66d9d896f98bc2dc5872f6875255c5b4b437d6bc78c99076eb399e0",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "objects",
+      "key": "fixed",
+      "seed": 1307,
+      "width": 1024,
+      "through_png_s": 6.178055292,
+      "denoise_ms": 5573.610169,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23517374534,
+      "rgb_sha256": "64376b78854bcc1530a8d2506698a6979a4c3ca23adafa5139456e9dff4ea11e",
+      "noise_sha256": "63030717b66d9d896f98bc2dc5872f6875255c5b4b437d6bc78c99076eb399e0",
+      "ssim": 0.992280779113,
+      "mae": 1.23919264476
+    },
+    {
+      "subject": "objects-b",
+      "key": "off",
+      "seed": 11124,
+      "width": 1024,
+      "through_png_s": 7.929904722,
+      "denoise_ms": 7325.378908,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479100486,
+      "rgb_sha256": "c7d61fe434056bd68c1903ed970ec21314c64f9f8bbfc96fec77177a37db1aa6",
+      "noise_sha256": "18f50c0691214b6434c024928d245d52b749c46282e81ba1b577fb9ad361aee8",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "objects-b",
+      "key": "fixed",
+      "seed": 11124,
+      "width": 1024,
+      "through_png_s": 6.204629904,
+      "denoise_ms": 5600.30531,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23517374534,
+      "rgb_sha256": "05d8b28849ab0df404eb749463745d0cfabf07f4f83e4dc656e3b4767d906d33",
+      "noise_sha256": "18f50c0691214b6434c024928d245d52b749c46282e81ba1b577fb9ad361aee8",
+      "ssim": 0.993625165134,
+      "mae": 1.11801242828
+    },
+    {
+      "subject": "pixel",
+      "key": "off",
+      "seed": 4711,
+      "width": 1024,
+      "through_png_s": 8.009564489,
+      "denoise_ms": 7303.934775,
+      "encoder_ms": 63.367171,
+      "conditioning_reused": false,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479100486,
+      "rgb_sha256": "3bcaea9e3202276762be63b1f531946acfc89f6156e112f9ffd10063ac6ff8f0",
+      "noise_sha256": "69bb0ec4b75b003adda6b986f285fbab2ee937a0b6482ebce5ed58dcd069d17a",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "pixel",
+      "key": "fixed",
+      "seed": 4711,
+      "width": 1024,
+      "through_png_s": 6.177552462,
+      "denoise_ms": 5584.844745,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23516932166,
+      "rgb_sha256": "638c8255b0c490129b096d7531558762ca5b7de09df1062e5b4570df95ba77b8",
+      "noise_sha256": "69bb0ec4b75b003adda6b986f285fbab2ee937a0b6482ebce5ed58dcd069d17a",
+      "ssim": 0.954925531224,
+      "mae": 3.80168819427
+    },
+    {
+      "subject": "pixel-b",
+      "key": "off",
+      "seed": 14528,
+      "width": 1024,
+      "through_png_s": 7.911033858,
+      "denoise_ms": 7316.565141,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23478879302,
+      "rgb_sha256": "05b048c5ba89b7ea6002ac3b023c69b21aec4fd5ec43859af5042b2c23b0d1d1",
+      "noise_sha256": "32bd14cf70481616a1d4bf9224688ad4d414b93aa66dd0d6b542660670b0b2ba",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "pixel-b",
+      "key": "fixed",
+      "seed": 14528,
+      "width": 1024,
+      "through_png_s": 6.182824121,
+      "denoise_ms": 5591.551183,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23516932166,
+      "rgb_sha256": "afd492c54d2fda3b0e7377d862826942860ef20af097c7f90b4796d05bb7552f",
+      "noise_sha256": "32bd14cf70481616a1d4bf9224688ad4d414b93aa66dd0d6b542660670b0b2ba",
+      "ssim": 0.96515087289,
+      "mae": 2.97610569
+    },
+    {
+      "subject": "type-2k",
+      "key": "off",
+      "seed": 2180,
+      "width": 2048,
+      "through_png_s": 45.32425289,
+      "denoise_ms": 42550.28413,
+      "encoder_ms": 110.008198,
+      "conditioning_reused": false,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479164998,
+      "rgb_sha256": "48255421496bc1d3f4656c50ae38610e43089066291e6773a20e34578edad145",
+      "noise_sha256": "c5ed126ccc97f48569892ff1d7697d3a561b9e4bce12c1faf1d99dec8cc4e14e",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "type-2k",
+      "key": "fixed",
+      "seed": 2180,
+      "width": 2048,
+      "through_png_s": 35.14307933,
+      "denoise_ms": 32561.76362,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23630749766,
+      "rgb_sha256": "d3cd3574a43d86b6bff5d1e626c1cd86d2f07cbd85035a11b638a5316e7f1cbb",
+      "noise_sha256": "c5ed126ccc97f48569892ff1d7697d3a561b9e4bce12c1faf1d99dec8cc4e14e",
+      "ssim": 0.987529730037,
+      "mae": 1.07745464643
+    },
+    {
+      "subject": "motion-2k",
+      "key": "off",
+      "seed": 203,
+      "width": 2048,
+      "through_png_s": 45.31153843,
+      "denoise_ms": 42546.44662,
+      "encoder_ms": 68.033801,
+      "conditioning_reused": false,
+      "hits": [],
+      "transformer_blocks": 408,
+      "peak_device_bytes": 23479164998,
+      "rgb_sha256": "68165d9c848ebab789dabc7edabff005abc0bb3936d78372e0a957bbf4a521db",
+      "noise_sha256": "9bfaaa46a08f7b8345989e1c6e79b849045b44f1dd66024fca6c1309c3045b30",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "subject": "motion-2k",
+      "key": "fixed",
+      "seed": 203,
+      "width": 2048,
+      "through_png_s": 35.20482988,
+      "denoise_ms": 32566.83217,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23630233670,
+      "rgb_sha256": "efd93a0bda2b76c82c296e0177afbaaba4d8e3489ba23a6c7cfceb791c87e633",
+      "noise_sha256": "9bfaaa46a08f7b8345989e1c6e79b849045b44f1dd66024fca6c1309c3045b30",
+      "ssim": 0.977345770061,
+      "mae": 3.92281063398
+    },
+    {
+      "subject": "portrait",
+      "key": "adaptive",
+      "seed": 71253,
+      "width": 1024,
+      "through_png_s": 6.399397661,
+      "denoise_ms": 5629.616906,
+      "encoder_ms": 121.163685,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.106459789,
+        0.09030931443,
+        0.07994891703,
+        0.05898391455,
+        0.0693063587
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519658054,
+      "rgb_sha256": "fb07962a11c870fb50a7860575f8d0d1bf090abfba86f4220e1ef5acee01a88b",
+      "noise_sha256": "00f53cbb1cb45f0b73daa86c25469a0bb480679962264db2605e9bf78f000270",
+      "ssim": 0.986088716162,
+      "mae": 2.124944369
+    },
+    {
+      "subject": "portrait-b",
+      "key": "adaptive",
+      "seed": 81070,
+      "width": 1024,
+      "through_png_s": 6.237697939,
+      "denoise_ms": 5628.176957,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1188734472,
+        0.09330078959,
+        0.0803206861,
+        0.05891174451,
+        0.06869991124
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519658054,
+      "rgb_sha256": "63580048a0f9976db0bcdbb2cfe4b8346e47545eadaf35919ba024e57b5b7f8c",
+      "noise_sha256": "0b92884772c1d8d2450c7cf3f5a998cb3f3129b02bc08530fdc6b3da1b0c2de6",
+      "ssim": 0.984828594271,
+      "mae": 2.1463766098
+    },
+    {
+      "subject": "type",
+      "key": "adaptive",
+      "seed": 1977,
+      "width": 1024,
+      "through_png_s": 6.409386918,
+      "denoise_ms": 5635.700024,
+      "encoder_ms": 111.173158,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.120671384,
+        0.09314153343,
+        0.07913699001,
+        0.06165677309,
+        0.06421679258
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519602758,
+      "rgb_sha256": "900f2fffac991e450854798432aad0fc59346a48f3e170132cf4aeba1f033b33",
+      "noise_sha256": "e63bb7b5f4d5fe1817b611ad81b41d11c5164c96155d61a569711d3646ec45f6",
+      "ssim": 0.982083659671,
+      "mae": 1.78464635213
+    },
+    {
+      "subject": "type-b",
+      "key": "adaptive",
+      "seed": 11794,
+      "width": 1024,
+      "through_png_s": 6.822812417,
+      "denoise_ms": 6217.883364,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1125246361,
+        0.09542368352,
+        0.08255820721,
+        0.07251118124,
+        0.06149008125
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519602758,
+      "rgb_sha256": "32ee5033067c85531a7e3df939f6de6fc2ff9c913a0cef3b7453102142ca7fc8",
+      "noise_sha256": "e0662bcc05ef11af9464ecf1cb3a6b12708af6c9cb76e726302d7743f1803c20",
+      "ssim": 0.994139934616,
+      "mae": 1.01840909322
+    },
+    {
+      "subject": "motion",
+      "key": "adaptive",
+      "seed": 0,
+      "width": 1024,
+      "through_png_s": 6.324550383,
+      "denoise_ms": 5611.480931,
+      "encoder_ms": 66.95335,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1057822779,
+        0.08201729506,
+        0.0725113079,
+        0.05775732547,
+        0.06880412996
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519086662,
+      "rgb_sha256": "4dabf42e7164a574fb52f3a652265a95c855d3dd516a173e8b87d0242eb5fce6",
+      "noise_sha256": "84ff3f017d1b8755c375c4b224521b7ed06b123b6a1ec24cb5e1a2a9adf0a3a1",
+      "ssim": 0.98031664233,
+      "mae": 3.51497109731
+    },
+    {
+      "subject": "motion-b",
+      "key": "adaptive",
+      "seed": 9817,
+      "width": 1024,
+      "through_png_s": 6.222440642,
+      "denoise_ms": 5612.34885,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1047563851,
+        0.08578619361,
+        0.07606995851,
+        0.05886263028,
+        0.0687584728
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519086662,
+      "rgb_sha256": "7b2b17be03ae58077dc4b2e50f8bda34763ea6eef7f264df09e587232e329144",
+      "noise_sha256": "2a5d6a00cc6bc1bb26cbda4bcfea42d4aeb97baf08bbe6f08971562bfb4de008",
+      "ssim": 0.978432887925,
+      "mae": 4.26809565226
+    },
+    {
+      "subject": "objects",
+      "key": "adaptive",
+      "seed": 1307,
+      "width": 1024,
+      "through_png_s": 6.384886015,
+      "denoise_ms": 5634.866344,
+      "encoder_ms": 104.230339,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1097057015,
+        0.0876077041,
+        0.07661759853,
+        0.06152301654,
+        0.0679128617
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519473734,
+      "rgb_sha256": "64376b78854bcc1530a8d2506698a6979a4c3ca23adafa5139456e9dff4ea11e",
+      "noise_sha256": "63030717b66d9d896f98bc2dc5872f6875255c5b4b437d6bc78c99076eb399e0",
+      "ssim": 0.992280779113,
+      "mae": 1.23919264476
+    },
+    {
+      "subject": "objects-b",
+      "key": "adaptive",
+      "seed": 11124,
+      "width": 1024,
+      "through_png_s": 6.2339488,
+      "denoise_ms": 5627.736166,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1150105074,
+        0.09275773168,
+        0.07810276747,
+        0.06120895967,
+        0.06897401065
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519473734,
+      "rgb_sha256": "05d8b28849ab0df404eb749463745d0cfabf07f4f83e4dc656e3b4767d906d33",
+      "noise_sha256": "18f50c0691214b6434c024928d245d52b749c46282e81ba1b577fb9ad361aee8",
+      "ssim": 0.993625165134,
+      "mae": 1.11801242828
+    },
+    {
+      "subject": "pixel",
+      "key": "adaptive",
+      "seed": 4711,
+      "width": 1024,
+      "through_png_s": 6.875450742,
+      "denoise_ms": 6181.131624,
+      "encoder_ms": 63.385152,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1187215224,
+        0.1071500778,
+        0.08750548959,
+        0.07710634917,
+        0.06368958205
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519031366,
+      "rgb_sha256": "b02764c35fc8fba16e20d647b0204de2aacbcd3ef6b805faf930b226e61eccf0",
+      "noise_sha256": "69bb0ec4b75b003adda6b986f285fbab2ee937a0b6482ebce5ed58dcd069d17a",
+      "ssim": 0.97863297267,
+      "mae": 2.21470165253
+    },
+    {
+      "subject": "pixel-b",
+      "key": "adaptive",
+      "seed": 14528,
+      "width": 1024,
+      "through_png_s": 6.782936479,
+      "denoise_ms": 6189.527362,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1144069806,
+        0.09528747201,
+        0.08109115809,
+        0.07288657874,
+        0.06587171555
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519031366,
+      "rgb_sha256": "74fac33f1578c65fa88664b3b52a0d5fc99b6d0fa73892489591c324d87ceb5c",
+      "noise_sha256": "32bd14cf70481616a1d4bf9224688ad4d414b93aa66dd0d6b542660670b0b2ba",
+      "ssim": 0.984159326291,
+      "mae": 2.09358914693
+    },
+    {
+      "subject": "type-2k",
+      "key": "adaptive",
+      "seed": 2180,
+      "width": 2048,
+      "through_png_s": 38.76835808,
+      "denoise_ms": 35985.25653,
+      "encoder_ms": 108.735579,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1203492582,
+        0.09795364738,
+        0.08589296043,
+        0.07751660049,
+        0.06069010869
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23632848966,
+      "rgb_sha256": "fcf4564c7bc129e38a285c961cb36d346ce9b527fb9494f678f70b643d739ee6",
+      "noise_sha256": "c5ed126ccc97f48569892ff1d7697d3a561b9e4bce12c1faf1d99dec8cc4e14e",
+      "ssim": 0.994065269868,
+      "mae": 0.649299224218
+    },
+    {
+      "subject": "motion-2k",
+      "key": "adaptive",
+      "seed": 203,
+      "width": 2048,
+      "through_png_s": 35.3966104,
+      "denoise_ms": 32625.10952,
+      "encoder_ms": 68.86126,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.111102283,
+        0.08790786564,
+        0.07538329065,
+        0.06025441736,
+        0.06828754395
+      ],
+      "cache_threshold": 0.081,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23632332870,
+      "rgb_sha256": "efd93a0bda2b76c82c296e0177afbaaba4d8e3489ba23a6c7cfceb791c87e633",
+      "noise_sha256": "9bfaaa46a08f7b8345989e1c6e79b849045b44f1dd66024fca6c1309c3045b30",
+      "ssim": 0.977345770061,
+      "mae": 3.92281063398
+    },
+    {
+      "subject": "portrait",
+      "key": "careful",
+      "seed": 71253,
+      "width": 1024,
+      "through_png_s": 6.975141231,
+      "denoise_ms": 6202.217967,
+      "encoder_ms": 119.900435,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.106459789,
+        0.09030931443,
+        0.07994891703,
+        0.06795518845,
+        0.05374273285
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519658054,
+      "rgb_sha256": "2867f4a264b4dd8ee8fc298bb6cfea9426a625c5ef1a7a6be9f3e99d2da9c175",
+      "noise_sha256": "00f53cbb1cb45f0b73daa86c25469a0bb480679962264db2605e9bf78f000270",
+      "ssim": 0.99332724209,
+      "mae": 1.16918722788
+    },
+    {
+      "subject": "portrait-b",
+      "key": "careful",
+      "seed": 81070,
+      "width": 1024,
+      "through_png_s": 6.821265556,
+      "denoise_ms": 6212.336674,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1188734472,
+        0.09330078959,
+        0.0803206861,
+        0.06820828468,
+        0.05299177766
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519658054,
+      "rgb_sha256": "5cf26707ad68d95a7489c5f4bb42e99f0fd1da1bba9576fade5fbdfb49c8a3b1",
+      "noise_sha256": "0b92884772c1d8d2450c7cf3f5a998cb3f3129b02bc08530fdc6b3da1b0c2de6",
+      "ssim": 0.993060135686,
+      "mae": 1.24107519786
+    },
+    {
+      "subject": "type",
+      "key": "careful",
+      "seed": 1977,
+      "width": 1024,
+      "through_png_s": 6.985849328,
+      "denoise_ms": 6225.2486,
+      "encoder_ms": 112.563807,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.120671384,
+        0.09314153343,
+        0.07913699001,
+        0.06852392852,
+        0.05485923588
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519602758,
+      "rgb_sha256": "9949f898871683b937babb97860221d970267fbc903eef4dbb8c646f298dc961",
+      "noise_sha256": "e63bb7b5f4d5fe1817b611ad81b41d11c5164c96155d61a569711d3646ec45f6",
+      "ssim": 0.995371912408,
+      "mae": 1.11481761932
+    },
+    {
+      "subject": "type-b",
+      "key": "careful",
+      "seed": 11794,
+      "width": 1024,
+      "through_png_s": 6.828854884,
+      "denoise_ms": 6223.641981,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1125246361,
+        0.09542368352,
+        0.08255820721,
+        0.07251118124,
+        0.06149008125
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519602758,
+      "rgb_sha256": "32ee5033067c85531a7e3df939f6de6fc2ff9c913a0cef3b7453102142ca7fc8",
+      "noise_sha256": "e0662bcc05ef11af9464ecf1cb3a6b12708af6c9cb76e726302d7743f1803c20",
+      "ssim": 0.994139934616,
+      "mae": 1.01840909322
+    },
+    {
+      "subject": "motion",
+      "key": "careful",
+      "seed": 0,
+      "width": 1024,
+      "through_png_s": 6.320898812,
+      "denoise_ms": 5607.03521,
+      "encoder_ms": 66.79244,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1057822779,
+        0.08201729506,
+        0.0725113079,
+        0.05775732547,
+        0.06880412996
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        7,
+        9,
+        11
+      ],
+      "transformer_blocks": 312,
+      "peak_device_bytes": 23519086662,
+      "rgb_sha256": "4dabf42e7164a574fb52f3a652265a95c855d3dd516a173e8b87d0242eb5fce6",
+      "noise_sha256": "84ff3f017d1b8755c375c4b224521b7ed06b123b6a1ec24cb5e1a2a9adf0a3a1",
+      "ssim": 0.98031664233,
+      "mae": 3.51497109731
+    },
+    {
+      "subject": "motion-b",
+      "key": "careful",
+      "seed": 9817,
+      "width": 1024,
+      "through_png_s": 6.802920131,
+      "denoise_ms": 6192.53031,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1047563851,
+        0.08578619361,
+        0.07606995851,
+        0.06555230916,
+        0.0536590293
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519086662,
+      "rgb_sha256": "19f58c8682ccd9b98549d83d78f7ca3ecdccad1c20730f54f412cb76c2fd8e51",
+      "noise_sha256": "2a5d6a00cc6bc1bb26cbda4bcfea42d4aeb97baf08bbe6f08971562bfb4de008",
+      "ssim": 0.989320444479,
+      "mae": 2.75049622854
+    },
+    {
+      "subject": "objects",
+      "key": "careful",
+      "seed": 1307,
+      "width": 1024,
+      "through_png_s": 6.965334803,
+      "denoise_ms": 6216.049343,
+      "encoder_ms": 103.05733,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1097057015,
+        0.0876077041,
+        0.07661759853,
+        0.06926570088,
+        0.05316275358
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519473734,
+      "rgb_sha256": "6d7ca3672d3fa0b3b417295542d1aa46dc304dc7eefdba4e1cec02d6c378a03d",
+      "noise_sha256": "63030717b66d9d896f98bc2dc5872f6875255c5b4b437d6bc78c99076eb399e0",
+      "ssim": 0.994971843682,
+      "mae": 0.853985150655
+    },
+    {
+      "subject": "objects-b",
+      "key": "careful",
+      "seed": 11124,
+      "width": 1024,
+      "through_png_s": 6.821113685,
+      "denoise_ms": 6214.758503,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1150105074,
+        0.09275773168,
+        0.07810276747,
+        0.06756889075,
+        0.05545295775
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519473734,
+      "rgb_sha256": "541d7034461278d1ee2551324d42cb6359532691ae5ab2808b5f332ba9d5599c",
+      "noise_sha256": "18f50c0691214b6434c024928d245d52b749c46282e81ba1b577fb9ad361aee8",
+      "ssim": 0.995386800828,
+      "mae": 0.720958709717
+    },
+    {
+      "subject": "pixel",
+      "key": "careful",
+      "seed": 4711,
+      "width": 1024,
+      "through_png_s": 7.468840606,
+      "denoise_ms": 6770.58675,
+      "encoder_ms": 66.76229,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1187215224,
+        0.1071500778,
+        0.08750548959,
+        0.07710634917,
+        0.06957435608,
+        0.07978264987
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        9
+      ],
+      "transformer_blocks": 376,
+      "peak_device_bytes": 23519031366,
+      "rgb_sha256": "d50fd4905e9e6b2df0dd88d5f467e5e5deebdadc8011a826a54df02a1e1c80df",
+      "noise_sha256": "69bb0ec4b75b003adda6b986f285fbab2ee937a0b6482ebce5ed58dcd069d17a",
+      "ssim": 0.992778708894,
+      "mae": 1.03906790415
+    },
+    {
+      "subject": "pixel-b",
+      "key": "careful",
+      "seed": 14528,
+      "width": 1024,
+      "through_png_s": 6.779331527,
+      "denoise_ms": 6186.232901,
+      "encoder_ms": 0,
+      "conditioning_reused": true,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.1144069806,
+        0.09528747201,
+        0.08109115809,
+        0.07288657874,
+        0.06587171555
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23519031366,
+      "rgb_sha256": "74fac33f1578c65fa88664b3b52a0d5fc99b6d0fa73892489591c324d87ceb5c",
+      "noise_sha256": "32bd14cf70481616a1d4bf9224688ad4d414b93aa66dd0d6b542660670b0b2ba",
+      "ssim": 0.984159326291,
+      "mae": 2.09358914693
+    },
+    {
+      "subject": "type-2k",
+      "key": "careful",
+      "seed": 2180,
+      "width": 2048,
+      "through_png_s": 38.77979317,
+      "denoise_ms": 35995.1814,
+      "encoder_ms": 109.809518,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        11
+      ],
+      "cache_scores": [
+        0.1203492582,
+        0.09795364738,
+        0.08589296043,
+        0.07751660049,
+        0.06704479456,
+        0.06401610374
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        9,
+        11
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23632848966,
+      "rgb_sha256": "543024dfa5a82498a213a5167c8f0949a0beed784ef417e11e3ff6f714091562",
+      "noise_sha256": "c5ed126ccc97f48569892ff1d7697d3a561b9e4bce12c1faf1d99dec8cc4e14e",
+      "ssim": 0.995473729412,
+      "mae": 0.942729791005
+    },
+    {
+      "subject": "motion-2k",
+      "key": "careful",
+      "seed": 203,
+      "width": 2048,
+      "through_png_s": 38.71589876,
+      "denoise_ms": 35949.93458,
+      "encoder_ms": 71.586659,
+      "conditioning_reused": false,
+      "cache_probes": [
+        5,
+        6,
+        7,
+        8,
+        10
+      ],
+      "cache_scores": [
+        0.111102283,
+        0.08790786564,
+        0.07538329065,
+        0.06692331284,
+        0.0569752045
+      ],
+      "cache_threshold": 0.073,
+      "hits": [
+        8,
+        10
+      ],
+      "transformer_blocks": 344,
+      "peak_device_bytes": 23632332870,
+      "rgb_sha256": "cfeca07f7c112ea00bb23b9cac907ab2e38225f273b684474122a8868164b208",
+      "noise_sha256": "9bfaaa46a08f7b8345989e1c6e79b849045b44f1dd66024fca6c1309c3045b30",
+      "ssim": 0.988054837179,
+      "mae": 2.6768802007
+    }
+  ]
+}

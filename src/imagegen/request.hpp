@@ -21,6 +21,7 @@ struct Request {
     SamplingPlan schedule;
     // Experimental, one-based Euler evaluations that reuse middle blocks.
     std::vector<int> reuse_steps;
+    double cache_threshold = 0;
     float cfg = 1;
     std::vector<std::filesystem::path> reference;
     std::filesystem::path base, init, mask, noise_mask;

@@ -17,6 +17,40 @@ void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+void cache_probe(Device& gpu) {
+    auto& rt = gpu.l0_;
+    const auto kernel = rt.get_kernel(gpu.image,"id46_cache_probe");
+    // Exclude the prefix and exercise non-aligned patch counts. Exact
+    // powers of two allow a bit-for-bit check of the reductions.
+    constexpr int prefix = 3, patches = 517, rows = 256, panels = 1024;
+    std::vector<uint16_t> h((prefix+patches)*hidden);
+    auto* scratch = reinterpret_cast<float*>(gpu.qkv);
+    auto* stats = scratch + 2*rows*panels;
+    std::array<float,2*rows> sums;
+    L0Runtime::DmaUnwindGuard guard(rt);
+    for (int pass = 1; pass <= 2; ++pass) {
+        std::fill(h.begin(),h.end(),f32_to_bf16_rn(float(pass)));
+        rt.h2d(gpu.h,h.data(),h.size()*2);
+        auto run = [&](int phase) {
+            rt.launch(kernel,rows,1,1,256,1,1,gpu.h+prefix*hidden,scratch,stats,patches,phase);
+        };
+        run(0);
+        rt.sync();
+        for (int r = 0; r < patches; ++r)
+            std::fill_n(h.data()+(r+prefix)*hidden,hidden,f32_to_bf16_rn(pass+2+(pass-1)*(r%8)));
+        rt.h2d(gpu.h,h.data(),h.size()*2);
+        run(pass);
+        rt.sync();
+    }
+    rt.d2h(sums.data(),stats,sizeof(sums));
+    rt.sync();
+    for (int r = 0; r < rows; ++r) {
+        const int patch = (2*r+1)*patches/(2*rows);
+        require(sums[2*r] == (patch%8)*panels && sums[2*r+1] == 2*panels,
+                "first-block probe difference or magnitude mismatch");
+    }
+}
+
 void middle_residual(Device& gpu) {
     auto& rt = gpu.l0_;
     const auto kernel = rt.get_kernel(gpu.image,"id46_middle_residual");
@@ -770,6 +804,8 @@ int main(int argc, char** argv) try {
     const bool q8 = argc == 3 && std::string(argv[2]) == "--qkv-w8a8";
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
     Device gpu(5400,argv[1]);
+    cache_probe(gpu);
+    std::cout << "PASS first-block cache probe with caption and uneven patches\n";
     middle_residual(gpu);
     std::cout << "PASS BF16 middle-block residual capture and reuse\n";
     silu_values(gpu);
