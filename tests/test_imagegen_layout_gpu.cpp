@@ -351,6 +351,21 @@ void rotation(Device& gpu, std::mt19937& rng) {
     l0_.d2h(output.data(), gpu.a, n*2);
     l0_.sync();
     require(output == ref, "Q/K rotation or untouched V mismatch");
+
+    // Compare the entire padded Q/K planes and their FP32 scales. The
+    // fused kernel must leave input rows intact for the BF16 V reads.
+    constexpr int pitch = (rows+15)&~15, bytes = pitch*18*130*4;
+    std::vector<uint8_t> expected(bytes), actual(bytes);
+    L0Runtime::DmaUnwindGuard packing_guard(l0_);
+    l0_.launch(l0_.get_kernel(gpu.image,"id46_pack_qk"),pitch/16,18,1,256,1,1,gpu.a,gpu.h,rows);
+    l0_.d2h(expected.data(),gpu.h,bytes);
+    l0_.h2d(gpu.a,input.data(),n*2);
+    l0_.launch(l0_.get_kernel(gpu.image,"id46_rotate_pack_qk"),pitch*36,1,1,16,1,1,gpu.a,q,k,cs,gpu.h,rows);
+    l0_.d2h(actual.data(),gpu.h,bytes);
+    l0_.d2h(output.data(),gpu.a,n*2);
+    l0_.sync();
+    require(actual == expected, "fused Q/K rotation and quantization mismatch");
+    require(std::equal(output.begin(),output.end(),input.begin()), "QKV changed during fused packing");
 }
 
 void attention(Device& gpu, int rows, std::mt19937& rng) {

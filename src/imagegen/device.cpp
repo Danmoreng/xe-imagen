@@ -106,15 +106,21 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     } else {
         gemm(a, "attention.qkv.weight", qkv, n, 3*d, d);
     }
-    l0_.launch(rotate, block_rope ? n*36 : n, block_rope ? 1 : 18, block_rope ? 1 : 2, 16, 1, 1, qkv,
-               dev.at("attention.norm_q.weight"), dev.at("attention.norm_k.weight"), rope);
+    const bool fuse_qk = use_i8_attention(n) && rotate_pack_qk;
+    if (!fuse_qk)
+        l0_.launch(rotate, block_rope ? n*36 : n, block_rope ? 1 : 18, block_rope ? 1 : 2, 16, 1, 1, qkv,
+                   dev.at("attention.norm_q.weight"), dev.at("attention.norm_k.weight"), rope);
     constexpr int attn_sg = 16, queries = attn_sg * 8;
     auto* attn_out = a;
     if (use_i8_attention(n)) {
         // The QKV projection has consumed the quantized activations. Reuse
         // their FFN-sized storage until the output projection needs it again.
         static_assert(18ULL*130*4*(i8_min_rows+15) <= uint64_t(i8_min_rows)*ffn);
-        l0_.launch(pack_qk,(n+15)/16,18,1,256,1,1,qkv,activation_codes,n);
+        if (fuse_qk)
+            l0_.launch(rotate_pack_qk,((n+15)&~15)*36,1,1,16,1,1,qkv,
+                       dev.at("attention.norm_q.weight"),dev.at("attention.norm_k.weight"),rope,activation_codes,n);
+        else
+            l0_.launch(pack_qk,(n+15)/16,18,1,256,1,1,qkv,activation_codes,n);
         if (use_i8_v(n)) {
             // Store V panels, scales and reduction scratch in a. Once the
             // panels are ready the original QKV buffer is free for output.

@@ -56,6 +56,29 @@ node benchmarks/chart.mjs
 
 The chart script validates the ordered workload and its digest, then regenerates the SVG from the recorded measurements. It does not run inference.
 
+## Speed with BF16 values
+
+The default Speed path combines Q/K rotation and packing for long sequences. In one profiled 4096 × 4096 Euler update, the two passes took 172.0 and 267.0 ms across 34 blocks. The combined pass took 344.6 ms. That saves 21.5% of preparation time, about 0.26% of the entire update. The total step times were 36.46 and 36.04 s. Variation in attention time accounts for most of that gap. The partial latent hashes matched after one step on the portrait and three on the lake. The full 12-step lake PNG matched the earlier Speed output byte for byte.
+
+### Changing the number of Euler steps
+
+The [step sweep](bf16-steps.json) keeps BF16 V and INT8 Q/K throughout the six timed renders. Each uses a complete Ideogram schedule at 2048 × 2048. Within each subject, the initial noise, seed and prompt tokens match. The [measurements](bf16-steps-b70.json) use the native 12-step image for each subject as the reference for time saved, RGB SSIM and MAE. One timed render per setting follows a separate warm-up. Timings include PNG output and exclude setup. A smaller step count can change the image. These two examples do not predict similarity on other prompts.
+
+| Subject | Steps | Seconds | Saved | SSIM | MAE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lake | 12 | 45.36 | — | 1.0000 | 0.00 |
+| Lake | 10 | 38.28 | 15.6% | 0.9648 | 4.72 |
+| Lake | 8 | 31.17 | 31.3% | 0.8886 | 12.66 |
+| Potter | 12 | 45.41 | — | 1.0000 | 0.00 |
+| Potter | 10 | 38.32 | 15.6% | 0.7846 | 22.60 |
+| Potter | 8 | 31.21 | 31.3% | 0.7294 | 28.65 |
+
+To repeat the sweep, leave `XE_IMAGEGEN_I8_V` unset and use the same manifest as the [high-resolution run](#reproduce-the-high-resolution-run).
+
+```sh
+build/xe-imagen generate "$M" @embedded "$ROOT/bf16-steps" --jobs benchmarks/bf16-steps.json --mode speed
+```
+
 ## Experimental INT8 values
 
 The default Speed path uses INT8 Q/K and BF16 V for these two jobs. The experimental path also quantizes V and the softmax weights. Both attend to every position. [Recorded measurements](value-b70.json) include the initial noise hashes, partial latent hashes and decoded RGB hashes.

@@ -78,18 +78,13 @@ SG16 kernel void id46_qk_rope(
     }
 }
 
-// Adjacent workgroups rotate all 36 Q/K heads from the same row.
-// Each lane reads both split halves once and keeps them through RMSNorm.
-SG16 kernel void id46_qk_rope_block(
-    global ushort* qkv, global const ushort* qgain, global const ushort* kgain,
-    global const float2* rope
+static inline void id46_rotate_head(global const ushort* x,
+    global const ushort* qgain, global const ushort* kgain,
+    global const float2* rope, int row, int k, ushort xval[16]
 ) {
-    const int i = get_group_id(0);
-    const int row = i / 36, head = i % 18, k = (i / 18) % 2;
     const int lane = get_sub_group_local_id();
-    global ushort* x = qkv + row * PITCH + k * D + head * 256;
     global const ushort* w = k ? kgain : qgain;
-    ushort xval[16], wval[16];
+    ushort wval[16];
     vstore8(intel_sub_group_block_read_us8(x),0,xval);
     vstore8(intel_sub_group_block_read_us8(x+128),1,xval);
     vstore8(intel_sub_group_block_read_us8(w),0,wval);
@@ -109,6 +104,19 @@ SG16 kernel void id46_qk_rope_block(
         xval[j] = bf(cs.x * a - cs.y * b);
         xval[j+8] = bf(cs.y * a + cs.x * b);
     }
+}
+
+// Adjacent workgroups rotate all 36 Q/K heads from the same row.
+// Each lane reads both split halves once and keeps them through RMSNorm.
+SG16 kernel void id46_qk_rope_block(
+    global ushort* qkv, global const ushort* qgain, global const ushort* kgain,
+    global const float2* rope
+) {
+    const int i = get_group_id(0);
+    const int row = i / 36, head = i % 18, k = (i / 18) % 2;
+    global ushort* x = qkv + row * PITCH + k * D + head * 256;
+    ushort xval[16];
+    id46_rotate_head(x,qgain,kgain,rope,row,k,xval);
     intel_sub_group_block_write_us8(x,vload8(0,xval));
     intel_sub_group_block_write_us8(x+128,vload8(1,xval));
 }
@@ -1177,9 +1185,24 @@ SG16 kernel void id46_packed_swiglu(
     id46_project(input, gate, up, output, rows, cols, k, silu, 1, 0);
 }
 
-// Local size 256, one workgroup per (128 queries, head). Each of the
-// 16 subgroups loads 16 channels from 16 K and V rows. Keep all subgroups
-// active for the barrier, including those outside the partial query tile.
+static inline void id46_write_qk(global uint* dst, int pitch, int t, int k, const ushort b[16]) {
+    global float* scale = (global float*)(dst+(128+k)*pitch);
+    float x[16], amax = 0.0f;
+    #pragma unroll
+    for (int i=0; i<16; ++i) {
+        x[i] = expand_bf(b[i]);
+        amax = fmax(amax,fabs(x[i]));
+    }
+    const float s = fmax(sub_group_reduce_max(amax),1e-12f)/127.0f;
+    char c[16];
+    #pragma unroll
+    for (int i=0; i<16; ++i) c[i] = convert_char_sat_rte(x[i]/s);
+    global uchar* out = (global uchar*)(dst+(k*pitch+t)*64);
+    intel_sub_group_block_write_uc8(out,as_uchar8(vload8(0,c)));
+    intel_sub_group_block_write_uc8(out+128,as_uchar8(vload8(1,c)));
+    if (!get_sub_group_local_id()) scale[t] = s;
+}
+
 // Quantize rotated Q and K independently per token and head.
 __attribute__((reqd_work_group_size(256,1,1)))
 SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int rows) {
@@ -1191,26 +1214,29 @@ SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int row
     // Replicate the last row in padding. The attention mask excludes it.
     global uint* dst = kv + head*pitch*130;
     for (int k=0; k<2; ++k) {
-        global float* scale = (global float*)(dst+(128+k)*pitch);
-        float x[16], amax = 0.0f;
         global const ushort* src = qkv + min(t,rows-1)*PITCH + head*256 + k*D;
         ushort b[16];
         vstore8(intel_sub_group_block_read_us8(src),0,b);
         vstore8(intel_sub_group_block_read_us8(src+128),1,b);
-        #pragma unroll
-        for (int i=0; i<16; ++i) {
-            x[i] = expand_bf(b[i]);
-            amax = fmax(amax,fabs(x[i]));
-        }
-        const float s = fmax(sub_group_reduce_max(amax),1e-12f)/127.0f;
-        char c[16];
-        #pragma unroll
-        for (int i=0; i<16; ++i) c[i] = convert_char_sat_rte(x[i]/s);
-        global uchar* out = (global uchar*)(dst+(k*pitch+t)*64);
-        intel_sub_group_block_write_uc8(out,as_uchar8(vload8(0,c)));
-        intel_sub_group_block_write_uc8(out+128,as_uchar8(vload8(1,c)));
-        if (!get_sub_group_local_id()) scale[t] = s;
+        id46_write_qk(dst,pitch,t,k,b);
     }
+}
+
+// One subgroup owns a full Q or K vector. Preserve the BF16 rounding of
+// the two-pass path, including the replicated last row in each plane.
+// Only V will be read from qkv after this kernel.
+SG16 kernel void id46_rotate_pack_qk(
+    global const ushort* qkv, global const ushort* qgain, global const ushort* kgain,
+    global const float2* rope, global uint* kv, int rows
+) {
+    // Adjacent subgroups fill 16 consecutive rows of the same head.
+    const int i = get_group_id(0);
+    const int panel = i / 16;
+    const int t = (panel / 36)*16 + i%16, head = panel%18, k = (panel/18)%2;
+    const int row = min(t,rows-1), pitch = (rows+15)&~15;
+    ushort b[16];
+    id46_rotate_head(qkv+row*PITCH+k*D+head*256,qgain,kgain,rope,row,k,b);
+    id46_write_qk(kv+head*pitch*130,pitch,t,k,b);
 }
 
 // Keep the full attention grid in both modes. Speed uses the Xe2 text

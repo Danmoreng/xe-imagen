@@ -82,6 +82,8 @@ build/xe-imagen bench-sampling "$M" @embedded 2 --mode speed \
 
 Starting at 16,384 joint positions (text, image and any references), Speed quantizes the rotated Q and K vectors independently per head and token. Each 256-channel vector has one FP32 scale. XMX computes the integer dot products, then the kernel restores both scales before online softmax. By default, V and the probability products remain BF16 with FP32 accumulation. The kernel attends to the entire sequence.
 
+Speed combines Q/K normalization, rotary embedding and packing in one kernel when the blocked rotation path is active. Each subgroup preserves the BF16 rounding points before computing the scale. V stays in its original buffer. Set `XE_IMAGEGEN_NO_ROPE_PACK=1` in a fresh process for a two-pass control. The report field `fused_rope_pack` identifies the path used by the final denoiser call. See [measurements with BF16 V](../benchmarks/README.md#speed-with-bf16-values).
+
 The packed planes and scales use the existing FFN activation buffer between the QKV and output projections. They require 9,360 bytes per row including scales, rounded up to groups of 16 rows. The allocation already reserves 12,288 bytes per row. The threshold is conservative and the crossover can depend on the input. Quality keeps BF16 attention throughout. Results can change at the same seed when Speed crosses the threshold.
 
 #### Experimental INT8 values

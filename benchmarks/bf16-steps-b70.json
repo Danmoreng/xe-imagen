@@ -1,0 +1,121 @@
+{
+  "gpu": "Intel(R) Arc(TM) Pro B70 Graphics",
+  "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+  "jobs_sha256": "e6b7a9202589515ae7b00a8ce3f4e0953c4357cb8afd31ea9efc8e488bf3d475",
+  "probes": [
+    {
+      "width": 2048,
+      "height": 2048,
+      "seed": 123456789,
+      "rows": 16432,
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "latent_sha256": "d09796d28e834428947170659a0512e647c2076e9815f035c05d51a123d11821",
+      "control_ms": [
+        3500.458157,
+        3585.137883,
+        3584.122747
+      ],
+      "fused_ms": [
+        3475.645785,
+        3559.620461,
+        3545.336881
+      ]
+    },
+    {
+      "width": 4096,
+      "height": 4096,
+      "seed": 71253,
+      "rows": 65603,
+      "noise_sha256": "3b8bd0755057264728942d47c7585849b096ee45d651788ba8c0602cdce4aec8",
+      "latent_sha256": "5c0200f885cde0386a90c281e70ac69014d51c3e322338f7c882db60d36a850d",
+      "control_ms": [
+        36463.64567
+      ],
+      "fused_ms": [
+        36039.62902
+      ],
+      "profile_ms": {
+        "control_rope": 172.004,
+        "control_pack": 267.032,
+        "fused": 344.626
+      }
+    }
+  ],
+  "steps_vs_native_12": [
+    {
+      "name": "mountains12",
+      "seed": 123456789,
+      "steps": 12,
+      "through_png_s": 45.35707949,
+      "denoise_ms": 42539.50308,
+      "decode_ms": 2463.035656,
+      "rgb_sha256": "2b8c667d3ebdd60563e40d1e374fe2d853816880297e33388dc075b23140f040",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 1,
+      "mae": 0,
+      "comfy12_ssim": 0.995186673516
+    },
+    {
+      "name": "mountains10",
+      "seed": 123456789,
+      "steps": 10,
+      "through_png_s": 38.28370571,
+      "denoise_ms": 35468.94069,
+      "decode_ms": 2463.933327,
+      "rgb_sha256": "1c12bb1061971e4b679b4fde3ef02ca04ee54b4b6e68d5ff565dfe239b6eb805",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 0.964796728642,
+      "mae": 4.72218902906,
+      "comfy12_ssim": 0.963420721422
+    },
+    {
+      "name": "mountains8",
+      "seed": 123456789,
+      "steps": 8,
+      "through_png_s": 31.17331208,
+      "denoise_ms": 28358.18753,
+      "decode_ms": 2465.895823,
+      "rgb_sha256": "131a29f988a04f13224fdb48d5ba5efbe4c57f54715098597a827838580fd80a",
+      "noise_sha256": "97d749df0ca0ecb53ab9402eb4fea05b59e26a1ee2616886b22dd1dbb11975bd",
+      "ssim": 0.888636329968,
+      "mae": 12.6631697814,
+      "comfy12_ssim": 0.887748114708
+    },
+    {
+      "name": "portrait12",
+      "seed": 71253,
+      "steps": 12,
+      "through_png_s": 45.41257416,
+      "denoise_ms": 42595.48144,
+      "decode_ms": 2464.881444,
+      "rgb_sha256": "eeb66a2ac8e795ea23102e47671b44a34c4750134e99399ffc1502b5bc451c87",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 1,
+      "mae": 0
+    },
+    {
+      "name": "portrait10",
+      "seed": 71253,
+      "steps": 10,
+      "through_png_s": 38.31898188,
+      "denoise_ms": 35507.94339,
+      "decode_ms": 2465.094077,
+      "rgb_sha256": "c414300bdf7db419dfd07158675724481cc3358d3f29d61be733384eccf28998",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 0.784593423174,
+      "mae": 22.5989684264
+    },
+    {
+      "name": "portrait8",
+      "seed": 71253,
+      "steps": 8,
+      "through_png_s": 31.21280874,
+      "denoise_ms": 28397.16798,
+      "decode_ms": 2464.611209,
+      "rgb_sha256": "eaee75b89d39e43b79dfb3d6604e825c9e00df80df0e0886af227bdd41d818ba",
+      "noise_sha256": "118a27a441ce05e7b027ce1d5656f061b58d1bc2792d52fb38d5ae14c77d645b",
+      "ssim": 0.729353096654,
+      "mae": 28.6537480354
+    }
+  ]
+}
