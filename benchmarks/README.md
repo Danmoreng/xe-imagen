@@ -60,6 +60,31 @@ The chart script validates the ordered workload and its digest, then regenerates
 
 The default Speed path combines Q/K rotation and packing for long sequences. In one profiled 4096 × 4096 Euler update, the two passes took 172.0 and 267.0 ms across 34 blocks. The combined pass took 344.6 ms. That saves 21.5% of preparation time, about 0.26% of the entire update. The total step times were 36.46 and 36.04 s. Variation in attention time accounts for most of that gap. The partial latent hashes matched after one step on the portrait and three on the lake. The full 12-step lake PNG matched the earlier Speed output byte for byte.
 
+### Shared Speed attention update
+
+On 14 December 2026, a follow-up test used the warmup, portrait, type, mountains, motion and objects entries from [jobs.json](jobs.json), in that order. Each policy ran in a fresh process. The table excludes the warmup and includes encoding, all 12 Euler steps, decoding and PNG output. These runs used the Ideogram scheduler, CFG 1, BF16 attention and the same seeds as the existing ComfyUI references. The previous Speed build was 4c38ffe. See also the [FLUX.3 experiments](../docs/FLUX3.md#five-experiments-on-the-winter-canal).
+
+| Speed policy | Mean time | Mean SSIM vs ComfyUI | Lowest SSIM vs ComfyUI | Mean SSIM vs native cache off |
+| --- | ---: | ---: | ---: | ---: |
+| Previous, cache off | 7.932 s | 0.9613 | 0.8899 | 1.0000 |
+| Previous, Balanced | 6.258 s | 0.9546 | 0.8922 | 0.9856 |
+| Experimental sigma forecast | 6.263 s | 0.9574 | 0.8917 | 0.9888 |
+| Updated, cache off | 7.883 s | 0.9613 | 0.8899 | 1.0000 |
+| Updated, Balanced | 6.235 s | 0.9546 | 0.8922 | 0.9856 |
+
+The updated Speed kernel uses one subgroup maximum to decide whether to rescale online attention. It keeps all Ideogram attention tiles. RGB hashes matched the previous build in all ten measured pairs. The time differences between builds were below 1% in these single passes. Most of the saving comes from the existing Balanced cache. The concert poster was below 0.95 against ComfyUI even with caching disabled.
+
+Balanced used a 0.081 threshold and reused steps 7, 9 and 11 in all five cases. The separate forecast prototype kept two residuals and extrapolated their change using the ratio of sigma intervals, damped by 0.6 and capped at 0.85. It added no cache hits and remains disabled.
+
+To run the two supported policies, use a fresh output directory and the same manifest as above.
+
+```sh
+jq '[.[0], .[3], .[4], .[5], .[6], .[7]]' benchmarks/jobs.json > "$ROOT/subset.json"
+jq '[.[0]] + [.[1:][] | .cache_threshold = 0.081]' "$ROOT/subset.json" > "$ROOT/subset-balanced.json"
+build/xe-imagen generate "$M" @embedded "$ROOT/subset-off" --jobs "$ROOT/subset.json" --mode speed
+build/xe-imagen generate "$M" @embedded "$ROOT/subset-balanced" --jobs "$ROOT/subset-balanced.json" --mode speed
+```
+
 ### Adaptive transformer cache
 
 The [workload](adaptive-cache.json) covers a potter, a concert poster, a running fox, a product photo and an illustrated greenhouse. Each has two seeds at 1024 × 1024. The poster and fox also have a third seed at 2048 × 2048. All 12 comparisons use the same noise, prompt tokens, 12 Euler updates, Ideogram scheduler, CFG 1 and BF16 V within each case. Speed uses INT8 Q/K at the larger size.

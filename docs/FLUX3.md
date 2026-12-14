@@ -51,23 +51,46 @@ The report counts steps with reused reference features in `reference_cache_hits`
 
 ### Full-resolution Speed edits
 
-One fresh process per image on an Intel Arc Pro B70. Times include loading through PNG output. All runs used FLUX.3 Image Klein INT8 ConvRot, CFG 1, 16 Euler steps, Simple and identical input files, token IDs, seed noise and FP32 sigma values. Prior Speed (30fdcd6) used BF16 attention with the same residual prediction schedule. Each timing is one observation. Both SSIM columns compare against ComfyUI at full resolution using RGB, an 11 × 11 Gaussian window and σ = 1.5.
+One fresh process per image on an Intel Arc Pro B70. Times include loading through PNG output. All runs used FLUX.3 Image Klein INT8 ConvRot, CFG 1, 16 Euler steps, Simple and identical input files, token IDs, seed noise and FP32 sigma values. Prior Speed (4c38ffe) used two separate subgroup votes in the sparse attention kernel. The new Speed kernel uses a shared maximum and checks borderline scores in the original comparison order. Each timing is one observation. Both SSIM columns compare against ComfyUI at full resolution using RGB, an 11 × 11 Gaussian window and σ = 1.5.
 
 | Edit | Seed | Reference tokens | ComfyUI | Prior Speed | Speed | Prior SSIM | Speed SSIM |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cobalt coat | 952881 | 9600 | 77.10 s | 21.14 s | 18.63 s | 0.9671 | 0.9647 |
-| Winter canal | 321096 | 9600 | 77.23 s | 21.15 s | 18.69 s | 0.9609 | 0.9527 |
-| Green headband | 602912 | 9600 | 76.78 s | 21.04 s | 18.45 s | 0.9625 | 0.9604 |
-| Radio on a beach | 116258 | 6496 | 63.21 s | 23.39 s | 20.53 s | 0.9652 | 0.9670 |
-| Watercolor portrait | 93171 | 4800 | 55.83 s | 20.19 s | 18.12 s | 0.9658 | 0.9634 |
+| Cobalt coat | 952881 | 9600 | 77.10 s | 18.63 s | 18.05 s | 0.9647 | 0.9647 |
+| Winter canal | 321096 | 9600 | 77.23 s | 18.69 s | 18.08 s | 0.9527 | 0.9527 |
+| Green headband | 602912 | 9600 | 76.78 s | 18.45 s | 17.90 s | 0.9604 | 0.9604 |
+| Radio on a beach | 116258 | 6496 | 63.21 s | 20.53 s | 19.91 s | 0.9670 | 0.9670 |
+| Watercolor portrait | 93171 | 4800 | 55.83 s | 18.12 s | 17.64 s | 0.9634 | 0.9634 |
 
-With one full-size reference (1280 × 1920 or 1920 × 1280), mean time fell from 21.11 to 18.59 s, a 11.9% saving. Mean RGB SSIM changed from 0.9635 to 0.9593. With two smaller references (960–1024 px on the long edge) at the same output sizes, mean time fell from 21.79 to 19.33 s. The reported device allocation peak stayed the same in all five pairs.
+With one full-size reference (1280 × 1920 or 1920 × 1280), mean time fell from 18.59 to 18.01 s. With two smaller references (960–1024 px on the long edge), mean time fell from 19.33 to 18.77 s. Across all five edits, Speed took 3.0% less time. All decoded RGB hashes and device allocation peaks matched the prior build.
 
 These five studies guided tuning. Each exceeded 0.95 SSIM in this benchmark. Individual renders can fall below this threshold. Local detail, color and subject appearance can change. Choose Quality for closer agreement.
 
-Two additional edits with a single 960 px reference averaged 21.43 s and 0.9664 SSIM. Seven text-only cases (fashion, watercolor, radio, lantern workshop, violin maker, sketch and forest) averaged 18.94 s and 0.9784 SSIM at the same output sizes. They kept every attention tile. In a separate radio test, skipping weak tiles cut only 0.11 s and reduced SSIM from 0.9716 to 0.9456.
+Two additional edits with a single 960 px reference fell from 21.43 to 20.95 s at 0.9664 mean SSIM. Three text-only controls went from 18.93 to 18.90 s at 0.9795 mean SSIM. All five RGB hashes matched the prior build.
 
-#### What saved time?
+In the previous build, seven text-only cases (fashion, watercolor, radio, lantern workshop, violin maker, sketch and forest) averaged 18.94 s and 0.9784 SSIM at the same output sizes. They kept every attention tile. In a separate radio test, skipping weak tiles cut only 0.11 s and reduced SSIM from 0.9716 to 0.9456.
+
+#### Five experiments on the winter canal
+
+The following runs used the same reference file, prompt, seed 321096, 1920 × 1280 output, 16 Euler updates and Simple scheduler. The cold timings include a fresh load for each run. Each prototype changed a single part of the prior Speed build. Small timing differences can reflect normal run-to-run variation.
+
+| Test | Time through PNG | RGB SSIM vs ComfyUI |
+| --- | ---: | ---: |
+| Prior Speed | 18.69 s | 0.9527 |
+| 1. Sigma-based residual forecast, five refreshes | 18.34 s | 0.9574 |
+| 1. Sigma-based forecast, four refreshes | 16.14 s | 0.9009 |
+| 2. First image block drift budget | 18.45 s | 0.9478 |
+| 3. Reuse 22.6% of image query groups at step 11 | 18.46 s | 0.9336 |
+| 3. Reuse 67.5% at step 11 | 18.32 s | 0.9126 |
+| 4. Shared attention peak with cutoff check | 18.08 s | 0.9527 |
+| 5. Forecast attention outputs | 17.91 s | 0.9044 |
+| 5. Forecast feed-forward outputs | 18.53 s | 0.6951 |
+| 5. Alternate the two branches | 18.16 s | 0.8918 |
+
+Only the shared attention peak was enabled. The sigma forecast used the ratio of successive noise intervals, damped by 0.6 and capped at 0.85. It changed the result without reducing the number of evaluations. The four-refresh trial used damping 0.35. The adaptive test accumulated the 90th percentile of relative changes in the first image block across 256 sampled positions, with a budget of 0.85. Spatial reuse ranked groups of 256 image queries per head by the change in sampled Q values from step 6. The branch forecasts extrapolated outputs from steps 2 and 6 at step 11, using a factor of 0.4 in the last 12 interior blocks. Those approximations did not meet the 0.95 threshold.
+
+#### Earlier cache and precision experiments
+
+The following timings predate the shared attention peak.
 
 On the winter canal edit, fusing normalization with quantization alone left RGB pixels unchanged. Using INT8 queries and keys with BF16 values took 19.36 s at 0.9578 SSIM. Combining both changes with selective value updates took 18.91 s at 0.9527 SSIM. Packing during rotary embedding saved another memory pass without changing those pixels. These are separate runs and the savings are not additive.
 
@@ -88,7 +111,9 @@ XE_SERVE_TS_PROFILE=1 ./build/xe-imagen bench-sampling "$M" @embedded 3 \
   --jobs edit.json --mode speed
 ```
 
-On the coat edit, the first two steps took 2.48 and 2.52 s, followed by a 0.23 s hit. Packed attention accounted for 63.9% of active GPU time on the second step and 53.4% on the hit. These step timings exclude loading, reference encoding and decoding. In a separate two-job batch, the coat edit took 18.39 s for the first job excluding preflight and 16.39 s for an identical repeat with resident weights, prompt conditioning and encoded reference. The RGB hashes matched.
+With the updated kernel, the first two steps of the coat edit took 2.38 and 2.42 s, followed by a 0.22 s hit. Packed attention accounted for 61.9% of active GPU time on the second step and 51.4% on the hit. These step timings exclude loading, reference encoding and decoding.
+
+In a separate two-job batch excluding preflight, the coat edit took 17.82 s on the first job and 15.88 s on an identical repeat with resident weights, prompt conditioning and encoded reference. The previous build took 18.39 and 16.39 s respectively. The RGB hashes matched. Sampling alone took 14.41 s on the updated repeat.
 
 ### CLI and HTTP
 

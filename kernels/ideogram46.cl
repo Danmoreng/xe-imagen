@@ -1407,17 +1407,30 @@ static inline void id46_attention_tiles(
             }
             if (t + 16 > rows)
                 score = select(score, (float8)(-INFINITY), (int8)(-(t + lane >= rows)));
-            // FLUX Speed only. Skip the probability and V updates if every
-            // score in this 8 x 16 tile is at least six below its row maximum.
-            // This bounds individual weights, not the total discarded mass.
-            if (skip_small && !sub_group_ballot(any(score > maximum - 6.0f) != 0).x)
-                continue;
-            // For most tiles no query sets a new running maximum. Then
-            // exp(old_max - next_max) is exactly 1 for every row. One
-            // uniform vote bypasses eight reductions and the rescaling
-            // of all 128 accumulator registers without changing the order
-            // of the DPAS operations or the online denominator updates.
-            if (sub_group_ballot(any(score > maximum) != 0).x != 0u) {
+            // The FLUX INT8 and Ideogram BF16 Speed kernels can reduce the
+            // eight row comparisons to one subgroup maximum. Keep the vote
+            // on the other specializations to avoid extra register pressure.
+            const int reduce_peak = fast && ((head_size == 128 && i8) || (head_size == 256 && !i8));
+            int raised;
+            if (reduce_peak) {
+                const float8 delta = score - maximum;
+                const float4 hi = fmax(delta.lo, delta.hi);
+                const float2 pair = fmax(hi.lo, hi.hi);
+                const float peak = sub_group_reduce_max(fmax(pair.x, pair.y));
+                // Only FLUX edits omit a tile when all contributions are
+                // small. Near the cutoff, compare in the original order
+                // to avoid a rounding-sensitive change in the tile mask.
+                const float margin = 1.e-4f;
+                if (skip_small && (peak < -6.f - margin || (peak <= -6.f + margin &&
+                        !sub_group_ballot(any(score > maximum - 6.f) != 0).x)))
+                    continue;
+                raised = peak > 0.f;
+            } else {
+                raised = sub_group_ballot(any(score > maximum) != 0).x != 0u;
+            }
+            // When no query sets a new running maximum, the rescaling
+            // factor is exactly one for every row.
+            if (raised) {
                 float8 next;
                 #pragma unroll
                 for (int r = 0; r < 8; ++r)
