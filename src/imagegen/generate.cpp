@@ -823,7 +823,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
         if (sample_count) {
             std::cout << '{' << describe(job, ids, {}, draw)
                       << ",\"reference_cache_hits\":" << refs.hits << ",\"reference_cache_bytes\":" << refs.bytes()
-                      << ",\"residual_cache_hits\":" << refs.residual_hits
+                      << ",\"residual_cache_hits\":" << refs.residual_hits << ",\"residual_predictions\":" << refs.predictions
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"denoise_ms\":" << elapsed_ms(sampling) << "}\n";
             return 0;
@@ -856,7 +856,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
             << ",\"h2d_bytes\":" << s.rt.image_h2d_bytes_ - up
             << ",\"encoder_cached_bytes\":" << s.encoder_bytes
             << ",\"reference_cache_hits\":" << refs.hits << ",\"reference_cache_bytes\":" << refs.bytes()
-            << ",\"residual_cache_hits\":" << refs.residual_hits
+            << ",\"residual_cache_hits\":" << refs.residual_hits << ",\"residual_predictions\":" << refs.predictions
             << ",\"reference_rows\":" << s.nr << ",\"references_scaled\":" << job.resize_references
             << ",\"vae_cache_hits\":" << s.vae_input.hits-hits
             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":" << VaeTiles(o.width,o.height,true).count()

@@ -1329,40 +1329,46 @@ static inline void id46_attention_tiles(
     #pragma unroll
     for (int d=0; d < tiles; ++d) result[d] = (float8)(0);
     float8 maximum = (float8)(-INFINITY), sum = (float8)(0);
+    // Each FLUX subgroup stages one 16 x 16 tile of K and V. Its
+    // narrower heads let us share four consecutive panels across 256
+    // queries with a single fence. Keep the 16-row online softmax order.
+    const int panels = head_size == 128 ? 4 : 1;
+    const int stride = panels * tiles;
+    const int channel = sg % tiles;
+    const int row = (sg / tiles) * 16;
     {
-        const int t = 0;
+        const int t = min(row, rows - 1);
         uint key[8], val[8];
         if (i8) {
             if (sg<8) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)ks,
                 256, rows, 256, (int2)(8*sg, t), key);
-        } else if (sg<tiles) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
-            2*(3*width), rows, 2*(3*width), (int2)((width+h)/2 + 8*sg, t), key);
-        if (sg<tiles) intel_sub_group_2d_block_read_transform_16b_16r16x1c((global void*)qkv,
-            2*(3*width), rows, 2*(3*width), (int2)(2*width+h + 16*sg, t), val);
-        if (sg < (i8?8:tiles)) intel_sub_group_block_write8(keys[sg], vload8(0, key));
-        if (sg<tiles) intel_sub_group_block_write8(values[sg], vload8(0, val));
+        } else if (sg<stride) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
+            2*(3*width), rows, 2*(3*width), (int2)((width+h)/2 + 8*channel, t), key);
+        if (sg<stride) intel_sub_group_2d_block_read_transform_16b_16r16x1c((global void*)qkv,
+            2*(3*width), rows, 2*(3*width), (int2)(2*width+h + 16*channel, t), val);
+        if (sg < (i8?8:stride)) intel_sub_group_block_write8(keys[sg], vload8(0, key));
+        if (sg<stride) intel_sub_group_block_write8(values[sg], vload8(0, val));
     }
     __attribute__((opencl_unroll_hint(1)))
-    for (int t = 0; t < rows; t += 16) {
-        const int bank = (t / 16) & 1;
+    for (int base = 0; base < rows; base += 16 * panels) {
+        const int bank = (base / (16 * panels)) & 1;
         // Issue the next K/V reads before the SLM fence so they can
         // overlap the barrier. The last iteration discards this load.
-        const int ahead = min(t + 16, rows - 1);
+        const int ahead = min(base + 16 * panels + row, rows - 1);
         uint key[8], val[8];
         if (i8) {
             if (sg<8) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)ks,
                 256, rows, 256, (int2)(8*sg, ahead), key);
-        } else if (sg<tiles) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
-            2*(3*width), rows, 2*(3*width), (int2)((width+h)/2 + 8*sg, ahead), key);
-        if (sg<tiles) intel_sub_group_2d_block_read_transform_16b_16r16x1c((global void*)qkv,
-            2*(3*width), rows, 2*(3*width), (int2)(2*width+h + 16*sg, ahead), val);
+        } else if (sg<stride) intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)qkv,
+            2*(3*width), rows, 2*(3*width), (int2)((width+h)/2 + 8*channel, ahead), key);
+        if (sg<stride) intel_sub_group_2d_block_read_transform_16b_16r16x1c((global void*)qkv,
+            2*(3*width), rows, 2*(3*width), (int2)(2*width+h + 16*channel, ahead), val);
         // Wait for this bank to be ready and all readers of the other
         // bank to finish before writing the next K/V tile there.
         barrier(CLK_LOCAL_MEM_FENCE);
-        if (sg < (i8?8:tiles)) intel_sub_group_block_write8(keys[(bank ^ 1)*tiles+sg], vload8(0, key));
-        if (sg<tiles) intel_sub_group_block_write8(values[(bank ^ 1)*tiles+sg], vload8(0, val));
-        const int py = min(t + 32, rows - 1);
-        float8 score = (float8)(0);
+        if (sg < (i8?8:stride)) intel_sub_group_block_write8(keys[(bank ^ 1)*stride+sg], vload8(0, key));
+        if (sg<stride) intel_sub_group_block_write8(values[(bank ^ 1)*stride+sg], vload8(0, val));
+        const int py = min(base + 32 * panels + row, rows - 1);
         if (i8) {
             // Eight subgroups cover V, four cover the half-width K plane.
             if (sg<8)
@@ -1371,49 +1377,58 @@ static inline void id46_attention_tiles(
             else if (sg<12)
                 intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)ks,
                     256, rows, 256, (int2)((sg-8)*32,py));
-            int8 dot = 0;
-            #pragma unroll
-            for (int d=0; d<8; ++d) {
-                const int8 k = as_int8(intel_sub_group_block_read8(keys[bank*tiles+d]));
-                dot = intel_sub_group_i8_i8_matrix_mad_k32(q[d], k, dot);
-            }
-            score = convert_float8(dot)*(sq*scale[pitch+t+lane]);
         } else {
             const int px = width + h + (sg % (tiles/2))*32 + ((sg & (tiles/2)) ? width : 0);
             intel_sub_group_2d_block_prefetch_16b_16r16x2c((global void*)qkv,
                 2*(3*width), rows, 2*(3*width), (int2)(px, py));
-            #pragma unroll
-            for (int d=0; d < tiles; ++d) {
-                const int8 k = as_int8(intel_sub_group_block_read8(keys[bank*tiles+d]));
-                score = intel_sub_group_bf16_bf16_matrix_mad_k16(q[d], k, score);
-            }
-            score *= head_size == 128 ? 0.08838834765f : 0.0625f;
         }
-        if (t + 16 > rows)
-            score = select(score, (float8)(-INFINITY), (int8)(-(t + lane >= rows)));
-        // For most tiles no query sets a new running maximum. Then
-        // exp(old_max - next_max) is exactly 1 for every row. One
-        // uniform vote bypasses eight reductions and the rescaling
-        // of all 128 accumulator registers without changing the order
-        // of the DPAS operations or the online denominator updates.
-        if (sub_group_ballot(any(score > maximum) != 0).x != 0u) {
-            float8 next;
-            #pragma unroll
-            for (int r = 0; r < 8; ++r)
-                next[r] = fmax(maximum[r], sub_group_reduce_max(score[r]));
-            const float8 scale = fast ? native_exp2((maximum - next)*1.4426950408889634f) : exp(maximum - next);
-            maximum = next;
-            sum *= scale;
-            #pragma unroll
-            for (int d = 0; d < tiles; ++d) result[d] *= scale;
-        }
-        const float8 p = fast ? native_exp2((score - maximum)*1.4426950408889634f) : exp(score - maximum);
-        sum += p;
-        const short8 prob = as_short8(intel_convert_bfloat168_as_ushort8(p));
         #pragma unroll
-        for (int d = 0; d < tiles; ++d) {
-            const int8 v = as_int8(intel_sub_group_block_read8(values[bank*tiles+d]));
-            result[d] = intel_sub_group_bf16_bf16_matrix_mad_k16(prob, v, result[d]);
+        for (int panel = 0; panel < panels; ++panel) {
+            const int t = base + 16 * panel;
+            const int offset = bank * stride + panel * tiles;
+            float8 score = (float8)(0);
+            if (i8) {
+                int8 dot = 0;
+                #pragma unroll
+                for (int d=0; d<8; ++d) {
+                    const int8 k = as_int8(intel_sub_group_block_read8(keys[offset+d]));
+                    dot = intel_sub_group_i8_i8_matrix_mad_k32(q[d], k, dot);
+                }
+                score = convert_float8(dot)*(sq*scale[pitch+t+lane]);
+            } else {
+                #pragma unroll
+                for (int d=0; d < tiles; ++d) {
+                    const int8 k = as_int8(intel_sub_group_block_read8(keys[offset+d]));
+                    score = intel_sub_group_bf16_bf16_matrix_mad_k16(q[d], k, score);
+                }
+                score *= head_size == 128 ? 0.08838834765f : 0.0625f;
+            }
+            if (t + 16 > rows)
+                score = select(score, (float8)(-INFINITY), (int8)(-(t + lane >= rows)));
+            // For most tiles no query sets a new running maximum. Then
+            // exp(old_max - next_max) is exactly 1 for every row. One
+            // uniform vote bypasses eight reductions and the rescaling
+            // of all 128 accumulator registers without changing the order
+            // of the DPAS operations or the online denominator updates.
+            if (sub_group_ballot(any(score > maximum) != 0).x != 0u) {
+                float8 next;
+                #pragma unroll
+                for (int r = 0; r < 8; ++r)
+                    next[r] = fmax(maximum[r], sub_group_reduce_max(score[r]));
+                const float8 scale = fast ? native_exp2((maximum - next)*1.4426950408889634f) : exp(maximum - next);
+                maximum = next;
+                sum *= scale;
+                #pragma unroll
+                for (int d = 0; d < tiles; ++d) result[d] *= scale;
+            }
+            const float8 p = fast ? native_exp2((score - maximum)*1.4426950408889634f) : exp(score - maximum);
+            sum += p;
+            const short8 prob = as_short8(intel_convert_bfloat168_as_ushort8(p));
+            #pragma unroll
+            for (int d = 0; d < tiles; ++d) {
+                const int8 v = as_int8(intel_sub_group_block_read8(values[offset+d]));
+                result[d] = intel_sub_group_bf16_bf16_matrix_mad_k16(prob, v, result[d]);
+            }
         }
     }
     #pragma unroll
@@ -1458,10 +1473,10 @@ SG16 kernel void id46_attention_i8(
 }
 
 
-__attribute__((reqd_work_group_size(256,1,1)))
+__attribute__((reqd_work_group_size(512,1,1)))
 SG16 kernel void flux3_attention(global const ushort* qkv, global ushort* out, int rows) {
-    local uint keys[2][8][128] __attribute__((aligned(64)));
-    local uint values[2][8][128] __attribute__((aligned(64)));
+    local uint keys[2][32][128] __attribute__((aligned(64)));
+    local uint values[2][32][128] __attribute__((aligned(64)));
     id46_attention_tiles(qkv, out, rows, 1, 0, 0, 3072, 128, keys[0], values[0]);
 }
 
@@ -2342,4 +2357,14 @@ kernel void flux3_ref_kv(global ushort *qkv, global ushort *cache, int restore) 
     global ushort *p = cache + row * 6144 + col;
     if (restore) vstore8(vload8(0, p), 0, kv);
     else vstore8(vload8(0, kv), 0, p);
+}
+
+// The image and caption form one compact stream on a FLUX cache hit.
+// Do the finite difference and addition in FP32 before rounding once.
+kernel void flux3_predict_residual(global ushort* state, global const ushort* current,
+                                   global const ushort* previous, float scale) {
+    const size_t i = get_global_id(0);
+    const float now = expand_bf(current[i]);
+    const float estimate = now + scale * (now - expand_bf(previous[i]));
+    state[i] = bf(expand_bf(state[i]) + estimate);
 }

@@ -90,30 +90,32 @@ try {
     const renderCached = async () => {
       const queued = await call('/v1/images', reuse, 202)
       const row = await waitFor(queued.id, j => j.state === 'complete')
-      assert.equal(row.reference_cache_hits, 7)
-      assert.equal(row.residual_cache_hits, 7)
-      assert.equal(row.reference_cache_bytes, (4 * row.reference_rows + 48 * 48 + 80) * 3072 * 2)
+      assert.equal(row.reference_cache_hits, 8)
+      assert.equal(row.residual_cache_hits, 8)
+      assert.equal(row.residual_predictions, 8)
+      assert.equal(row.reference_cache_bytes, (4 * row.reference_rows + 2 * (48 * 48 + 80)) * 3072 * 2)
       assert.equal(row.reference_rows, result.reference_rows)
       assert.equal(row.references_scaled, false)
       assert.equal(row.denoiser_calls, reuse.steps)
       assert.equal(row.transformer_blocks, 43 * reuse.steps - row.reference_cache_hits * 5 - row.residual_cache_hits * 26)
       const item = (await call('/v1/gallery')).images.find(i => i.id === queued.id)
       assert.equal(item.recipe.referenceCache, undefined)
-      assert.equal(item.referenceCacheHits, 7)
+      assert.equal(item.referenceCacheHits, 8)
       assert.equal((await call('/health')).resident_bytes, before)
       return Buffer.from(await (await fetch(base + row.image)).arrayBuffer())
     }
     const single = { ...reuse, reference_png: [reference] }
-    const checkEdit = async (job, hits, residual) => {
+    const checkEdit = async (job, hits, residual, predictions = 0) => {
       const queued = await call('/v1/images', job, 202)
       const row = await waitFor(queued.id, j => j.state === 'complete')
       assert.equal(row.reference_cache_hits, hits)
       assert.equal(row.residual_cache_hits, residual)
+      assert.equal(row.residual_predictions, predictions)
       assert.equal(row.denoiser_calls, job.steps)
       assert.equal(row.transformer_blocks, 43 * job.steps - 5 * hits - 26 * residual)
       if (!hits) assert.equal(row.reference_cache_bytes, 0)
     }
-    await checkEdit(single, 10, 10)
+    await checkEdit(single, 11, 11, 8)
     await checkEdit({ ...single, steps: 8 }, 3, 0)
     const firstEdit = await renderCached()
     const stopped = await call('/v1/images', reuse, 202)

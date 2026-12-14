@@ -52,7 +52,7 @@ struct FluxState {
     ze_kernel_handle_t euler, quant, prefill, conv, pack, norm, qk, attention, add, silu;
     int rows = 0, nt = 0;
     int blocks = 0;
-    ze_kernel_handle_t ref_kv{}, middle_residual{};
+    ze_kernel_handle_t ref_kv{}, middle_residual{}, predict_residual{};
     uint64_t cache_limit = 0;
 
     // This cache belongs to one sampling trajectory. The reference stream
@@ -65,15 +65,19 @@ struct FluxState {
         size_t interval = 0, anchor = 0;
         // At the default step count, keep the outside joint blocks live
         // and cache the net BF16 change across the interior instead of its K/V.
-        Word *delta = nullptr;
+        Word *delta = nullptr, *previous = nullptr;
+        size_t latest_step = 0, prior_step = 0;
+        size_t allocated = 0;
         size_t delta_bytes = 0;
-        int hits = 0, residual_hits = 0;
+        int hits = 0, residual_hits = 0, predictions = 0;
 
         explicit ReferenceCache(L0Runtime &rt) : rt(rt) {}
         ReferenceCache(const ReferenceCache &) = delete;
         ReferenceCache &operator=(const ReferenceCache &) = delete;
-        size_t bytes() const { return (delta_bytes ? 2 : kv.size()) * layer_bytes + delta_bytes; }
+        size_t bytes() const { return allocated; }
         void release() {
+            if (previous) rt.free_device(previous, delta_bytes);
+            previous = nullptr;
             if (delta) rt.free_device(delta, delta_bytes);
             delta = nullptr;
             for (auto &p : kv) {
@@ -94,11 +98,19 @@ struct FluxState {
             const bool interior = steps == 16 && ((references == 1 && rows == nr) || references == 2);
             const size_t extra = interior ? size_t(rows + nt) * d * sizeof(Word) : 0;
             const size_t required = (interior ? 2 : kv.size()) * layer + extra;
-            if (rt.alloc_device_bytes_.load() + required > limit) return;
+            const auto used = rt.alloc_device_bytes_.load();
+            if (used + required > limit) return;
+            allocated = required;
             layer_bytes = layer;
             if (interior) {
                 delta_bytes = extra;
                 delta = static_cast<Word *>(rt.alloc_device(extra));
+                // Keep the original one-buffer schedule if the second
+                // residual would encroach on the decoder reserve.
+                if (used + required + extra <= limit) {
+                    previous = static_cast<Word *>(rt.alloc_device(extra));
+                    allocated += extra;
+                }
             }
             // Multiple references interact early. Refresh more often to reduce drift.
             anchor = multi ? 2 : 1;
@@ -107,9 +119,29 @@ struct FluxState {
                 if (!interior || !i || i + 1 == kv.size())
                     kv[i] = static_cast<Word *>(rt.alloc_device(layer));
         }
+        // Rotate buffers before a refresh. The first stored residual is
+        // from evaluation 1 (zero-based). Never extrapolate from initial noise.
+        void refresh(size_t step) {
+            if (!previous) return;
+            std::swap(delta, previous);
+            prior_step = latest_step;
+            latest_step = step;
+        }
+        float trend(size_t step) const {
+            if (!prior_step) return 0.f;
+            // Dampen the change per step to limit overshoot between refreshes.
+            return 0.8f * float(step - latest_step) / float(latest_step - prior_step);
+        }
         bool reuse(size_t i, size_t count) const {
             // Always evaluate both ends and the first change in timestep.
-            if (!interval || i <= anchor || i + 1 >= count) return false;
+            if (!interval || i + 1 >= count) return false;
+            if (previous) {
+                // At 16 evaluations, pairs also refresh at 2 and 4 before
+                // entering a three-step cadence. One image uses strides of five.
+                if (anchor == 2) return i == 3 || (i >= 5 && i % 3 != 0);
+                return i > 1 && i % 5 != 0;
+            }
+            if (i <= anchor) return false;
             if (delta) {
                 // Paired inputs get four initial evaluations. For one image,
                 // center the three interior refreshes on the quarter points.
@@ -199,6 +231,7 @@ struct FluxState {
         if (speed) {
             ref_kv = kernel("flux3_ref_kv");
             middle_residual = kernel("id46_middle_residual");
+            predict_residual = kernel("flux3_predict_residual");
         }
         add = kernel("flux3_add");
         silu = kernel("flux3_silu");
@@ -314,7 +347,8 @@ struct FluxState {
             project({b.gu.w + size_t(f) * d, nullptr, f, d, false}, a, up, n);
             rt.launch(gpu.swiglu, n * f / 256, 1, 1, 256, 1, 1, gu, up);
         }
-        rt.launch(attention, (n + 127) / 128, heads, 1, 256, 1, 1, gpu.qkv, a, keys);
+        // 32 subgroups produce eight queries each and share 64 K/V rows.
+        rt.launch(attention, (n + 255) / 256, heads, 1, 512, 1, 1, gpu.qkv, a, keys);
         project(b.attn, a, attn, n);
         project(b.down, gu, tmp, n);
         rt.launch(add, n * d / 256, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, split, mods + 6 * d, split + refs);
@@ -426,7 +460,10 @@ struct FluxState {
         joint(0);
         if (delta && reuse) {
             // On a hit the image and caption already occupy consecutive rows.
-            rt.launch(middle_residual, (rows + nt) * d / 256, 1, 1, 256, 1, 1, x, delta, 1);
+            if (const float scale = refs->trend(step))
+                rt.launch(predict_residual, (rows + nt) * d / 256, 1, 1, 256, 1, 1, x, delta, refs->previous, scale);
+            else
+                rt.launch(middle_residual, (rows + nt) * d / 256, 1, 1, 256, 1, 1, x, delta, 1);
         } else {
             // On a refresh, leave the live reference between image and caption.
             auto *caption_rows = x + (rows + active) * d;
@@ -456,8 +493,12 @@ struct FluxState {
             if (benchmark) rt.ts_begin();
             const size_t steps = plan.eval_sigmas.size();
             const bool hit = refs.reuse(i, steps);
-            const bool save = !hit && i + 1 < count && refs.reuse(i + 1, steps);
+            // Seed the trend on step 1 even if step 2 is another refresh.
+            const bool save = !hit && i + 1 < count &&
+                              (refs.reuse(i + 1, steps) || (refs.previous && i == 1));
+            if (save) refs.refresh(i);
             evaluate(i, hit || save ? &refs : nullptr, hit);
+            refs.predictions += hit && refs.prior_step;
             refs.hits += hit;
             refs.residual_hits += hit && refs.delta;
             rt.launch(euler, rows, 1, 1, 128, 1, 1, trajectory, input, plan.sigmas[i], plan.sigmas[i + 1]);
