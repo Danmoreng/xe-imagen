@@ -514,7 +514,6 @@ std::string describe(const Request& r, const Tokens& ids, const Tokens& negative
       << ",\"noise_sha256\":" << json_escape(hash_bytes(draw.data(),draw.size()*4))
       << ",\"sigmas\":" << array(r.schedule.sigmas) << ",\"eval_sigmas\":" << array(r.schedule.eval_sigmas);
     if (!r.reuse_steps.empty()) s << ",\"reuse_steps\":" << array(r.reuse_steps);
-    if (r.reference_cache) s << ",\"reference_cache\":true";
     if (r.cache_threshold) s << ",\"cache_threshold\":" << r.cache_threshold;
     if (!r.mode.empty()) s << ",\"render_mode\":" << json_escape(r.mode);
     if (!r.magic_lora.empty())
@@ -795,11 +794,11 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
         ObserveJob::report(Phase::sampling, 0, count);
         s.timesteps(plan);
         FluxState::ReferenceCache refs(s.rt);
-        if (job.reference_cache && count > 2)
-            refs.prepare(s.nr, s.nt, plan.eval_sigmas.size(), s.cache_limit, job.reference.size() > 1);
+        if (job.uses_reference_cache() && count > 2)
+            refs.prepare(s.rows, s.nr, s.nt, plan.eval_sigmas.size(), s.cache_limit, job.reference.size());
         std::vector<double> times;
         if (plan.sampler == "euler" && masked.empty()) {
-            s.run_euler(plan, z, count, times, refs);
+            s.run_euler(plan, z, count, times, refs, sample_count != 0);
         } else {
             integrate(plan, z, job.seed, [&](size_t i, std::span<const float> in, std::span<float> out) {
                 if (masked.empty()) {
@@ -824,6 +823,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
         if (sample_count) {
             std::cout << '{' << describe(job, ids, {}, draw)
                       << ",\"reference_cache_hits\":" << refs.hits << ",\"reference_cache_bytes\":" << refs.bytes()
+                      << ",\"residual_cache_hits\":" << refs.residual_hits
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"denoise_ms\":" << elapsed_ms(sampling) << "}\n";
             return 0;
@@ -856,6 +856,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
             << ",\"h2d_bytes\":" << s.rt.image_h2d_bytes_ - up
             << ",\"encoder_cached_bytes\":" << s.encoder_bytes
             << ",\"reference_cache_hits\":" << refs.hits << ",\"reference_cache_bytes\":" << refs.bytes()
+            << ",\"residual_cache_hits\":" << refs.residual_hits
             << ",\"reference_rows\":" << s.nr << ",\"references_scaled\":" << job.resize_references
             << ",\"vae_cache_hits\":" << s.vae_input.hits-hits
             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":" << VaeTiles(o.width,o.height,true).count()
@@ -890,8 +891,6 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     for (const auto& job : jobs) {
         if (!job.reuse_steps.empty())
             check(speed && !persistent && !preload, "reuse_steps requires a standalone Speed job");
-        if (job.reference_cache)
-            check(speed && !preload, "reference_cache requires Speed mode");
         if (job.cache_threshold)
             check(speed && !preload, "adaptive caching requires Speed mode");
     }

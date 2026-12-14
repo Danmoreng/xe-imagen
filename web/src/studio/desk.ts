@@ -40,7 +40,6 @@ export const defaults = () => ({
   mode: 'generate',
   model: 'ideogram',
   precision: 'quality',
-  referenceCache: false,
   cacheThreshold: 0,
   width: 1024,
   height: 1024,
@@ -83,10 +82,6 @@ export function chooseModel(model: string) {
     draft.init = true
   }
   Object.assign(draft, presets.get(model) ?? initial, { model })
-}
-export function referenceCacheSupported(d: Draft) {
-  return d.model === 'flux3' && d.precision === 'speed' && d.referenceIds.length > 0 &&
-    !d.init && d.sampler === 'euler' && d.scheduler === 'simple' && d.steps >= 8
 }
 export function cacheSupported(d: Draft) {
   return d.model === 'ideogram' && d.precision === 'speed' && d.mode === 'generate' && !d.referenceIds.length &&
@@ -550,7 +545,6 @@ function requestFields(recipe: Recipe) {
     mode: precision,
   }
   if (recipe.model === 'flux3') data.model = 'flux3'
-  if (referenceCacheSupported(recipe) && recipe.referenceCache) data.reference_cache = true
   if (cacheSupported(recipe) && recipe.cacheThreshold)
     data.cache_threshold = recipe.cacheThreshold
   if (layout) {
@@ -1090,7 +1084,6 @@ export async function generate(batch: number) {
     if (!Number.isInteger(batch) || batch < 1 || activeCount.value + batch > capacity.value)
       throw new Error('Queue up to ' + capacity.value + ' jobs including the current render.')
     const base: Recipe = structuredClone(toRaw(draft))
-    if (!referenceCacheSupported(base)) base.referenceCache = false
     if (!cacheSupported(base)) base.cacheThreshold = 0
     if (draft.structured) base.layout = structuredClone(toRaw(layout.value))
     const version = selectionVersion

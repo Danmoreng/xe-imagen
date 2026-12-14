@@ -15,7 +15,6 @@ struct Request {
     // A generation process owns a single resident DiT weight layout.
     std::string mode;
     std::string model = "ideogram";
-    bool reference_cache = false;
     bool resize_references = false;
     bool explicit_encoder = false;
     std::string encoder_mode = "tiled";
@@ -36,6 +35,10 @@ struct Request {
     std::filesystem::path magic_lora;
     MagicOptions magic;
     std::string original_prompt;
+    bool uses_reference_cache() const {
+        return model == "flux3" && mode == "speed" && !reference.empty() && init.empty() &&
+               sampling.sampler == "euler" && sampling.scheduler == "simple" && sampling.steps >= 8;
+    }
     bool needs_negative() const { return cfg != 1 || requires_uncond(sampling.sampler); }
     // _sample_cfgpp_history keeps Comfy's unit-guidance optimization.
     // It substitutes the positive prediction when uncond is absent.

@@ -52,7 +52,7 @@ struct FluxState {
     ze_kernel_handle_t euler, quant, prefill, conv, pack, norm, qk, attention, add, silu;
     int rows = 0, nt = 0;
     int blocks = 0;
-    ze_kernel_handle_t ref_kv{};
+    ze_kernel_handle_t ref_kv{}, middle_residual{};
     uint64_t cache_limit = 0;
 
     // This cache belongs to one sampling trajectory. The reference stream
@@ -63,13 +63,19 @@ struct FluxState {
         std::array<Word *, 28> kv{};
         size_t layer_bytes = 0;
         size_t interval = 0, anchor = 0;
-        int hits = 0;
+        // At the default step count, keep the outside joint blocks live
+        // and cache the net BF16 change across the interior instead of its K/V.
+        Word *delta = nullptr;
+        size_t delta_bytes = 0;
+        int hits = 0, residual_hits = 0;
 
         explicit ReferenceCache(L0Runtime &rt) : rt(rt) {}
         ReferenceCache(const ReferenceCache &) = delete;
         ReferenceCache &operator=(const ReferenceCache &) = delete;
-        size_t bytes() const { return kv.size() * layer_bytes; }
+        size_t bytes() const { return (delta_bytes ? 2 : kv.size()) * layer_bytes + delta_bytes; }
         void release() {
+            if (delta) rt.free_device(delta, delta_bytes);
+            delta = nullptr;
             for (auto &p : kv) {
                 if (p) rt.free_device(p, layer_bytes);
                 p = nullptr;
@@ -80,20 +86,37 @@ struct FluxState {
             // device itself failed, the runtime still owns its allocations.
             try { release(); } catch (...) {}
         }
-        void prepare(int nr, int nt, size_t steps, uint64_t limit, bool multi) {
-            // The caption copy must be disjoint even for long prompts. If
-            // the complete cache cannot fit, keep the exact full-size path.
+        void prepare(int rows, int nr, int nt, size_t steps, uint64_t limit, size_t references) {
+            // Moving the caption behind the reference must be a disjoint copy.
+            if (nr < nt || !nr) return;
             const size_t layer = size_t(nr) * 2 * d * sizeof(Word);
-            if (nr < nt || !nr || rt.alloc_device_bytes_.load() + layer * kv.size() > limit) return;
+            const bool multi = references > 1;
+            const bool interior = steps == 16 && ((references == 1 && rows == nr) || references == 2);
+            const size_t extra = interior ? size_t(rows + nt) * d * sizeof(Word) : 0;
+            const size_t required = (interior ? 2 : kv.size()) * layer + extra;
+            if (rt.alloc_device_bytes_.load() + required > limit) return;
             layer_bytes = layer;
+            if (interior) {
+                delta_bytes = extra;
+                delta = static_cast<Word *>(rt.alloc_device(extra));
+            }
             // Multiple references interact early. Refresh more often to reduce drift.
             anchor = multi ? 2 : 1;
             interval = multi ? 3 : std::min<size_t>(4, (steps + 3) / 4);
-            for (auto &p : kv) p = static_cast<Word *>(rt.alloc_device(layer));
+            for (size_t i = 0; i < kv.size(); ++i)
+                if (!interior || !i || i + 1 == kv.size())
+                    kv[i] = static_cast<Word *>(rt.alloc_device(layer));
         }
         bool reuse(size_t i, size_t count) const {
-            // Refresh the first two or three steps, then at bounded intervals and on the final step.
-            return interval && i > anchor && i + 1 < count && (i - anchor) % interval != 0;
+            // Always evaluate both ends and the first change in timestep.
+            if (!interval || i <= anchor || i + 1 >= count) return false;
+            if (delta) {
+                // Paired inputs get four initial evaluations. For one image,
+                // center the three interior refreshes on the quarter points.
+                if (anchor == 2) return i >= 4 && (i - anchor) % interval != 0;
+                return i % interval != 0;
+            }
+            return (i - anchor) % interval != 0;
         }
     };
 
@@ -173,7 +196,10 @@ struct FluxState {
         const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").i64);
         if (capacity > reserve) cache_limit = capacity - reserve;
         attention = kernel("flux3_attention");
-        if (speed) ref_kv = kernel("flux3_ref_kv");
+        if (speed) {
+            ref_kv = kernel("flux3_ref_kv");
+            middle_residual = kernel("id46_middle_residual");
+        }
         add = kernel("flux3_add");
         silu = kernel("flux3_silu");
         if (speed) gpu.gu_w8 = kernel("id46_gu_w8");
@@ -392,29 +418,52 @@ struct FluxState {
         rt.d2d(x + (rows + active) * d, text, nt * d * 2);
         project(joint_img, vec, mods, 1);
         project(joint_txt, vec + d, mods + 3 * d, 1);
-        for (size_t i = 0; i < joint_blocks.size(); ++i)
+        auto joint = [&](size_t i) {
             block(joint_blocks[i], x, rows + active + nt, rows, mods, mods + 3 * d, rope, active,
                   refs ? refs->kv[i] : nullptr, reuse, i + 1 == joint_blocks.size());
+        };
+        auto *delta = refs ? refs->delta : nullptr;
+        joint(0);
+        if (delta && reuse) {
+            // On a hit the image and caption already occupy consecutive rows.
+            rt.launch(middle_residual, (rows + nt) * d / 256, 1, 1, 256, 1, 1, x, delta, 1);
+        } else {
+            // On a refresh, leave the live reference between image and caption.
+            auto *caption_rows = x + (rows + active) * d;
+            if (delta) {
+                rt.d2d(delta, x, rows * d * sizeof(Word));
+                rt.d2d(delta + rows * d, caption_rows, nt * d * sizeof(Word));
+            }
+            for (size_t i = 1; i + 1 < joint_blocks.size(); ++i) joint(i);
+            if (delta) {
+                rt.launch(middle_residual, rows * d / 256, 1, 1, 256, 1, 1, x, delta, 0);
+                rt.launch(middle_residual, nt * d / 256, 1, 1, 256, 1, 1, caption_rows, delta + rows * d, 0);
+            }
+        }
+        joint(joint_blocks.size() - 1);
         project(final_mod, vec, mod, 1);
         rt.launch(norm, rows, 1, 1, 256, 1, 1, x, mod, mod, a, rows, mod, rows);
         project(final_out, a, input, rows);
     }
     void run_euler(const SamplingPlan &plan, std::span<float> z, size_t count, std::vector<double> &times,
-                   ReferenceCache &refs) {
+                   ReferenceCache &refs, bool benchmark) {
         L0Runtime::DmaUnwindGuard guard(rt);
         rt.h2d(trajectory, z.data(), z.size_bytes());
         rt.launch(euler, rows, 1, 1, 128, 1, 1, trajectory, input, 0.f, 0.f);
         rt.sync();
         for (size_t i = 0; i < count; i++) {
             auto start = Clock::now();
+            if (benchmark) rt.ts_begin();
             const size_t steps = plan.eval_sigmas.size();
             const bool hit = refs.reuse(i, steps);
             const bool save = !hit && i + 1 < count && refs.reuse(i + 1, steps);
             evaluate(i, hit || save ? &refs : nullptr, hit);
             refs.hits += hit;
+            refs.residual_hits += hit && refs.delta;
             rt.launch(euler, rows, 1, 1, 128, 1, 1, trajectory, input, plan.sigmas[i], plan.sigmas[i + 1]);
             rt.sync();
             times.push_back(elapsed_ms(start));
+            if (benchmark) rt.ts_dump(hit ? "FLUX reference hit" : "FLUX evaluation", times.back());
             ObserveJob::report(Phase::sampling, i + 1, count);
         }
         rt.d2h(z.data(), trajectory, z.size_bytes());

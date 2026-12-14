@@ -233,7 +233,7 @@ void Gallery::add(const std::string& id) {
                 r[k] = m[k];
         r["seed"] = m.at("seed").dump();
         r["precision"] = m.at("render_mode");
-        r["referenceCache"] = m.value("reference_cache", false);
+        r.erase("referenceCache"); // Older Studio recipes stored a per-job switch.
         r["cacheThreshold"] = m.value("cache_threshold", 0.0);
         if (!has_recipe && m.value("scheduler", "") == "custom" && m.contains("sigmas")) {
             auto s = m["sigmas"].dump();

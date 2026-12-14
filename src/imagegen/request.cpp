@@ -82,7 +82,7 @@ JsonVal cli_fields(int count, char** args) {
         require(key.starts_with("--"), "expected --option, received " + key);
         key.erase(0,2);
         std::replace(key.begin(),key.end(),'-','_');
-        if (key == "reference_cache" || key == "snapback" || key == "no_shade_match" || key == "save_raw") {
+        if (key == "snapback" || key == "no_shade_match" || key == "save_raw") {
             const bool enabled = key != "no_shade_match";
             if (!enabled) key = "shade_match";
             require(fields.obj.emplace(key,proto::jv_bool(enabled)).second, "duplicate flag " + key);
@@ -147,7 +147,6 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
         else if (key == "eta") o.eta = number(v);
         else if (key == "s_noise") o.s_noise = number(v);
         else if (key == "cfg") r.cfg = number(v);
-        else if (key == "reference_cache") r.reference_cache = boolean(v);
         else if (key == "cache_threshold") {
             r.cache_threshold = number(v);
             require(r.cache_threshold >= 0 && r.cache_threshold <= 1, "cache_threshold must be in [0,1]");
@@ -240,10 +239,6 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
             r.schedule = make_sampling_plan(o);
     } else
         r.schedule = make_sampling_plan(o);
-    if (r.reference_cache)
-        require(r.model == "flux3" && r.mode != "quality" && !r.reference.empty() && r.init.empty() &&
-                    o.sampler == "euler" && o.scheduler == "simple" && o.steps >= 8,
-                "reference_cache requires FLUX.3 Speed, reference images without init, Euler, Simple and at least 8 steps");
     if (!r.reuse_steps.empty() || r.cache_threshold > 0) {
         require(r.reuse_steps.empty() || !r.cache_threshold, "choose adaptive or fixed reuse");
         require(o.sampler == "euler" && o.scheduler == "ideogram4" && o.denoise == 1 &&

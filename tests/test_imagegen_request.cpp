@@ -52,14 +52,16 @@ int main() try {
     for (auto extra : {R"("cfg":2)", R"("sampler":"heun")", R"("scheduler":"ideogram4")", R"("steps":201)",
                        R"("reference":["1","2","3","4","5","6","7","8","9","10","11"])", R"("width":4112)", R"("cache_threshold":0.081)"})
         reject(std::string(R"({"prompt":"x","model":"flux3",)") + extra + "}");
-    require(!flux.reference_cache);
-    auto cached = parse(R"({"model":"flux3","prompt":"edit","mode":"speed","reference":"x","reference_cache":true})");
-    require(cached.reference_cache && cached.schedule.sigmas == flux.schedule.sigmas);
-    reject(R"({"prompt":"edit","reference":"x","mode":"speed","reference_cache":true})");
-    reject(R"({"model":"flux3","prompt":"edit","mode":"speed","reference_cache":true})");
-    for (auto extra : {R"("mode":"quality")", R"("sampler":"er_sde")", R"("steps":7)", R"("init":"a")",
+    require(!flux.uses_reference_cache());
+    const auto cached = parse(R"({"model":"flux3","prompt":"edit","mode":"speed","reference":"x"})");
+    require(cached.uses_reference_cache() && cached.schedule.sigmas == flux.schedule.sigmas);
+    reject(R"({"model":"flux3","prompt":"edit","reference":"x","mode":"speed","reference_cache":true})");
+    reject(R"({"model":"flux3","prompt":"edit","reference":"x","mode":"speed","reference_cache":false})");
+    require(!parse(R"({"model":"flux3","prompt":"edit","mode":"quality","reference":"x"})").uses_reference_cache());
+    require(!parse(R"({"model":"flux3","prompt":"edit","mode":"speed"})").uses_reference_cache());
+    for (auto extra : {R"("sampler":"er_sde")", R"("steps":7)", R"("init":"a")",
                        R"("scheduler":"custom","sigmas":[1,0.3,0])"})
-        reject(std::string(R"({"model":"flux3","prompt":"edit","reference":"x","reference_cache":true,)") + extra + "}");
+        require(!parse(std::string(R"({"model":"flux3","prompt":"edit","reference":"x","mode":"speed",)") + extra + "}").uses_reference_cache());
     require(single.cache_threshold == 0);
     auto adaptive = parse(R"({"prompt":"test","cache_threshold":0.1,"mode":"speed"})");
     require(adaptive.cache_threshold == 0.1 && adaptive.reuse_steps.empty());

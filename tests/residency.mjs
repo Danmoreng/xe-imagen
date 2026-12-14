@@ -85,25 +85,38 @@ try {
     assert.equal(result.transformer_blocks, 43 * input.steps)
     assert.equal(result.vae_cache_hits,1)
     assert.equal(result.reference_cache_hits, 0)
-    const reuse = { ...edit, steps:16, reference_cache:true }
+    const reuse = { ...edit, steps:16 }
     const before = (await call('/health')).resident_bytes
     const renderCached = async () => {
       const queued = await call('/v1/images', reuse, 202)
       const row = await waitFor(queued.id, j => j.state === 'complete')
-      assert.equal(row.reference_cache_hits, 8)
-      assert.equal(row.reference_cache_bytes, 28 * 2 * 3072 * 2 * row.reference_rows)
+      assert.equal(row.reference_cache_hits, 7)
+      assert.equal(row.residual_cache_hits, 7)
+      assert.equal(row.reference_cache_bytes, (4 * row.reference_rows + 48 * 48 + 80) * 3072 * 2)
       assert.equal(row.reference_rows, result.reference_rows)
       assert.equal(row.references_scaled, false)
       assert.equal(row.denoiser_calls, reuse.steps)
-      assert.equal(row.transformer_blocks, 43 * reuse.steps - row.reference_cache_hits * 5)
+      assert.equal(row.transformer_blocks, 43 * reuse.steps - row.reference_cache_hits * 5 - row.residual_cache_hits * 26)
       const item = (await call('/v1/gallery')).images.find(i => i.id === queued.id)
-      assert.equal(item.recipe.referenceCache, true)
-      assert.equal(item.referenceCacheHits, 8)
+      assert.equal(item.recipe.referenceCache, undefined)
+      assert.equal(item.referenceCacheHits, 7)
       assert.equal((await call('/health')).resident_bytes, before)
       return Buffer.from(await (await fetch(base + row.image)).arrayBuffer())
     }
+    const single = { ...reuse, reference_png: [reference] }
+    const checkEdit = async (job, hits, residual) => {
+      const queued = await call('/v1/images', job, 202)
+      const row = await waitFor(queued.id, j => j.state === 'complete')
+      assert.equal(row.reference_cache_hits, hits)
+      assert.equal(row.residual_cache_hits, residual)
+      assert.equal(row.denoiser_calls, job.steps)
+      assert.equal(row.transformer_blocks, 43 * job.steps - 5 * hits - 26 * residual)
+      if (!hits) assert.equal(row.reference_cache_bytes, 0)
+    }
+    await checkEdit(single, 10, 10)
+    await checkEdit({ ...single, steps: 8 }, 3, 0)
     const firstEdit = await renderCached()
-    const stopped = await call('/v1/images', { ...reuse, steps: 24 }, 202)
+    const stopped = await call('/v1/images', reuse, 202)
     await waitFor(stopped.id, j => j.progress.phase === 'sampling' && j.progress.step >= 3)
     await call('/v1/images/'+stopped.id+'/cancel', {}, 202)
     await waitFor(stopped.id, j => j.state === 'cancelled')
@@ -122,6 +135,7 @@ try {
     const caption = await waitFor(expand.id, j => j.state === 'complete')
     assert(caption.caption.trim().length > 10 && !caption.caption.trim().startsWith('{'))
     await renderFlux('quality', false)
+    await checkEdit({ ...single, mode:'quality' }, 0, 0)
     await call('/v1/unload', {})
     const ready = await call('/v1/load', {model:'flux3', mode:'speed'})
     assert.equal(ready.model, 'flux3')
