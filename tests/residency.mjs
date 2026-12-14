@@ -69,6 +69,8 @@ try {
       assert.equal(row.image_weights_reused, reused)
       assert.equal(row.conditioning_reused, reused)
       assert.equal(row.transformer_blocks, 38 * input.steps)
+      assert.equal(row.int8_attention_blocks, 0)
+      assert.equal(row.fused_norm_blocks, mode === 'speed' ? row.transformer_blocks : 0)
       assert.equal(row.denoiser_calls, input.steps)
       const item = (await call('/v1/gallery')).images.find(i => i.id === job.id)
       assert.equal(item.recipe.model, 'flux3')
@@ -83,6 +85,9 @@ try {
     assert(result.conditioning_reused)
     assert.equal(result.reference_rows, 2 * 48 * 48)
     assert.equal(result.transformer_blocks, 43 * input.steps)
+    // Two 768px references cross the packing threshold even before joint attention.
+    assert.equal(result.int8_attention_blocks, (5 + 28) * input.steps)
+    assert.equal(result.fused_norm_blocks, result.transformer_blocks)
     assert.equal(result.vae_cache_hits,1)
     assert.equal(result.reference_cache_hits, 0)
     const reuse = { ...edit, steps:16 }
@@ -91,6 +96,8 @@ try {
       const queued = await call('/v1/images', reuse, 202)
       const row = await waitFor(queued.id, j => j.state === 'complete')
       assert.equal(row.reference_cache_hits, 8)
+      assert.equal(row.int8_attention_blocks, 8 * (5 + 28) + 8 * 2)
+      assert.equal(row.fused_norm_blocks, row.transformer_blocks)
       assert.equal(row.residual_cache_hits, 8)
       assert.equal(row.residual_predictions, 8)
       assert.equal(row.reference_cache_bytes, (4 * row.reference_rows + 2 * (48 * 48 + 80)) * 3072 * 2)
@@ -113,6 +120,10 @@ try {
       assert.equal(row.residual_predictions, predictions)
       assert.equal(row.denoiser_calls, job.steps)
       assert.equal(row.transformer_blocks, 43 * job.steps - 5 * hits - 26 * residual)
+      // Only the joint sequence is long enough with a single 768px reference.
+      const speed = job.mode === 'speed'
+      assert.equal(row.int8_attention_blocks, speed ? 28 * job.steps - 26 * residual : 0)
+      assert.equal(row.fused_norm_blocks, speed ? row.transformer_blocks : 0)
       if (!hits) assert.equal(row.reference_cache_bytes, 0)
     }
     await checkEdit(single, 11, 11, 8)

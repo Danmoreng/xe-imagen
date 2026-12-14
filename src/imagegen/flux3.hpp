@@ -50,8 +50,9 @@ struct FluxState {
     float *rope, *trajectory;
     void *codes, *scales;
     ze_kernel_handle_t euler, quant, prefill, conv, pack, norm, qk, attention, add, silu;
+    ze_kernel_handle_t norm_quant{}, pack_qk{}, attention_i8{}, attention_i8_dense{};
     int rows = 0, nt = 0;
-    int blocks = 0;
+    int blocks = 0, int8_attention_blocks = 0, fused_norm_blocks = 0;
     ze_kernel_handle_t ref_kv{}, middle_residual{}, predict_residual{};
     uint64_t cache_limit = 0;
 
@@ -229,6 +230,10 @@ struct FluxState {
         if (capacity > reserve) cache_limit = capacity - reserve;
         attention = kernel("flux3_attention");
         if (speed) {
+            norm_quant = kernel("flux3_norm_quant");
+            pack_qk = kernel("flux3_pack_qk");
+            attention_i8 = kernel("flux3_attention_i8");
+            attention_i8_dense = kernel("flux3_attention_i8_dense");
             ref_kv = kernel("flux3_ref_kv");
             middle_residual = kernel("id46_middle_residual");
             predict_residual = kernel("flux3_predict_residual");
@@ -318,9 +323,17 @@ struct FluxState {
         // On cache hits the residual and queries are [image, caption].
         // Keys and values still use [image, reference, caption] in full.
         const int keys = n + (reuse ? nr : 0);
-        rt.launch(norm, n, 1, 1, 256, 1, 1, state, mi, mt, a, split, mods + 6 * d, split + refs);
-        project(b.qkv, a, gpu.qkv, n);
-        rt.launch(qk, 48, reuse ? split : n, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos);
+        const bool fused = speed && b.qkv.scales && b.gu.scales;
+        if (fused)
+            rt.launch(norm_quant, n, 1, 1, 256, 1, 1, state, mi, mt, codes, scales, split, mods + 6 * d, split + refs);
+        else
+            rt.launch(norm, n, 1, 1, 256, 1, 1, state, mi, mt, a, split, mods + 6 * d, split + refs);
+        project(b.qkv, a, gpu.qkv, n, fused);
+        const bool packed_attention = speed && keys >= 4096;
+        // Cached blocks need rotated BF16 keys before saving or restoring
+        // the reference. Otherwise fold rotation into the packing pass.
+        if (!packed_attention || kv)
+            rt.launch(qk, 48, reuse ? split : n, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos);
         if (kv) {
             auto *tail = gpu.qkv + size_t(split)*3*d;
             if (reuse) {
@@ -348,10 +361,24 @@ struct FluxState {
             rt.launch(gpu.swiglu, n * f / 256, 1, 1, 256, 1, 1, gu, up);
         }
         // 32 subgroups produce eight queries each and share 64 K/V rows.
-        rt.launch(attention, (n + 255) / 256, heads, 1, 512, 1, 1, gpu.qkv, a, keys);
+        if (packed_attention) {
+            // SwiGLU is done with codes. Both INT8 planes and scales fit
+            // in the existing FFN workspace, including 16-row padding.
+            static_assert(max_rows % 16 == 0 && heads * (2 * 128 + 2 * sizeof(float)) <= f);
+            const int pitch = (keys + 15) & ~15;
+            rt.launch(pack_qk, 2 * heads, pitch, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos,
+                      codes, keys, n, int(kv != nullptr));
+            // Skipping low-probability tiles caused drift on text-only jobs.
+            rt.launch(nr ? attention_i8 : attention_i8_dense, (n + 255) / 256, heads, 1, 512, 1, 1,
+                      gpu.qkv, a, keys, codes);
+        } else {
+            rt.launch(attention, (n + 255) / 256, heads, 1, 512, 1, 1, gpu.qkv, a, keys);
+        }
         project(b.attn, a, attn, n);
         project(b.down, gu, tmp, n);
         rt.launch(add, n * d / 256, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, split, mods + 6 * d, split + refs);
+        int8_attention_blocks += packed_attention;
+        fused_norm_blocks += fused;
         ++blocks;
     }
 

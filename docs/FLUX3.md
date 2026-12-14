@@ -51,21 +51,35 @@ The report counts steps with reused reference features in `reference_cache_hits`
 
 ### Full-resolution Speed edits
 
-One fresh process per image on an Intel Arc Pro B70. Times include loading through PNG output. All runs used FLUX.3 Image Klein INT8 ConvRot, CFG 1, 16 Euler steps, Simple and identical input files, token IDs, seed noise and FP32 sigma values. Prior Speed (6035665) reused the most recent residual without estimating its change. Both SSIM columns compare against ComfyUI at full resolution using RGB, an 11 × 11 Gaussian window and σ = 1.5.
+One fresh process per image on an Intel Arc Pro B70. Times include loading through PNG output. All runs used FLUX.3 Image Klein INT8 ConvRot, CFG 1, 16 Euler steps, Simple and identical input files, token IDs, seed noise and FP32 sigma values. Prior Speed (30fdcd6) used BF16 attention with the same residual prediction schedule. Each timing is one observation. Both SSIM columns compare against ComfyUI at full resolution using RGB, an 11 × 11 Gaussian window and σ = 1.5.
 
 | Edit | Seed | Reference tokens | ComfyUI | Prior Speed | Speed | Prior SSIM | Speed SSIM |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cobalt coat | 952881 | 9600 | 77.10 s | 24.94 s | 21.14 s | 0.9560 | 0.9671 |
-| Winter canal | 321096 | 9600 | 77.23 s | 25.09 s | 21.15 s | 0.9603 | 0.9609 |
-| Green headband | 602912 | 9600 | 76.78 s | 24.83 s | 21.04 s | 0.9595 | 0.9625 |
-| Radio on a beach | 116258 | 6496 | 63.21 s | 26.44 s | 23.39 s | 0.9567 | 0.9652 |
-| Watercolor portrait | 93171 | 4800 | 55.83 s | 22.88 s | 20.19 s | 0.9609 | 0.9658 |
+| Cobalt coat | 952881 | 9600 | 77.10 s | 21.14 s | 18.63 s | 0.9671 | 0.9647 |
+| Winter canal | 321096 | 9600 | 77.23 s | 21.15 s | 18.69 s | 0.9609 | 0.9527 |
+| Green headband | 602912 | 9600 | 76.78 s | 21.04 s | 18.45 s | 0.9625 | 0.9604 |
+| Radio on a beach | 116258 | 6496 | 63.21 s | 23.39 s | 20.53 s | 0.9652 | 0.9670 |
+| Watercolor portrait | 93171 | 4800 | 55.83 s | 20.19 s | 18.12 s | 0.9658 | 0.9634 |
 
-The first three studies used one reference at the full output size, 1280 × 1920 or 1920 × 1280. Speed averaged 21.11 s, down 15.4% from 24.95 s with the previous cache. Mean SSIM rose from 0.9586 to 0.9635. The last two used pairs of smaller references (960–1024 px on the long edge) at the same output sizes. They averaged 21.79 s, down from 24.66 s.
+With one full-size reference (1280 × 1920 or 1920 × 1280), mean time fell from 21.11 to 18.59 s, a 11.9% saving. Mean RGB SSIM changed from 0.9635 to 0.9593. With two smaller references (960–1024 px on the long edge) at the same output sizes, mean time fell from 21.79 to 19.33 s. The reported device allocation peak stayed the same in all five pairs.
 
-These five studies guided cache tuning. Each exceeded 0.95 SSIM in this benchmark. Individual renders can fall below this test threshold. Local detail, color and subject appearance can change. Choose Quality for closer agreement.
+These five studies guided tuning. Each exceeded 0.95 SSIM in this benchmark. Individual renders can fall below this threshold. Local detail, color and subject appearance can change. Choose Quality for closer agreement.
 
-A more aggressive schedule with only four complete transformer evaluations still performed 16 Euler updates. On the winter canal edit the fastest such trial finished in 18.31 s at 0.8993 SSIM. Speed therefore keeps five complete evaluations for a full-size single reference.
+Two additional edits with a single 960 px reference averaged 21.43 s and 0.9664 SSIM. Seven text-only cases (fashion, watercolor, radio, lantern workshop, violin maker, sketch and forest) averaged 18.94 s and 0.9784 SSIM at the same output sizes. They kept every attention tile. In a separate radio test, skipping weak tiles cut only 0.11 s and reduced SSIM from 0.9716 to 0.9456.
+
+#### What saved time?
+
+On the winter canal edit, fusing normalization with quantization alone left RGB pixels unchanged. Using INT8 queries and keys with BF16 values took 19.36 s at 0.9578 SSIM. Combining both changes with selective value updates took 18.91 s at 0.9527 SSIM. Packing during rotary embedding saved another memory pass without changing those pixels. These are separate runs and the savings are not additive.
+
+Skipping half of the keys by distance alone took 15.86 s at 0.5987 SSIM. Predicting three low-drift blocks during a refresh took 20.89 s at 0.9122 SSIM. Neither shortcut is enabled. Keeping 16 Euler steps but varying the number of full evaluations gave the following results on the same edit.
+
+| Full evaluations (one-based steps) | Time through PNG | RGB SSIM |
+| --- | ---: | ---: |
+| 1 | 9.48 s | 0.6011 |
+| 1, 10 | 11.74 s | 0.7287 |
+| 1, 9, 16 | 14.00 s | 0.8091 |
+| 1, 2, 8, 16 | 16.44 s | 0.9013 |
+| 1, 2, 6, 11, 16 (Speed) | 18.69 s | 0.9527 |
 
 For kernel timings, run a short prefix of a 16-step job without changing its schedule. The first two evaluations refresh the single-image cache. The third is a hit.
 
@@ -74,7 +88,7 @@ XE_SERVE_TS_PROFILE=1 ./build/xe-imagen bench-sampling "$M" @embedded 3 \
   --jobs edit.json --mode speed
 ```
 
-On the coat edit, the first two steps took 2.86 and 2.93 s, followed by a 0.26 s hit. Attention accounted for 66% of GPU time on the second step and 57% on the hit. These step timings exclude loading, reference encoding and decoding.
+On the coat edit, the first two steps took 2.48 and 2.52 s, followed by a 0.23 s hit. Packed attention accounted for 63.9% of active GPU time on the second step and 53.4% on the hit. These step timings exclude loading, reference encoding and decoding. In a separate two-job batch, the coat edit took 18.39 s for the first job excluding preflight and 16.39 s for an identical repeat with resident weights, prompt conditioning and encoded reference. The RGB hashes matched.
 
 ### CLI and HTTP
 
@@ -119,7 +133,7 @@ SSIM compares decoded output pixels against ComfyUI. All three poster renders re
 
 ### Full-resolution check
 
-A complete 4096 × 4096 Speed render of the lighthouse prompt at seed 42, 16 Euler steps and Simple took **497.03 s** through PNG, including 1.20 s for model setup. Sampling took 473.40 s. Peak tracked device allocations were 21.29 GiB. This is native sampling over 65,536 spatial positions. It does not upscale a smaller result.
+Before the INT8 attention change, a complete 4096 × 4096 Speed render of the lighthouse prompt at seed 42, 16 Euler steps and Simple took **497.03 s** through PNG, including 1.20 s for model setup. Sampling took 473.40 s. Peak tracked device allocations were 21.29 GiB. This is native sampling over 65,536 spatial positions. It does not upscale a smaller result.
 
 The decoder uses nine overlapping 2048 × 2048 windows at this size. In an earlier pass, narrower tiles with a 128-pixel overlap left noticeable brightness bands in the sky. Increasing the overlap to 1024 pixels raised decode time from 9.87 s to 21.51 s. The largest channel difference between two 32-pixel-wide strips 160 pixels apart in the upper-right sky fell from 20.0 to 4.2 on the 0–255 scale. This is a local seam check on one image. The ComfyUI comparisons on this page are at 1024 × 1024.
 
@@ -128,12 +142,13 @@ The decoder uses nine overlapping 2048 × 2048 windows at this size. In an earli
 
 - Qwen3-VL 4B reuses the native tokenizer and encoder kernels. Right padding extends the sequence to a multiple of 80. The encoder masks padding keys and assigns their rotary position to 1. The image transformer consumes all rows from eight hidden-state taps.
 - The output image, references and text each use five early blocks, followed by 28 joint blocks. The reference branch runs only when pictures are attached. Each reference has its own negative index in the fourth rotary axis. The distilled flow map uses both the current and target times. The uncached path reuses the caption projection and reruns the text and active reference blocks at each evaluation. The final joint block only emits image outputs because the prediction head discards the other rows. A single-entry VAE cache compares the exact preprocessed input pixels.
-- Both profiles share the BF16 attention kernel. Each 512-thread workgroup processes up to 256 queries. It stages 64 keys and values per head in double-buffered local memory, preserving the original 16-row online softmax order. The 256-channel Ideogram heads keep their original group size and panel width.
-- Quality expands the quantized transformer matrices to BF16. Speed uses INT8 activation and weight projections with a shared input quantization for QKV and SwiGLU. Both modes use BF16 attention with 128 channels per head and the shared Flux.2 VAE. Euler keeps the FP32 latent on the GPU. ER SDE uses the host integrator.
+- Each FLUX.3 attention workgroup uses 512 threads to process up to 256 queries. It stages 64 keys and values per head in double-buffered local memory. Quality uses BF16. Speed switches to per-row, per-head INT8 queries and keys for sequences with at least 4096 keys. Values and cached reference features stay BF16. The FFN workspace holds packed queries, keys and FP32 scales after SwiGLU finishes.
+- In Speed edits, a packed attention tile skips the softmax and value update only if every score in the 8 × 16 tile is at least six below its query's running maximum. This bounds individual contributions but many small terms can add up. Text-only jobs keep all tiles.
+- Quality expands the quantized transformer matrices to BF16. Speed fuses normalization, modulation, Hadamard rotation and quantization for the shared QKV and SwiGLU input. Reports count packed attention and fused input blocks in `int8_attention_blocks` and `fused_norm_blocks`. Both modes use the Flux.2 VAE. Euler keeps the FP32 latent on the GPU. ER SDE uses the host integrator.
 
 ## B70 comparison
 
-One warm pass on 14 December 2026. All three paths ran the same ordered [batch](../benchmarks/flux3.json) at 1024 × 1024 with 16 Euler steps, Simple and CFG 1. The first entry warms the model and is excluded. Its repeated caption reuses prompt conditioning on every backend. Each subsequent prompt requires a new encoding. The token IDs, initial noise SHA-256 and FP32 sigma grids matched for every case.
+One warm pass on 14 December 2026, before INT8 attention. All three paths ran the same ordered [batch](../benchmarks/flux3.json) at 1024 × 1024 with 16 Euler steps, Simple and CFG 1. The first entry warms the model and is excluded. Its repeated caption reuses prompt conditioning on every backend. Each subsequent prompt requires a new encoding. The token IDs, initial noise SHA-256 and FP32 sigma grids matched for every case.
 
 | Prompt | Seed | ComfyUI | Quality | Speed | Quality SSIM | Speed SSIM |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -789,7 +789,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
         for (size_t k = 0; k < z.size(); ++k)
             z[k] = initial * z[k] + (images.init.empty() ? 0.f : (1 - initial) * images.init[k]);
         auto sampling = Clock::now();
-        s.blocks = 0;
+        s.blocks = s.int8_attention_blocks = s.fused_norm_blocks = 0;
         auto count = sample_count ? sample_count : plan.eval_sigmas.size();
         ObserveJob::report(Phase::sampling, 0, count);
         s.timesteps(plan);
@@ -824,6 +824,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
             std::cout << '{' << describe(job, ids, {}, draw)
                       << ",\"reference_cache_hits\":" << refs.hits << ",\"reference_cache_bytes\":" << refs.bytes()
                       << ",\"residual_cache_hits\":" << refs.residual_hits << ",\"residual_predictions\":" << refs.predictions
+                      << ",\"int8_attention_blocks\":" << s.int8_attention_blocks << ",\"fused_norm_blocks\":" << s.fused_norm_blocks
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"denoise_ms\":" << elapsed_ms(sampling) << "}\n";
             return 0;
@@ -857,6 +858,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
             << ",\"encoder_cached_bytes\":" << s.encoder_bytes
             << ",\"reference_cache_hits\":" << refs.hits << ",\"reference_cache_bytes\":" << refs.bytes()
             << ",\"residual_cache_hits\":" << refs.residual_hits << ",\"residual_predictions\":" << refs.predictions
+            << ",\"int8_attention_blocks\":" << s.int8_attention_blocks << ",\"fused_norm_blocks\":" << s.fused_norm_blocks
             << ",\"reference_rows\":" << s.nr << ",\"references_scaled\":" << job.resize_references
             << ",\"vae_cache_hits\":" << s.vae_input.hits-hits
             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":" << VaeTiles(o.width,o.height,true).count()
