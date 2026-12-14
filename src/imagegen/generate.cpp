@@ -12,6 +12,7 @@
 #include "prompt.hpp"
 #include "sha256.hpp"
 #include "verified.hpp"
+#include "flux3.hpp"
 #include <iostream>
 #include <iomanip>
 #include <optional>
@@ -478,7 +479,7 @@ std::string describe(const Request& r, const Tokens& ids, const Tokens& negative
     };
     std::ostringstream s;
     s << std::setprecision(10) << std::boolalpha
-      << "\"name\":" << json_escape(r.name) << ",\"prompt\":" << json_escape(r.prompt)
+      << "\"model\":" << json_escape(r.model) << ",\"name\":" << json_escape(r.name) << ",\"prompt\":" << json_escape(r.prompt)
       << ",\"seed\":" << r.seed << ",\"negative\":" << json_escape(r.negative)
       << ",\"encoder_mode\":" << json_escape(r.encoder_mode)
       << ",\"width\":" << o.width << ",\"height\":" << o.height
@@ -667,16 +668,155 @@ struct ImageState {
 };
 
 Residency ImageCache::info() const {
+    if (flux) return {flux->rt.alloc_device_bytes_.load(),0,flux->encoder_bytes,flux->speed?2ULL:1ULL,1};
     if (!state) return {};
     return {state->gpu.l0_.alloc_device_bytes_.load(),0,state->encoder_bytes,state->weights ? uint64_t(state->mode) : 0};
 }
 
 void ImageCache::make_room(uint64_t bytes) {
+    flux.reset();
     if (!state) return;
     if (state->mode != 2) { state.reset(); return; }
     const auto room = available(joint_limit,bytes);
     if (info().image > room) state->trim_encoder(available(room,info().image-state->encoder_bytes));
     if (info().image > room) state.reset();
+}
+
+static int generate_flux(const fs::path &manifest, const std::string &kernels, const fs::path &output,
+                         std::vector<Request> &jobs, bool preview, bool quiet, ImageCache *persistent,
+                         const std::function<uint64_t(uint64_t)> &retain_magic, size_t sample_count, bool preload) {
+    auto begin = Clock::now();
+    const auto base = fs::canonical(manifest).parent_path();
+    const auto path = base / "flux3-int8.json";
+    check(fs::canonical(path).parent_path() == base, "FLUX.3 manifest outside model directory");
+    const auto contents = read_input(path);
+    auto doc = JsonParser::parse_document(contents, true);
+    check(doc.at("model_type").as_str() == "flux-3-image-klein", "expected a FLUX.3 Klein manifest");
+    auto versions = [&] {
+        std::vector<std::string> key{hash_bytes(contents.data(), contents.size()), file_version(path)};
+        for (auto role : {"encoder", "dit", "vae"})
+            key.push_back(file_version(base / doc.at("components").at(role).arr.at(0).at("path").as_str()));
+        for (auto name : {"vocab.json", "tokenizer_config.json", "merges.txt"})
+            key.push_back(file_version(base / "tokenizer" / name));
+        return key;
+    };
+    auto key = versions();
+    auto tokenizer = prompt_tokenizer(base / "tokenizer");
+    std::vector<Tokens> inputs;
+    bool speed = jobs.front().mode == "speed";
+    for (auto &job : jobs) {
+        if (preload) break;
+        auto ids = tokenizer.tokenize(job.prompt);
+        check(std::find(ids.begin(), ids.end(), 151643) == ids.end(), "unexpected padding token");
+        ids.resize((ids.size() + 79) / 80 * 80, 151643);
+        check(ids.size() <= FluxState::max_text, "prompt too long after FLUX.3 padding");
+        if (speed && !job.explicit_encoder) job.encoder_mode = "xmx";
+        if (preview && !quiet)
+            std::cout << '{'
+                      << describe(job, ids, {}, noise(job.seed, job.sampling.width * job.sampling.height / 2))
+                      << "}\n";
+        inputs.emplace_back(std::move(ids));
+    }
+    if (preview) return 0;
+    ImageCache single;
+    auto &store = persistent ? *persistent : single;
+    auto &owner = store.flux;
+    const bool switched = store.state || (owner && owner->speed != speed);
+    const bool reused = owner && owner->identity == key && owner->speed == speed;
+    if (!reused) {
+        auto inventory = plan(path);
+        check(inventory.at(speed ? "speed_fits" : "fits").as_bool(), "FLUX.3 exceeds the manifest profile");
+        check(inventory.at("model_type").as_str() == "flux-3-image-klein" &&
+                  inventory.at("manifest_sha256").as_str() == key.front(),
+              "invalid FLUX.3 manifest");
+    }
+    if (!sample_count && !preload) check(fs::create_directories(output), "cannot create run directory");
+    const auto preflight = elapsed_ms(begin);
+    ObserveJob::report(Phase::loading);
+    if (retain_magic) check(!retain_magic(0), "release Magic Prompt before FLUX.3");
+    if (!reused) {
+        store.state.reset();
+        owner.reset();
+        owner = std::make_shared<FluxState>(base, doc, kernels, key, speed);
+    }
+    if (preload) {
+        check(versions() == key, "model files changed during preload");
+        return 0;
+    }
+    auto &s = *owner;
+    auto load = elapsed_ms(begin) - preflight;
+    std::ostringstream report;
+    report << std::boolalpha << "{\"model\":\"flux3\",\"preflight_ms\":" << preflight
+           << ",\"magic_resident_bytes\":0,\"image_weights_reused\":" << reused
+           << ",\"mode_switched\":" << switched << ",\"encoder_weights_reused\":" << reused
+           << ",\"encoder_resident\":true,\"results\":[";
+    for (size_t j = 0; j < jobs.size(); j++) {
+        const auto start = Clock::now();
+        auto &job = jobs[j];
+        const auto &o = job.sampling;
+        auto &ids = inputs[j];
+        auto up = (j || reused) ? s.rt.image_h2d_bytes_ : 0;
+        ObserveJob::report(Phase::encoding);
+        const bool hit = s.prepare(ids, job);
+        const auto enc = elapsed_ms(start);
+        auto draw = noise(job.seed, s.rows * 128);
+        auto z = pack_comfy(draw, s.rows);
+        const auto &plan = job.schedule;
+        for (float &v : z)
+            v *= plan.sigmas.front();
+        auto sampling = Clock::now();
+        s.blocks = 0;
+        auto count = sample_count ? sample_count : plan.eval_sigmas.size();
+        ObserveJob::report(Phase::sampling, 0, count);
+        s.timesteps(plan);
+        std::vector<double> times;
+        if (plan.sampler == "euler") {
+            s.run_euler(plan, z, count, times);
+        } else {
+            integrate(plan, z, job.seed, [&](size_t i, std::span<const float> in, std::span<float> out) {
+                s.host_step(i, in, out);
+                ObserveJob::report(Phase::sampling, i + 1, count);
+            });
+        }
+        if (sample_count) {
+            std::cout << '{' << describe(job, ids, {}, draw)
+                      << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
+                      << ",\"denoise_ms\":" << elapsed_ms(sampling) << "}\n";
+            return 0;
+        }
+        const auto denoise = elapsed_ms(sampling);
+        ObserveJob::report(Phase::decoding);
+        auto decode = Clock::now();
+        std::array<float, 128> scale{}, shift{};
+        scale.fill(1);
+        auto pixels =
+            s.decoder->decode(unpack_vae(z, s.vae, scale, shift, o.width, o.height), o.width, o.height);
+        auto image = decoder_image(pixels, o.height, o.width);
+        auto decode_ms = elapsed_ms(decode);
+        ObserveJob::report(Phase::saving);
+        const auto stem = std::to_string(j) + "-" + job.name;
+        save_png(output / (stem + ".png"), image);
+        std::ostringstream row;
+        row << '{' << describe(job, ids, {}, draw) << std::boolalpha
+            << ",\"png\":" << json_escape(stem + ".png")
+            << ",\"through_png_s\":" << (elapsed_ms(start) + (j ? 0 : load)) / 1000
+            << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit
+            << ",\"dit_load_ms\":" << (j ? 0 : load) << ",\"encoder_ms\":" << enc
+            << ",\"denoise_ms\":" << denoise << ",\"decode_ms\":" << decode_ms
+            << ",\"h2d_bytes\":" << s.rt.image_h2d_bytes_ - up
+            << ",\"encoder_cached_bytes\":" << s.encoder_bytes
+            << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1"
+            << ",\"vae_workspace_pixels\":" << VaeTiles::full_pixels
+            << ",\"peak_device_bytes\":" << s.rt.image_peak_bytes_ << ",\"transformer_blocks\":" << s.blocks
+            << ",\"denoiser_calls\":" << count << '}';
+        write(output / (stem + ".json"), row.str());
+        if (!quiet) std::cout << row.str() << std::endl;
+        report << (j ? "," : "") << row.str();
+    }
+    check(versions() == key, "model files changed during rendering");
+    report << "],\"complete\":true,\"session_s\":" << elapsed_ms(begin) / 1000 << '}';
+    write(output / "report.json", report.str());
+    return 0;
 }
 
 int generate(const fs::path& manifest, const std::string& kernels, const fs::path& output,
@@ -710,11 +850,16 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             qkv_int8 = *legacy == '1';
         }
     }
+    for(const auto& job:jobs) check(job.model==jobs.front().model,"all jobs must use one image model");
+    if(jobs.front().model=="flux3")
+        return generate_flux(manifest,kernels,output,jobs,preview,quiet,persistent,retain_magic,sample_count,preload);
+    const bool from_flux = persistent && persistent->flux;
     const char* cache_dir = speed ? std::getenv("XE_IMAGEGEN_PACKED_CACHE") : nullptr;
     check(!cache_dir || *cache_dir, "expected a private packed cache directory");
     const auto base = fs::canonical(manifest).parent_path();
     const auto manifest_text = read_input(manifest);
     const auto doc = JsonParser::parse_document(manifest_text,true);
+    check(doc.at("model_type").as_str()=="ideogram-4.6-dev","select --model flux3 for FLUX.3");
     const Format format(base/"tokenizer");
     Workspace ws;
     std::vector<Workspace> individual(jobs.size());
@@ -805,7 +950,8 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     }
     const int next = speed ? 2 : qkv_int8 ? 3 : 1;
     const bool reused = owner && owner->weights && owner->mode==next;
-    const bool switched = owner && owner->weights && owner->mode!=next;
+    const bool switched = from_flux || (owner && owner->weights && owner->mode!=next);
+    if (from_flux) persistent->flux.reset();
     if (!owner) {
         owner = std::make_shared<ImageState>(ws,kernels,key);
         owner->inventory = inventory;

@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-14",
+  "gpu": "Intel Arc Pro B70",
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "comfy_args": [
+    "--offline",
+    "--disable-all-custom-nodes",
+    "--disable-metadata",
+    "--cache-none",
+    "--disable-async-offload",
+    "--disable-pinned-memory",
+    "--disable-dynamic-vram",
+    "--bf16-text-enc",
+    "--bf16-unet",
+    "--bf16-vae",
+    "--use-pytorch-cross-attention",
+    "--reserve-vram",
+    "2"
+  ],
+  "versions": {
+    "torch": "2.15.0+xpu",
+    "transformers": "5.23.0",
+    "safetensors": "0.8.0",
+    "pillow": "13.0.0",
+    "comfy-kitchen": "0.2.43",
+    "python": "3.12.15"
+  },
+  "comfy_int8_compute": false,
+  "quality": [
+    {
+      "name": "coast",
+      "seed": 42,
+      "comfy_s": 14.783182987001055,
+      "native_s": 8.3194,
+      "ssim": 0.998090881438,
+      "mae": 0.409757932027
+    },
+    {
+      "name": "orbit",
+      "seed": 734,
+      "comfy_s": 15.195868947997951,
+      "native_s": 8.40817,
+      "ssim": 0.997762937741,
+      "mae": 0.272397359212
+    },
+    {
+      "name": "rain",
+      "seed": 12345,
+      "comfy_s": 15.204521034000209,
+      "native_s": 8.42094,
+      "ssim": 0.994583019633,
+      "mae": 0.696780840556
+    }
+  ],
+  "speed": [
+    {
+      "name": "coast",
+      "seed": 42,
+      "comfy_s": 14.783182987001055,
+      "native_s": 6.07715,
+      "ssim": 0.997468362433,
+      "mae": 0.555987993876
+    },
+    {
+      "name": "orbit",
+      "seed": 734,
+      "comfy_s": 15.195868947997951,
+      "native_s": 6.11489,
+      "ssim": 0.997333386671,
+      "mae": 0.315715789795
+    },
+    {
+      "name": "rain",
+      "seed": 12345,
+      "comfy_s": 15.204521034000209,
+      "native_s": 6.13428,
+      "ssim": 0.993848465635,
+      "mae": 0.771688779195
+    }
+  ],
+  "er_sde_speed_15_steps": [
+    {
+      "name": "coast",
+      "seed": 42,
+      "comfy_s": 14.063509371000691,
+      "native_s": 5.78812,
+      "ssim": 0.99421206144,
+      "mae": 0.872234980265
+    }
+  ]
+}

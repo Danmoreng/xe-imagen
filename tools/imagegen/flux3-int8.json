@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "model_type": "flux-3-image-klein",
+  "layout": "comfy",
+  "precision": "int8_convrot",
+  "components": {
+    "encoder": [
+      {
+        "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "bytes": 4858559240,
+        "sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c"
+      }
+    ],
+    "dit": [
+      {
+        "path": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "bytes": 5827874779,
+        "sha256": "847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2"
+      }
+    ],
+    "vae": [
+      {
+        "path": "vae/flux2-vae.safetensors",
+        "bytes": 336211292,
+        "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
+      }
+    ]
+  },
+  "request": {
+    "width": 1024,
+    "height": 1024,
+    "text_rows": 80
+  },
+  "profile": {
+    "device_bytes": 34242297856,
+    "reserve_bytes": 3221225472,
+    "max_alloc_bytes": 2147483648
+  }
+}

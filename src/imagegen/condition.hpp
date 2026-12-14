@@ -49,4 +49,7 @@ Condition condition(Device& gpu, const SafetensorsStore& source,
 std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
                           const Weights* cache = nullptr, std::string_view mode = "tiled");
 
+std::vector<float> encode_flux(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
+                               const Weights* cache, std::string_view mode);
+
 } // namespace xe2::imagegen

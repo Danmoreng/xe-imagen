@@ -75,7 +75,7 @@ JsonVal cli_fields(int count, char** args) {
     auto fields = proto::jv_obj();
     static const std::set<std::string> strings{
         "seed","magic_seed","magic_lora","name","prompt","prompt_file","negative","sampler","scheduler","mask","mask_channel","noise_mask","init",
-        "mode","encoder_mode"
+        "mode","encoder_mode","model"
     };
     for (int i = 0; i < count; ++i) {
         std::string key = args[i];
@@ -119,6 +119,7 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
         else if (key == "prompt_file") r.prompt = read_input(base / string_value(v));
         else if (key == "structured") r.prompt = structured_prompt(v);
         else if (key == "negative") r.negative = string_value(v);
+        else if (key == "model") r.model = string_value(v);
         else if (key == "mode") r.mode = checked_mode(string_value(v));
         else if (key == "encoder_mode") {
             r.explicit_encoder = true;
@@ -191,8 +192,37 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     require(r.noise_mask.empty() || !r.init.empty(), "noise mask requires init image");
     require(r.reference.size() <= 50, "too many references");
     r.auto_size = !fields.has("width") && !fields.has("height") && (!r.init.empty() || !r.reference.empty());
-    (void)IdeogramGeometry(o.width,o.height);
-    r.schedule = make_sampling_plan(o);
+    (void)IdeogramGeometry(o.width, o.height);
+    require(r.model == "ideogram" || r.model == "flux3", "unknown image model");
+    if (r.model == "flux3") {
+        if (!fields.has("steps")) o.steps = 16;
+        if (!fields.has("scheduler")) o.scheduler = "simple";
+        require(!fields.has("structured") && r.magic_lora.empty(), "FLUX.3 requires a plain scene caption");
+        require(!r.needs_negative() && r.reference.empty() && r.init.empty() && o.denoise == 1 &&
+                    !r.cache_threshold && r.reuse_steps.empty(),
+                "FLUX.3 Klein requires uncached text-to-image with CFG 1");
+        require(o.width <= 2048 && o.height <= 2048, "FLUX.3 supports up to 2048 per side");
+        require(o.sampler == "euler" || o.sampler == "er_sde", "FLUX.3 supports Euler and ER SDE");
+        require(o.scheduler == "simple" || o.scheduler == "custom",
+                "FLUX.3 requires simple or custom sigmas");
+        // ComfyUI offsets the first ER SDE evaluation in percent space.
+        constexpr double shift = 1.93586;
+        o.first_snr_sigma = float(std::exp(shift) / (std::exp(shift) + (1. / 0.9999 - 1.)));
+        if (o.scheduler == "simple") {
+            require(o.steps > 0 && o.steps <= 200 && o.sigmas.empty(), "invalid FLUX.3 schedule");
+            auto flux = o;
+            flux.scheduler = "custom";
+            const float scale = std::exp(shift);
+            for (int i = 0; i < o.steps; ++i) {
+                float t = (10000 - int(i * (10000.0 / o.steps))) / 10000.f;
+                flux.sigmas.push_back((1.f / (scale + (1.f / t - 1.f))) * scale);
+            }
+            flux.sigmas.push_back(0.f);
+            r.schedule = make_sampling_plan(flux);
+        } else
+            r.schedule = make_sampling_plan(o);
+    } else
+        r.schedule = make_sampling_plan(o);
     if (!r.reuse_steps.empty() || r.cache_threshold > 0) {
         require(r.reuse_steps.empty() || !r.cache_threshold, "choose adaptive or fixed reuse");
         require(o.sampler == "euler" && o.scheduler == "ideogram4" && o.denoise == 1 &&

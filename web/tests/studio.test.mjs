@@ -85,6 +85,7 @@ async function fixture(t) {
       return r.fulfill({
         json: {
           magic_prompt: true,
+          models: ["ideogram", "flux3"],
           grounding: true,
           relationships: ['Worn on head', 'Held by'],
           persistent: true,
@@ -1077,5 +1078,30 @@ test('submit the 4096 square preset and enforce the output limit on both sliders
   await p.click('#run')
   await p.waitForSelector('#image')
   assert.deepEqual([jobs[0].width, jobs[0].height], [4096, 4096])
+  assert.deepEqual(errors, [])
+})
+
+test('model selection keeps separate sampling settings and persists the FLUX recipe', async (t) => {
+  const { p, jobs, errors } = await fixture(t)
+  await p.selectOption('#sampler', 'heun')
+  await p.selectOption('#image-model', 'flux3')
+  assert.equal(await p.inputValue('#scheduler'), 'simple')
+  assert.equal(await p.inputValue('#sampler'), 'euler')
+  assert.equal(await p.getAttribute('#resolution', 'max'), '128')
+  assert.equal(await p.locator('#adaptive-cache').count(), 0)
+  await p.selectOption('#sampler', 'er_sde')
+  await p.selectOption('#image-model', 'ideogram')
+  assert.equal(await p.inputValue('#sampler'), 'heun')
+  assert.equal(await p.inputValue('#scheduler'), 'ideogram4')
+  await p.selectOption('#image-model', 'flux3')
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal(jobs[0].model, 'flux3')
+  assert.equal(jobs[0].sampler, 'er_sde')
+  assert.equal(jobs[0].steps, 16)
+  assert.equal(jobs[0].cfg, 1)
+  await p.reload()
+  await p.waitForSelector('#run:enabled')
+  assert.equal(await p.inputValue('#image-model'), 'flux3')
   assert.deepEqual(errors, [])
 })

@@ -729,6 +729,7 @@ StudioSession::~StudioSession() = default;
 Residency StudioSession::info() const { return state->info(); }
 
 void StudioSession::enhance(const fs::path& output, const MagicOptions& options) {
+    state->image.flux.reset();
     if (options.mode!="speed") state->image.state.reset();
     expand(state->resident,state->manifest,state->kernels,state->lora,output,options,&state->image);
 }
@@ -737,9 +738,14 @@ void StudioSession::render(const fs::path& output, Request job, const std::strin
     state->render(output,std::move(job),hash,false);
 }
 
-void StudioSession::preload(bool speed, const fs::path& draft) {
+void StudioSession::preload(bool speed, const fs::path& draft, bool flux) {
     Request job;
     job.mode = speed ? "speed" : "quality";
+    if (flux) {
+        job.model = "flux3";
+        state->render({},std::move(job),{},true);
+        return;
+    }
     job.schedule = make_sampling_plan(job.sampling);
     state->render({},std::move(job),{},true);
     if (speed && !state->lora.empty()) {

@@ -16,6 +16,9 @@ import {
   setup,
   editingLayout,
   cacheSupported,
+  flux,
+  fluxDefaults,
+  chooseModel,
   hasStart,
   gpu,
   gpuBlocked,
@@ -190,8 +193,8 @@ async function editImage(image: ImageItem, edit = true) {
   if (await galleryReference(image, edit)) go('/')
 }
 function reset() {
-  const { prompt, referenceIds, mode, structured, layoutEdit, init } = draft
-  Object.assign(draft, defaults(), { prompt, referenceIds, mode, structured, layoutEdit, init })
+  const { prompt, referenceIds, mode, structured, layoutEdit, init, model } = draft
+  Object.assign(draft, defaults(), flux.value ? fluxDefaults : {}, { prompt, referenceIds, mode, structured, layoutEdit, init, model })
   batch.value = 1
 }
 function drag(e: PointerEvent) {
@@ -345,7 +348,7 @@ onUnmounted(() => {
       </nav>
       <div class="studio-status">
         <div class="model">
-          <span class="desk-dot" :class="{ online: connected }"></span>Ideogram 4.6 Dev
+          <span class="desk-dot" :class="{ online: connected }"></span>{{ flux ? 'FLUX.3 Image Klein' : 'Ideogram 4.6 Dev' }}
         </div>
 
         <details
@@ -371,6 +374,9 @@ onUnmounted(() => {
           </summary>
           <div class="gpu-menu island">
             <strong>GPU memory</strong>
+            <p v-if="gpu.model && gpu.model !== 'none'">
+              Resident · {{ gpu.model === 'flux3' ? 'FLUX.3 Image Klein' : 'Ideogram 4.6 Dev' }}
+            </p>
             <p>
               {{
                 gpu.sleeping
@@ -483,12 +489,12 @@ onUnmounted(() => {
               <div class="desk-prompt-toolbar">
                 <label for="prompt">{{ draft.structured ? 'Layout' : 'Prompt' }}</label>
                 <div class="desk-toolbar-actions">
-                  <button type="button" class="desk-enhance-button" @click="designPrompt">
+                  <button v-if="!flux" type="button" class="desk-enhance-button" @click="designPrompt">
                     <Icon name="layout" />{{ draft.structured ? 'Edit layout' : 'Design layout' }}
                   </button>
                   <template v-if="!draft.structured">
                     <button
-                      v-if="options.magic_prompt"
+                      v-if="options.magic_prompt && !flux"
                       type="button"
                       class="desk-enhance-button"
                       :disabled="
@@ -578,7 +584,8 @@ onUnmounted(() => {
                   </button>
                 </div>
               </template>
-              <ReferencePanel @insert="insertPicture" />
+              <ReferencePanel v-if="!flux" @insert="insertPicture" />
+              <small v-else>Text to image · Up to 2048 px per side. Use Ideogram for layouts and edits.</small>
               <div v-if="editingLayout && draft.layoutEdit" class="edit-group">
                 <template v-if="layout.elements.some(moved)">
                   <strong
@@ -657,6 +664,18 @@ onUnmounted(() => {
                     <Icon name="undo" />Reset to defaults
                   </button>
                 </div>
+                <label class="desk-inline-field" v-if="options.models?.includes('flux3') || flux">
+                  <span>Model</span>
+                  <select id="image-model" :value="draft.model"
+                    :disabled="draft.mode === 'edit' || !!draft.referenceIds.length"
+                    @change="chooseModel(($event.target as HTMLSelectElement).value)">
+                    <option value="ideogram">Ideogram 4.6 Dev</option>
+                    <option value="flux3" :disabled="!options.models?.includes('flux3')">FLUX.3 Image Klein</option>
+                  </select>
+                </label>
+                <small v-if="draft.mode === 'edit' && options.models?.includes('flux3')">
+                  Choose Create to switch models.
+                </small>
                 <div class="modes">
                   <button
                     v-for="m in ['quality', 'speed']"
@@ -720,7 +739,7 @@ onUnmounted(() => {
                       type="number"
                       v-model.number="canvas.width"
                       min="256"
-                      max="8192"
+                      :max="flux ? 2048 : 8192"
                       step="16"
                       required
                   /></label>
@@ -738,7 +757,7 @@ onUnmounted(() => {
                       type="number"
                       v-model.number="canvas.height"
                       min="256"
-                      max="8192"
+                      :max="flux ? 2048 : 8192"
                       step="16"
                       required
                   /></label>
@@ -753,6 +772,7 @@ onUnmounted(() => {
                   >
                 </div>
                 <Resolution
+                  :limit="flux ? 2048 : 8192"
                   :width="canvas.width"
                   :height="canvas.height"
                   @resize="(width, height) => Object.assign(canvas, { width, height })"
@@ -761,13 +781,13 @@ onUnmounted(() => {
                   <label class="desk-inline-field"
                     ><span>Sampler</span
                     ><select id="sampler" v-model="draft.sampler">
-                      <option v-for="s in options.samplers" :key="s">{{ s }}</option>
+                      <option v-for="s in flux ? ['euler', 'er_sde'] : options.samplers" :key="s">{{ s }}</option>
                     </select></label
                   >
                   <label class="desk-inline-field"
                     ><span>Scheduler</span
                     ><select id="scheduler" v-model="draft.scheduler">
-                      <option v-for="s in options.schedulers" :key="s">{{ s }}</option>
+                      <option v-for="s in flux ? ['simple', 'custom'] : options.schedulers" :key="s">{{ s }}</option>
                     </select></label
                   >
                 </div>
@@ -782,6 +802,7 @@ onUnmounted(() => {
                       step="any"
                       min="0"
                       max="100"
+                      :disabled="flux"
                       v-model.number="draft.cfg"
                       required
                   /></label>
@@ -804,7 +825,7 @@ onUnmounted(() => {
                       required
                   /></label>
                 </div>
-                <label v-if="draft.precision === 'speed'" class="desk-inline-field">
+                <label v-if="!flux && draft.precision === 'speed'" class="desk-inline-field">
                   <span>Adaptive cache</span>
                   <select v-if="cacheSupported(draft)" id="adaptive-cache" v-model="draft.cacheThreshold">
                     <option :value="0">Off</option>
@@ -821,7 +842,7 @@ onUnmounted(() => {
                 <small v-if="cacheSupported(draft) && draft.cacheThreshold">
                   Experimental · Reuses transformer results and may change fine details.
                 </small>
-                <details :open="!!draft.negative">
+                <details v-if="!flux" :open="!!draft.negative">
                   <summary>Negative prompt</summary>
                   <textarea
                     class="form-control"
@@ -938,7 +959,7 @@ onUnmounted(() => {
                       ? 'Locate regions'
                       : job.mode === 'magic'
                         ? 'Enhance · ' + job.decode_mode
-                        : job.mode
+                        : (job.model === 'flux3' ? 'FLUX.3 · ' : '') + job.mode
                 }}
                 · {{ job.width }} × {{ job.height }} · Seed {{ job.seed }}</small
               >

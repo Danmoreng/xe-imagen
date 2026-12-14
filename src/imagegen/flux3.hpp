@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include "condition.hpp"
+#include "decoder.hpp"
+#include "progress.hpp"
+#include "request.hpp"
+#include "vae_tiles.hpp"
+#include <optional>
+
+namespace xe2::imagegen {
+// The image and caption streams share a 3072-wide residual. The early
+// blocks have independent weights. Joint blocks use two modulation spans.
+struct FluxState {
+    using Word = uint16_t;
+    static constexpr int d = 3072, f = 9216, heads = 24;
+    static constexpr int max_text = 2048, max_rows = 16384 + max_text;
+    struct Linear {
+        Word *w{};
+        void *scales{};
+        int n{}, k{};
+        bool packed{};
+    };
+    struct Block {
+        Linear qkv, gu, attn, down;
+        Word *qnorm{}, *knorm{};
+    };
+    std::vector<std::string> identity;
+    SafetensorsStore encoder, dit, vae;
+    Device gpu;
+    L0Runtime &rt;
+    bool speed, flow;
+    Weights cache;
+    uint64_t encoder_bytes = 0;
+    std::optional<Decoder> decoder;
+    std::vector<int64_t> previous;
+    std::string encoder_mode;
+    Linear text_in, image_in, time0, time1, target0, target1, early_img, early_txt, joint_img, joint_txt,
+        final_mod, final_out;
+    std::array<Block, 5> text_blocks, image_blocks;
+    std::array<Block, 28> joint_blocks;
+    Word *projected, *x, *up = nullptr, *tmp, *a, *gu, *attn, *caption, *text, *time, *vec, *target, *mod,
+                         *mods, *input;
+    float *rope, *trajectory;
+    void *codes, *scales;
+    ze_kernel_handle_t euler, quant, prefill, conv, pack, norm, qk, attention, add, silu;
+    int rows = 0, nt = 0;
+    int blocks = 0;
+
+    Word *words(size_t count) { return static_cast<Word *>(rt.alloc_device(count * 2)); }
+    Word *plain(const std::string &key, const Shape &dims) {
+        const auto &t = dit.get(key);
+        check(t.shape == dims, "FLUX.3 tensor shape mismatch");
+        if (t.dtype == "BF16") return static_cast<Word *>(gpu.upload(dit, t));
+        check(t.dtype == "F32", "expected BF16 or F32 FLUX.3 tensor");
+        std::vector<Word> v(t.nbytes / 4);
+        std::transform(view<float>(t).begin(), view<float>(t).end(), v.begin(), f32_to_bf16_rn);
+        auto *p = words(v.size());
+        L0Runtime::DmaUnwindGuard guard(rt);
+        rt.h2d(p, v.data(), v.size() * 2);
+        rt.sync();
+        return p;
+    }
+    Linear matrix(const std::string &key, int n, int k, bool fast = false) {
+        const auto &t = dit.get(key + ".weight");
+        check(t.shape == Shape{n, k}, "invalid FLUX.3 projection");
+        if (t.dtype != "I8") return {plain(key + ".weight", {n, k}), nullptr, n, k, false};
+        const auto scale_key = key + ".weight_scale";
+        const Shape scale_shape{n, 1};
+        const auto &s = tensor(dit, scale_key, "F32", scale_shape);
+        const auto &cfg = dit.get(key + ".comfy_quant");
+        check(cfg.dtype == "U8" &&
+                  ConvRot::parse({reinterpret_cast<const char *>(cfg.data), cfg.nbytes}).group_size() ==
+                      256 &&
+                  k % 256 == 0 && n % 32 == 0 && t.nbytes <= size_t(max_rows) * f,
+              "invalid FLUX.3 ConvRot matrix");
+        for (float v : view<float>(s))
+            check(std::isfinite(v) && v > 0, "invalid FLUX.3 scale");
+        gpu.upload(dit, t, codes);
+        if (fast && speed) {
+            auto *p = words(t.nbytes / 2);
+            rt.launch(pack, k / 256, n, 1, 64, 1, 1, codes, p, k);
+            return {p, gpu.upload(dit, s), n, k, false};
+        }
+        auto *p = words(t.nbytes);
+        const bool panel = fast && gpu.packed_swiglu;
+        gpu.upload(dit, s, scales);
+        const int group = panel ? 16 : 1;
+        rt.launch(conv, k / 256, n / group, 1, group * 16, 1, 1, codes, scales, p, k);
+        return {p, nullptr, n, k, panel};
+    }
+    void load(Block &b, const std::string &key) {
+        b.qkv = matrix(key + ".qkv", 3 * d, d, true);
+        b.gu = matrix(key + ".mlp_in", 2 * f, d, true);
+        b.attn = matrix(key + ".attn_out", d, d, true);
+        b.down = matrix(key + ".mlp_out", d, f, true);
+        b.qnorm = plain(key + ".norm.query_norm.scale", {128});
+        b.knorm = plain(key + ".norm.key_norm.scale", {128});
+    }
+    FluxState(const std::filesystem::path &root, const JsonVal &doc, const std::string &kernels,
+              std::vector<std::string> key, bool fast)
+        : identity(std::move(key)), gpu(max_rows, kernels), rt(gpu.l0_), speed(fast) {
+        const auto &profile = doc.at("profile");
+        const auto budget = (speed ? 18ULL : 22ULL) << 30;
+        check(rt.device_id_ == 0xe223 && rt.total_vram_bytes_ >= budget + profile.at("reserve_bytes").i64 &&
+                  rt.max_alloc_bytes_ >= (2ULL << 30),
+              "FLUX.3 requires a B70 with enough available memory");
+        auto open = [&](SafetensorsStore &w, const char *role) {
+            w.open_file((root / doc.at("components").at(role).arr.at(0).at("path").as_str()).string());
+        };
+        open(dit, "dit");
+        open(vae, "vae");
+        open(encoder, "encoder");
+        L0Runtime::DmaUnwindGuard guard(rt);
+        auto kernel = [&](const char *n) { return rt.get_kernel(gpu.image, n); };
+        euler = kernel("flux3_euler");
+        quant = kernel("flux3_quant");
+        conv = kernel("id46_convrot");
+        pack = kernel("id46_qkv_pack");
+        norm = kernel("flux3_norm");
+        qk = kernel("flux3_qk");
+        attention = kernel("flux3_attention");
+        add = kernel("flux3_add");
+        silu = kernel("flux3_silu");
+        if (speed) gpu.gu_w8 = kernel("id46_gu_w8");
+        if (speed)
+            prefill = rt.get_kernel(rt.load_module(kernels, "qwen4_i8_tiers"), "qwen4_i8_row_w8a8_prefill");
+        codes = rt.alloc_device(size_t(max_rows) * f);
+        scales = rt.alloc_device(max_rows * 4);
+        flow = dit.has("ref_time_in.in_layer.weight");
+        text_in = matrix("txt_in", d, 20480);
+        image_in = matrix("emb_in.image", d, 128);
+        time0 = matrix("time_in.in_layer", d, 256);
+        time1 = matrix("time_in.out_layer", d, d);
+        if (flow) {
+            target0 = matrix("ref_time_in.in_layer", d, 256);
+            target1 = matrix("ref_time_in.out_layer", d, d);
+        }
+        early_img = matrix("early_stream_modulations.image.lin", 3 * d, d);
+        early_txt = matrix("early_stream_modulations.txt.lin", 3 * d, d);
+        joint_img = matrix("single_stream_modulations.image.lin", 3 * d, d);
+        joint_txt = matrix("single_stream_modulations.txt.lin", 3 * d, d);
+        final_mod = matrix("final_layer.image.adaLN_modulation.1", 2 * d, d);
+        final_out = matrix("final_layer.image.linear", 128, d);
+        for (int i = 0; i < 5; i++) {
+            load(image_blocks[i], "content_mode_blocks.image." + std::to_string(i));
+            load(text_blocks[i], "txt_mode_blocks." + std::to_string(i));
+        }
+        for (int i = 0; i < 28; i++)
+            load(joint_blocks[i], "single_blocks." + std::to_string(i));
+        for (auto &[name, t] : encoder.tensors()) {
+            if (!name.starts_with("model.language_model.layers.") || name.ends_with(".comfy_quant")) continue;
+            if (name.ends_with(".weight") || name.ends_with(".weight_scale")) {
+                cache.emplace(name, gpu.upload(encoder, t));
+                encoder_bytes += t.nbytes;
+            }
+        }
+        rt.sync();
+        x = gpu.h;
+        a = gpu.a;
+        tmp = words(max_rows * d);
+        gu = words(max_rows * f);
+        attn = words(max_rows * d);
+        input = words(max_rows * 128);
+        text = words(max_text * d);
+        caption = words(max_text * 20480);
+        trajectory = static_cast<float *>(rt.alloc_device(max_rows * 128 * 4));
+        projected = words(max_text * d);
+        time = words(256 * 3 * 200);
+        vec = words(d * 2);
+        target = words(d);
+        mod = words(3 * d);
+        mods = words(6 * d);
+        rope = static_cast<float *>(rt.alloc_device(max_rows * 128 * 4));
+        decoder.emplace(gpu, vae, VaeTiles(2048, 2048).capacity);
+        decoder->preload();
+        rt.sync();
+        check(rt.alloc_device_bytes_.load() <= budget, "FLUX.3 device budget exceeded");
+    }
+
+    void quantize(const Word *in, int m, int k) {
+        rt.launch(quant, m, 1, 1, k == d ? 192 : 288, 1, 1, in, codes, scales, k);
+    }
+    void project(Linear w, const Word *in, Word *out, int m, bool ready = false) {
+        if (w.scales) {
+            if (!ready) quantize(in, m, w.k);
+            const int tile = w.k == f && m >= 4096 ? 256 : 128;
+            rt.launch(prefill, w.n / 256, (m + tile - 1) / tile, 1, 2 * tile, 1, 1, codes, scales, w.w,
+                      w.scales, out, m, w.n, w.k);
+        } else if (w.packed) {
+            const bool tall = m >= 4096 && w.n == d;
+            const int tile = tall ? 256 : 128;
+            rt.launch(tall ? gpu.packed_tall : gpu.packed_gemm, w.n / (tall ? 256 : 512),
+                      (m + tile - 1) / tile, 1, 512, 1, 1, in, w.w, out, m, w.n, w.k);
+        } else
+            rt.launch(gpu.mm, w.n / 64, (m + 63) / 64, 1, 128, 1, 1, in, w.w, out, m, w.n, w.k);
+    }
+    void block(const Block &b, Word *state, int n, int split, const Word *mi, const Word *mt,
+               const float *pos) {
+        rt.launch(norm, n, 1, 1, 256, 1, 1, state, mi, mt, a, split);
+        project(b.qkv, a, gpu.qkv, n);
+        rt.launch(qk, 48, n, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos);
+        if (b.gu.scales && b.qkv.scales) {
+            rt.launch(gpu.gu_w8, f / 128, (n + 127) / 128, 1, 256, 1, 1, codes, scales, b.gu.w, b.gu.scales,
+                      b.gu.w + size_t(f) * d / 2, static_cast<float *>(b.gu.scales) + f, gu, n, f, d,
+                      gpu.silu_table());
+        } else if (b.gu.packed) {
+            rt.launch(gpu.packed_swiglu, f / 256, (n + 127) / 128, 1, 512, 1, 1, a, b.gu.w,
+                      b.gu.w + size_t(f) * d, gu, n, f, d, gpu.silu_table());
+        } else {
+            check(!b.gu.scales, "inconsistent FLUX.3 mixed projections");
+            if (!up) up = words(max_rows * f);
+            project({b.gu.w, nullptr, f, d, false}, a, gu, n);
+            project({b.gu.w + size_t(f) * d, nullptr, f, d, false}, a, up, n);
+            rt.launch(gpu.swiglu, n * f / 256, 1, 1, 256, 1, 1, gu, up);
+        }
+        rt.launch(attention, (n + 127) / 128, heads, 1, 256, 1, 1, gpu.qkv, a, n);
+        project(b.attn, a, attn, n);
+        project(b.down, gu, tmp, n);
+        rt.launch(add, n * d / 256, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, split);
+        ++blocks;
+    }
+
+    bool prepare(const std::vector<int64_t> &ids, const Request &job) {
+        rows = job.sampling.width * job.sampling.height / 256;
+        nt = int(ids.size());
+        check(nt <= max_text && rows + nt <= max_rows, "FLUX.3 context exceeds device capacity");
+        const int width = job.sampling.width / 16;
+        std::vector<float> positions((rows + nt) * 128);
+        for (int r = 0; r < rows + nt; r++) {
+            float axes[]{0, r < rows ? (r / width) * .5f : 0, r < rows ? (r % width) * .5f : 0,
+                         r < rows ? 0.f : float(r - rows)};
+            for (int j = 0; j < 64; j++) {
+                const double angle = axes[j / 16] * std::pow(10000., -(j % 16) / 16.);
+                positions[r * 128 + 2 * j] = std::cos(angle);
+                positions[r * 128 + 2 * j + 1] = std::sin(angle);
+            }
+        }
+        L0Runtime::DmaUnwindGuard guard(rt);
+        rt.h2d(rope, positions.data(), positions.size() * 4);
+        rt.sync();
+        if (ids == previous && encoder_mode == job.encoder_mode) return true;
+        previous.clear();
+        auto encoded = encode_flux(gpu, encoder, ids, &cache, job.encoder_mode);
+        std::vector<Word> features(encoded.size());
+        std::transform(encoded.begin(), encoded.end(), features.begin(), f32_to_bf16_rn);
+        L0Runtime::DmaUnwindGuard transfer(rt);
+        rt.h2d(caption, features.data(), features.size() * 2);
+        project(text_in, caption, projected, nt);
+        rt.sync();
+        encoder_mode = job.encoder_mode;
+        previous = ids;
+        return false;
+    }
+
+    void timesteps(const SamplingPlan &plan) {
+        const auto count = plan.eval_sigmas.size();
+        check(count <= 200 && count + 1 == plan.sigmas.size(), "unsupported FLUX.3 schedule");
+        std::vector<Word> table(count * 768);
+        for (size_t step = 0; step < count; step++) {
+            Word *t = table.data() + step * 768;
+            float sigma = plan.eval_sigmas[step], next = plan.sigmas[step + 1];
+            auto round = [](float v) { return from_bf16(f32_to_bf16_rn(v)); };
+            for (int i = 0; i < 3; i++) {
+                const float s = round(round(i == 0 ? sigma : i == 1 ? 0.f : next) * 1000.f);
+                for (int j = 0; j < 128; j++) {
+                    float angle = s * std::exp(-std::log(10000.f) * j / 128.f);
+                    t[256 * i + j] = f32_to_bf16_rn(std::cos(angle));
+                    t[256 * i + j + 128] = f32_to_bf16_rn(std::sin(angle));
+                }
+            }
+        }
+        L0Runtime::DmaUnwindGuard guard(rt);
+        rt.h2d(time, table.data(), table.size() * 2);
+        rt.sync();
+    }
+
+    void evaluate(size_t step) {
+        auto *times = time + step * 768;
+        project(time0, times, tmp, 2);
+        rt.launch(silu, 2 * d / 256, 1, 1, 256, 1, 1, tmp, static_cast<Word *>(nullptr));
+        project(time1, tmp, vec, 2);
+        if (flow) {
+            project(target0, times + 512, tmp, 1);
+            rt.launch(silu, d / 256, 1, 1, 256, 1, 1, tmp, static_cast<Word *>(nullptr));
+            project(target1, tmp, target, 1);
+        }
+        // The distilled flow map changes the early text blocks on every jump.
+        rt.launch(silu, 2 * d / 256, 1, 1, 256, 1, 1, vec, flow ? target : nullptr);
+        project(early_txt, vec + d, mod, 1);
+        rt.d2d(text, projected, nt * d * 2);
+        for (auto &b : text_blocks)
+            block(b, text, nt, nt, mod, mod, rope + rows * 128);
+        project(early_img, vec, mod, 1);
+        project(image_in, input, x, rows);
+        for (auto &b : image_blocks)
+            block(b, x, rows, rows, mod, mod, rope);
+        rt.d2d(x + rows * d, text, nt * d * 2);
+        project(joint_img, vec, mods, 1);
+        project(joint_txt, vec + d, mods + 3 * d, 1);
+        for (auto &b : joint_blocks)
+            block(b, x, rows + nt, rows, mods, mods + 3 * d, rope);
+        project(final_mod, vec, mod, 1);
+        rt.launch(norm, rows, 1, 1, 256, 1, 1, x, mod, mod, a, rows);
+        project(final_out, a, input, rows);
+    }
+    void run_euler(const SamplingPlan &plan, std::span<float> z, size_t count, std::vector<double> &times) {
+        L0Runtime::DmaUnwindGuard guard(rt);
+        rt.h2d(trajectory, z.data(), z.size_bytes());
+        rt.launch(euler, rows, 1, 1, 128, 1, 1, trajectory, input, 0.f, 0.f);
+        rt.sync();
+        for (size_t i = 0; i < count; i++) {
+            auto start = Clock::now();
+            evaluate(i);
+            rt.launch(euler, rows, 1, 1, 128, 1, 1, trajectory, input, plan.sigmas[i], plan.sigmas[i + 1]);
+            rt.sync();
+            times.push_back(elapsed_ms(start));
+            ObserveJob::report(Phase::sampling, i + 1, count);
+        }
+        rt.d2h(z.data(), trajectory, z.size_bytes());
+        rt.sync();
+    }
+    void host_step(size_t step, std::span<const float> in, std::span<float> out) {
+        std::vector<Word> latent(in.size());
+        for (size_t i = 0; i < in.size(); i++)
+            latent[i] = f32_to_bf16_rn(in[(i / 128) * 128 + (i % 4) * 32 + (i % 128) / 4]);
+        L0Runtime::DmaUnwindGuard guard(rt);
+        rt.h2d(input, latent.data(), latent.size() * 2);
+        evaluate(step);
+        rt.d2h(latent.data(), input, latent.size() * 2);
+        rt.sync();
+        // The shared integrator expects the opposite velocity convention.
+        for (size_t i = 0; i < out.size(); i++)
+            out[(i / 128) * 128 + (i % 4) * 32 + (i % 128) / 4] = -from_bf16(latent[i]);
+    }
+};
+} // namespace xe2::imagegen

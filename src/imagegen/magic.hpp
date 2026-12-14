@@ -22,7 +22,7 @@ public:
     void enhance(const std::filesystem::path& output, const MagicOptions& options);
     void render(const std::filesystem::path& output, Request job, const std::string& hash);
     Residency info() const;
-    void preload(bool speed, const std::filesystem::path& draft);
+    void preload(bool speed, const std::filesystem::path& draft, bool flux = false);
 };
 int magic(const std::filesystem::path& manifest, const std::string& kernels,
           const std::filesystem::path& lora, const std::filesystem::path& output, int count, char** args);

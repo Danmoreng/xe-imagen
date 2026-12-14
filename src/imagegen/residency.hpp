@@ -10,10 +10,13 @@ namespace xe2::imagegen {
 struct Residency {
     uint64_t image = 0, magic = 0, encoder = 0;
     uint64_t mode = 0; // 0 empty, 1 Quality, 2 Speed
+    uint64_t flux = 0;
 };
 struct ImageState;
+struct FluxState;
 struct ImageCache {
     std::shared_ptr<ImageState> state;
+    std::shared_ptr<FluxState> flux;
     Residency info() const;
     void make_room(uint64_t bytes);
 };

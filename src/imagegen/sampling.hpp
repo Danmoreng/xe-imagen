@@ -37,6 +37,7 @@ struct SamplingOptions {
     // Default additive noise follows Torch CPU. Select B70/XPU Philox for
     // device-side Comfy samplers. Brownian variants select by *_gpu suffix.
     bool xpu_noise = false;
+    float first_snr_sigma = 0.9999f;
 };
 
 struct SamplingPlan {
@@ -45,6 +46,7 @@ struct SamplingPlan {
     std::string sampler;
     float eta = 1, s_noise = 1;
     bool xpu_noise = false;
+    float first_snr_sigma = 0.9999f;
 };
 
 // ComfyUI BasicScheduler (or Ideogram4Scheduler) feeding SamplerCustom.

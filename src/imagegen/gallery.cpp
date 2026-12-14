@@ -224,7 +224,7 @@ void Gallery::add(const std::string& id) {
         auto has_recipe = regular(dir / "studio.json");
         auto r = has_recipe ? Json::parse(bytes(dir / "studio.json"))
                             : Json{{"prompt", m.at("prompt")}, {"referenceIds", Json::array()}};
-        for (auto k : {"width", "height", "steps", "cfg", "sampler", "scheduler", "denoise", "negative"})
+        for (auto k : {"model", "width", "height", "steps", "cfg", "sampler", "scheduler", "denoise", "negative"})
             if (m.contains(k))
                 r[k] = m[k];
         r["seed"] = m.at("seed").dump();

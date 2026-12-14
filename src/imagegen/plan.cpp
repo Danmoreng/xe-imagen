@@ -33,7 +33,7 @@ constexpr Bytes max_bytes = 1ULL << 40; // bound each component and profile fiel
 constexpr Bytes align(Bytes n) { return (n + 4095) & ~Bytes{4095}; }
 
 void require(bool ok, const std::string& reason) {
-    if (!ok) throw std::runtime_error("Ideogram plan: " + reason);
+    if (!ok) throw std::runtime_error("Image plan: " + reason);
 }
 
 void fields(const JsonVal& obj, std::initializer_list<const char*> names) {
@@ -87,8 +87,13 @@ void read_config(std::ifstream& input, const std::string& name, Bytes offset, Te
     if (name.ends_with(".comfy_attention.config")) {
         // Some blocks deliberately disable quantized attention with a padded [].
         const auto conf = JsonParser::parse_document(encoded, true);
-        require(conf.type == JsonVal::Array && (conf.arr.empty() || (conf.arr.size() == 1 &&
-                conf.arr.front().at("attention").as_str() == "comfy_kitchen_int8")), "unsupported attention metadata");
+        require(
+            (conf.type == JsonVal::Object && conf.obj.size() == 1 &&
+             conf.at("attention").as_str() == "comfy_kitchen_int8") ||
+                (conf.type == JsonVal::Array &&
+                 (conf.arr.empty() || (conf.arr.size() == 1 &&
+                                       conf.arr.front().at("attention").as_str() == "comfy_kitchen_int8"))),
+            "unsupported attention metadata");
     } else {
         require(name.ends_with(".comfy_quant"), "unknown U8 tensor " + name);
         t.rotation_group = ConvRot::parse(encoded).group_size();
@@ -408,9 +413,10 @@ JsonVal plan(const fs::path& manifest) {
     fields(doc, {"version", "model_type", "layout", "precision", "components", "request", "profile"});
     number(doc.at("version"), "version", 1, 1);
     const auto& precision = doc.at("precision").as_str();
-    require(doc.at("model_type").as_str() == "ideogram-4.6-dev" && doc.at("layout").as_str() == "comfy"
-            && (precision == "bf16" || precision == "int8_convrot"), "expected Ideogram 4.6 Dev Comfy BF16 or INT8 ConvRot");
-    parse_job(doc.at("request"), doc.at("profile")); // reject bad geometry before reading large shards
+    const bool flux = doc.at("model_type").as_str()=="flux-3-image-klein";
+    require(((flux && precision=="int8_convrot") || doc.at("model_type").as_str() == "ideogram-4.6-dev") && doc.at("layout").as_str() == "comfy"
+            && (precision == "bf16" || precision == "int8_convrot"), "unsupported image model, layout or precision");
+    const auto job=parse_job(doc.at("request"), doc.at("profile")); // reject bad geometry before reading large shards
     const auto& files = doc.at("components");
     fields(files, {"encoder", "dit", "vae"});
     if (precision == "int8_convrot") {
@@ -420,8 +426,13 @@ JsonVal plan(const fs::path& manifest) {
             require(shards.size() == 1 && number(shards.front().at("bytes"), "bytes") == bytes
                     && shards.front().at("sha256").as_str() == sha, std::string("wrong official INT8 component ") + role);
         };
-        pin("encoder", 9350798360, "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f");
-        pin("dit", 9588217306, "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af");
+        if (flux) {
+            pin("encoder",4858559240,"32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c");
+            pin("dit",5827874779,"847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2");
+        } else {
+            pin("encoder", 9350798360, "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f");
+            pin("dit", 9588217306, "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af");
+        }
         pin("vae", 336211292, "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3");
     }
     const auto root = fs::canonical(manifest).parent_path();
@@ -454,8 +465,26 @@ JsonVal plan(const fs::path& manifest) {
     const auto encoder = resolve("encoder"), dit = resolve("dit"), vae = resolve("vae");
     auto text_check = std::async(std::launch::async,inspect,std::cref(encoder));
     auto image_tensors = inspect(dit);
-    auto report = estimate(doc.at("request"), doc.at("profile"),
-                           {text_check.get(),std::move(image_tensors),inspect(vae),precision});
+    auto report = jv_obj();
+    if (flux) {
+        auto language = text_check.get();
+        auto decoder = inspect(vae);
+        require(!language.empty() && !image_tensors.empty() && !decoder.empty(), "empty FLUX.3 checkpoint");
+        report.obj["precision"] = jv_str(precision);
+        report.obj["model_type"] = jv_str("flux-3-image-klein");
+        // Conservative bounds for resident projections, encoder and the full VAE arena.
+        const Bytes quality = 22ULL << 30, speed = 18ULL << 30;
+        const bool geometry = number(doc.at("request").at("width"), "width") <= 2048 &&
+                              number(doc.at("request").at("height"), "height") <= 2048 && job.text <= 2000;
+        report.obj["quality_budget_bytes"] = jv_int(quality + job.reserve);
+        report.obj["speed_budget_bytes"] = jv_int(speed + job.reserve);
+        report.obj["speed_fits"] =
+            jv_bool(geometry && speed + job.reserve <= job.device && job.max_alloc >= (2ULL << 30));
+        report.obj["fits"] =
+            jv_bool(geometry && quality + job.reserve <= job.device && job.max_alloc >= (2ULL << 30));
+    } else
+        report = estimate(doc.at("request"), doc.at("profile"),
+                          {text_check.get(), std::move(image_tensors), inspect(vae), precision});
     const auto digest = sha256_bytes({reinterpret_cast<const uint8_t*>(text.data()), text.size()});
     report.obj["manifest_sha256"] = jv_str(sha256_hex(digest));
     return report;

@@ -101,7 +101,7 @@ int main(int argc, char** argv) try {
     }
     if (cmd == "gallery-worker" && argc == 4) return gallery_worker(argv[2], argv[3]);
     if (cmd == "options" && argc == 2) {
-        std::cout << "Samplers";
+        std::cout << "Image models ideogram (default) flux3\nSamplers";
         for (auto name : sampler_names) std::cout << ' ' << name;
         std::cout << "\nSchedulers";
         for (auto name : scheduler_names) std::cout << ' ' << name;
@@ -174,7 +174,7 @@ int main(int argc, char** argv) try {
         BlockFixture fixture(argv[2]);
         return run_block(fixture, argv[3], count, argc == 6);
     }
-    std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --prompt TEXT [--mode quality|speed] [--seed N] [--width W --height H]\n"
+    std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --prompt TEXT [--model ideogram|flux3] [--mode quality|speed] [--seed N] [--width W --height H]\n"
                  "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --jobs FILE.json [--mode quality|speed]\n"
                  "       xe-imagen bench-sampling MANIFEST KERNEL_DIR COUNT --prompt TEXT [--steps N] [--mode speed|quality]\n"
                  "       xe-imagen inspect MANIFEST --prompt-file TEXT_FILE [--sampler NAME --scheduler NAME --steps N]\n"

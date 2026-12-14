@@ -50,6 +50,7 @@ try {
     await call(path,404)
   const options = JSON.parse(await call('/v1/options',200))
   assert.equal(options.magic_prompt,false)
+  assert.deepEqual(options.models, ["ideogram"])
   assert.equal(options.grounding,true)
   assert(options.relationships.includes('Worn on head'))
   const link={scene:'Rain',subject:'Hat',target:'Man',relationship:'Worn on head',palette:['#CC00CC']}

@@ -55,6 +55,17 @@ git -C "$C" checkout -q --detach FETCH_HEAD
 
 Use a new directory for the reference checkout. The manifest contains the expected component sizes and SHA-256 digests. Supply regular files inside the model directory. Links pointing outside the directory fail validation. Memory depends on prompt length, resolution, references and live allocations. The planner uses the profile in the manifest. Check available VRAM separately.
 
+### Optional FLUX.3 Image Klein
+
+Review the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) and obtain the [Comfy checkpoints](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy). Add `diffusion_models/flux3-image-klein-int8-convrot.safetensors` and `text_encoders/qwen3vl_4b_int8_convrot.safetensors` next to the corresponding Ideogram weights. The VAE and prepared tokenizer are shared. Use a build that includes the FLUX manifest.
+
+```sh
+cp tools/imagegen/flux3-int8.json "$ROOT/models/"
+"$XE" verify "$ROOT/models/flux3-int8.json"
+```
+
+Keep the Ideogram manifest as the Studio entry point. Select **Generate → Parameters → Model → FLUX.3 Image Klein** for text-to-image.
+
 ## 4. Start Studio
 
 ```sh

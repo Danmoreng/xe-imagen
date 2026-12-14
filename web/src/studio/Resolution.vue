@@ -2,9 +2,9 @@
 import { computed } from 'vue'
 import { resolutionScale } from './geometry.js'
 
-const props = defineProps<{ width: number; height: number }>()
+const props = defineProps<{ width: number; height: number; limit?: number }>()
 const emit = defineEmits<{ resize: [width: number, height: number] }>()
-const scale = computed(() => resolutionScale(props.width, props.height))
+const scale = computed(() => resolutionScale(props.width, props.height, props.limit))
 function resize(event: Event) {
   const s = scale.value
   if (!s) return

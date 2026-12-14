@@ -256,7 +256,7 @@ struct Job {
             "s_noise",    "mu",           "std",          "alpha",
             "denoise",    "encoder_mode", "init_png",     "noise_mask_png",
             "snapback",   "mask_png",     "mask_channel", "change_threshold",
-            "blur",       "feather",      "shade_match", "cache_threshold"};
+            "blur",       "feather",      "shade_match", "cache_threshold", "model"};
         require(body.is_object(), "Expected an object");
         if (op == Operation::relate) relationship_request(body);
         if (op == Operation::ground) {
@@ -451,8 +451,8 @@ int guarded_loop(const Config& cfg) {
             return 0;
         // The worker may remain idle indefinitely. Bound each operation independently.
         ::alarm(1200);
-        if (n == 1 && (*packet == 'S' || *packet == 'Q')) {
-            session.preload(*packet == 'S', cfg.draft);
+        if (n == 1 && std::string_view("SQsq").find(*packet) != std::string_view::npos) {
+            session.preload(*packet == 'S' || *packet == 's', cfg.draft, *packet == 's' || *packet == 'q');
             const auto info = session.info();
             ::alarm(0);
             if (::send(STDIN_FILENO, &info, sizeof info, MSG_NOSIGNAL) != sizeof info)
@@ -567,10 +567,10 @@ class Inference {
             return execute(*local, cfg, job.request, job.hash, job.dir / "result", job.op, observer);
         return exchange(char(job.op) + job.id, observer);
     }
-    Residency preload(bool speed) {
+    Residency preload(bool speed, bool flux) {
         if (!local)
-            return exchange(speed ? "S" : "Q");
-        local->preload(speed, cfg.draft);
+            return exchange(flux ? (speed ? "s" : "q") : (speed ? "S" : "Q"));
+        local->preload(speed, cfg.draft, flux);
         return local->info();
     }
 };
@@ -594,6 +594,7 @@ class Engine {
     bool stopping = false, busy = false, unload = false;
     Residency retained;
     bool released = true, sleeping = false, waiting_for_gpu = false;
+    bool load_flux = false;
     std::string loading, last_error;
     std::thread worker;
 
@@ -628,7 +629,7 @@ class Engine {
         for (const auto& id : history) {
             const auto& job = jobs.at(id);
             Json summary;
-            for (auto k : {"id", "state", "mode", "decode_mode", "prompt", "seed", "width", "height",
+            for (auto k : {"id", "state", "mode", "model", "decode_mode", "prompt", "seed", "width", "height",
                            "elapsed_s", "image", "error"})
                 if (job.contains(k))
                     summary[k] = job[k];
@@ -703,6 +704,7 @@ class Engine {
                 {"mode", retained.mode == 2   ? "speed"
                          : retained.mode == 1 ? "quality"
                                               : "none"},
+                {"model", retained.flux ? "flux3" : retained.mode ? "ideogram" : "none"},
                 {"image_resident_bytes", retained.image},
                 {"encoder_resident_bytes", retained.encoder},
                 {"magic_resident_bytes", retained.magic},
@@ -824,6 +826,7 @@ class Engine {
                 jobs.at(active)["state"] = "running";
             }
             auto mode = loading;
+            const bool flux = load_flux;
             lock.unlock();
             auto start = Timer::now();
             Residency next;
@@ -867,7 +870,7 @@ class Engine {
                         }
                     }
                 } else {
-                    next = session->preload(mode == "speed");
+                    next = session->preload(mode == "speed", flux);
                     require(next.image != 0, "Image preload failed");
                 }
                 expires =
@@ -911,12 +914,14 @@ class Engine {
     Response control(std::string_view path, const Json& body) {
         const bool wake = path == "/v1/wake";
         const bool load = path == "/v1/load" || (wake && body.contains("mode"));
-        require(body.is_object() && body.size() == size_t(load), "Invalid GPU control fields");
+        require(body.is_object() && body.size() == size_t(load) + (load && body.contains("model")), "Invalid GPU control fields");
         std::string mode;
         if (load) {
             require(cfg.idle != 0, "Preloading requires persistent sessions");
             require(body.contains("mode") && (body["mode"] == "speed" || body["mode"] == "quality"),
                     "Choose speed or quality");
+            require(!body.contains("model") || body["model"] == "flux3" || body["model"] == "ideogram",
+                    "Invalid image model");
             mode = body["mode"];
         }
         std::unique_lock lock(mutex);
@@ -925,6 +930,7 @@ class Engine {
         if (sleeping && load && !wake)
             return error(409, "GPU asleep. Wake the engine first.");
         if (load) {
+            load_flux = body.value("model", "ideogram") == "flux3";
             loading = mode;
             busy = true;
             changed.notify_all();
@@ -1013,6 +1019,7 @@ class Engine {
                         {"width", r.sampling.width},
                         {"height", r.sampling.height},
                         {"progress", {{"phase", "preparing"}, {"step", 0}, {"total", 0}, {"pass", 0}}}};
+            if (!language) row["model"] = r.model;
             if (language)
                 row["decode_mode"] = r.mode;
             jobs.emplace(job->id, row);
@@ -1100,6 +1107,12 @@ class Engine {
         }
         if (path == "/v1/options") {
             Json options = {{"modes", {"quality", "speed"}}, {"magic_prompt", !cfg.lora.empty()}};
+            options["models"] = {"ideogram"};
+            const auto base = cfg.manifest.parent_path();
+            if (fs::is_regular_file(base / "flux3-int8.json") &&
+                fs::is_regular_file(base / "diffusion_models/flux3-image-klein-int8-convrot.safetensors") &&
+                fs::is_regular_file(base / "text_encoders/qwen3vl_4b_int8_convrot.safetensors"))
+                options["models"].push_back("flux3");
             options["grounding"] = true;
             options["relationships"] = relationships;
             options["preload"] = cfg.preload;

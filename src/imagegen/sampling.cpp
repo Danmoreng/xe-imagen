@@ -231,7 +231,7 @@ Vec evaluations(const SamplingPlan& p) {
         const float t = grid[i+1];
         float s = grid[i];
         require(s > 0 && s <= 1 && s >= t, "expected descending sigmas in [0,1]");
-        if (i == 0 && log_time && s == 1) s = 0.9999f;
+        if (i == 0 && log_time && s == 1) s = p.first_snr_sigma;
         if (strict)
             require(s > t, "multistep or log-SNR solver needs distinct decreasing sigmas");
         if (log_time && t > 0)
@@ -714,7 +714,7 @@ SamplingPlan make_sampling_plan(const SamplingOptions& o) {
     const int limit = sde(solver(o.sampler)) || seeds(o.sampler) ? 100 : 1;
     require(o.eta >= 0 && o.eta <= limit && o.s_noise >= 0 && o.s_noise <= 100,
             "invalid stochastic sampler parameters");
-    SamplingPlan p{schedule(o), {}, o.sampler, float(o.eta), float(o.s_noise), o.xpu_noise};
+    SamplingPlan p{schedule(o), {}, o.sampler, float(o.eta), float(o.s_noise), o.xpu_noise, o.first_snr_sigma};
     p.eval_sigmas = evaluations(p);
     return p;
 }

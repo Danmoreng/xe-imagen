@@ -61,6 +61,33 @@ try {
   }
   const input = { prompt:'A ceramic vase on a wooden table', mode:'speed', seed:'42',
     width:768, height:768, steps:2 }
+  if (process.argv.includes('--flux3')) {
+    assert((await call('/v1/options')).models.includes('flux3'))
+    const renderFlux = async (mode, reused) => {
+      const job = await call('/v1/images', {...input, mode, model:'flux3'}, 202)
+      const row = await waitFor(job.id, j => j.state === 'complete')
+      assert.equal(row.image_weights_reused, reused)
+      assert.equal(row.conditioning_reused, reused)
+      assert.equal(row.transformer_blocks, 38 * input.steps)
+      assert.equal(row.denoiser_calls, input.steps)
+      const item = (await call('/v1/gallery')).images.find(i => i.id === job.id)
+      assert.equal(item.recipe.model, 'flux3')
+      return Buffer.from(await (await fetch(base + row.image)).arrayBuffer())
+    }
+    const fast = await renderFlux('speed', false)
+    assert(fast.equals(await renderFlux('speed', true)))
+    await renderFlux('quality', false)
+    await call('/v1/unload', {})
+    const ready = await call('/v1/load', {model:'flux3', mode:'speed'})
+    assert.equal(ready.model, 'flux3')
+    assert.equal(ready.mode, 'speed')
+    assert(ready.encoder_resident_bytes > 0)
+    const back = await call('/v1/images', input, 202)
+    const row = await waitFor(back.id, j => j.state === 'complete')
+    assert(!row.image_weights_reused)
+    assert(speed.equals(Buffer.from(await (await fetch(base + row.image)).arrayBuffer())))
+    console.log('FLUX.3 mode changes, prompt reuse, gallery and Ideogram round trip passed.')
+  }
   const cached = {...input,steps:12,cache_threshold:1}
   const submitCached = async () => {
     const job = await call('/v1/images',cached,202)

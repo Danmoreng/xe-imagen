@@ -24,6 +24,17 @@ int main() try {
     auto single = parse(R"({"prompt":"雨","seed":"18446744073709551615"})");
     require(single.encoder_mode == "tiled" && single.mode.empty());
     require(single.reuse_steps.empty());
+    require(single.model=="ideogram");
+    const auto flux=parse(R"({"prompt":"light","model":"flux3"})");
+    require(flux.sampling.steps==16 && flux.sampling.scheduler=="simple" && flux.schedule.sigmas.size()==17);
+    require(flux.schedule.sigmas[0]==1 && flux.schedule.sigmas[8]==0.873896598815918f &&
+            flux.schedule.sigmas[15]==0.31600552797317505f && flux.schedule.sigmas.back()==0);
+    require(parse(R"({"prompt":"x","model":"flux3","steps":15,"sampler":"er_sde"})").schedule.eval_sigmas.size()==15);
+    require(parse(R"({"prompt":"x","model":"flux3","scheduler":"custom","sigmas":[1,0.3,0]})").schedule.sigmas.size()==3);
+    reject(R"({"prompt":"x","model":"unknown"})");
+    for (auto extra : {R"("cfg":2)", R"("sampler":"heun")", R"("scheduler":"ideogram4")", R"("steps":201)",
+                       R"("reference":"img.png")", R"("width":2064)", R"("cache_threshold":0.081)"})
+        reject(std::string(R"({"prompt":"x","model":"flux3",)") + extra + "}");
     require(single.cache_threshold == 0);
     auto adaptive = parse(R"({"prompt":"test","cache_threshold":0.1,"mode":"speed"})");
     require(adaptive.cache_threshold == 0.1 && adaptive.reuse_steps.empty());

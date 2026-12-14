@@ -8,8 +8,8 @@
 namespace xe2::imagegen {
 namespace {
 
-constexpr int width = 4096, kv = 1024, inner = 12288;
-constexpr int vocab = 151936, depth = 36;
+constexpr int kv = 1024;
+constexpr int vocab = 151936;
 
 const TensorView& required(const SafetensorsStore& source, const std::string& key,
                            const char* dtype, const Shape& dims) {
@@ -45,12 +45,22 @@ Matrix matrix(const SafetensorsStore& encoder, const std::string& key, int n, in
 // Qwen3-VL text-only pass. The caller has already verified the checkpoint
 // identity and supplied the rendered token IDs. Never load the vision tower,
 // LM head or final norm. Only the requested embedding rows cross the bus.
-std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
+template<bool flux>
+static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
                           const Weights* cache, std::string_view mode) {
+    constexpr int width=flux ? 2560 : 4096, inner=flux ? 9728 : 12288;
+    constexpr int query=4096;
+    constexpr auto taps_for_model=[]{
+        if constexpr (flux) return std::array{3,7,11,15,19,23,27,31};
+        else return encoder_tap_layers;
+    }();
     check_text_rows(ids.size());
+    const auto real=std::find(ids.begin(),ids.end(),151643)-ids.begin();
+    if (!real || !std::all_of(ids.begin()+real,ids.end(),[](auto id){return id==151643;}))
+        throw std::invalid_argument("invalid encoder padding");
     const int tokens = int(ids.size());
     for (auto id : ids)
-        if (id < 0 || id >= vocab || id == 151643)
+        if (id < 0 || id >= vocab || (!flux && id == 151643))
             throw std::invalid_argument("invalid or padded Qwen3-VL token");
 
     auto& l0_ = gpu.l0_;
@@ -83,7 +93,7 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
     } else {
         throw std::invalid_argument("encoder_mode must be reference, tiled or xmx");
     }
-    const auto rms = l0_.get_kernel(gpu.image, "id46_enc_rms");
+    const auto rms = l0_.get_kernel(gpu.image, flux ? "flux3_enc_rms" : "id46_enc_rms");
     const auto rope = l0_.get_kernel(gpu.image, "id46_enc_rope");
     const auto attention = l0_.get_kernel(gpu.image, "id46_enc_attention");
     const auto swiglu = l0_.get_kernel(gpu.image, "id46_enc_swiglu");
@@ -93,7 +103,7 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
     const size_t state = tokens * width, max_codes = inner * width;
     constexpr size_t section = size_t(image_rows) * hidden * sizeof(uint16_t);
     static_assert(max_codes + (inner + 2048*128)*sizeof(float) + width*2 <= 3*section);
-    const size_t scratch = size_t(tokens)*(2*width + 2*kv + 2*inner)*sizeof(float);
+    const size_t scratch = size_t(tokens)*(2*query + 2*kv + 2*inner)*sizeof(float);
     static_assert(2048*width*sizeof(float) <= section);
     auto* codes = reinterpret_cast<int8_t*>(gpu.qkv);
     auto* scales = reinterpret_cast<float*>(codes + max_codes);
@@ -102,12 +112,12 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
     auto* h = reinterpret_cast<float*>(gpu.h);
     auto* x = reinterpret_cast<float*>(scratch > section ? l0_.alloc_device(scratch) : gpu.a);
     auto* q = x + state;
-    auto* k = q + state;
+    auto* k = q + tokens*query;
     auto* v = k + tokens*kv;
     auto* gate = v + tokens*kv;
     auto* up = gate + tokens*inner;
 
-    const auto embedding = matrix(encoder, "model.embed_tokens", vocab, width);
+    const auto embedding = matrix(encoder, flux?"model.language_model.embed_tokens":"model.embed_tokens", vocab, width);
     std::vector<std::uint8_t> selected(state);
     std::vector<float> factors(tokens);
     std::vector<float> table(tokens*128);
@@ -115,13 +125,13 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
         std::memcpy(selected.data() + row*width, embedding.codes.data + ids[row]*width, width);
         factors[row] = embedding.scale_data()[ids[row]];
         for (int i = 0; i < 64; ++i) {
-            const auto [c,s] = qwen_rotary({row,row,row},i);
+            const auto [c,s] = qwen_rotary({row<real?row:1,row<real?row:1,row<real?row:1},i);
             table[row*128 + i*2] = c;
             table[row*128 + i*2 + 1] = s;
         }
     }
-    std::vector<float> captured(encoder_tap_layers.size() * state);
-    std::array<EncoderTap, encoder_tap_layers.size()> taps{};
+    std::vector<float> captured(taps_for_model.size() * state);
+    std::array<EncoderTap, taps_for_model.size()> taps{};
     L0Runtime::DmaUnwindGuard guard(l0_);
     l0_.h2d(codes, selected.data(), selected.size());
     l0_.h2d(scales, factors.data(), factors.size()*4);
@@ -165,21 +175,21 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
                    input, w, s, output, cols, int(output == h), tokens);
     };
     size_t tap = 0;
-    for (int layer = 0; layer < depth; ++layer) {
-        const auto prefix = "model.layers." + std::to_string(layer) + ".";
+    for (int layer = 0; layer <= taps_for_model.back(); ++layer) {
+        const auto prefix = (flux?"model.language_model.layers.":"model.layers.") + std::to_string(layer) + ".";
         const auto attn = prefix + "self_attn.";
         const auto mlp = prefix + "mlp.";
         pre_norm(prefix + "input_layernorm");
-        project(attn + "q_proj", x, q, width, width);
+        project(attn + "q_proj", x, q, query, width);
         project(attn + "k_proj", x, k, kv, width);
         project(attn + "v_proj", x, v, kv, width);
         auto* q_norm = norm_weight(attn + "q_norm", 128);
         l0_.launch(rope, 32,tokens,1, 16,1,1, q, q_norm, angles);
         auto* k_norm = norm_weight(attn + "k_norm", 128);
         l0_.launch(rope, 8,tokens,1, 16,1,1, k, k_norm, angles);
-        l0_.launch(attention, 32,tokens,1, 16,1,1, q, k, v, x, 0);
-        l0_.launch(rotate, state/256,1,1, 16,1,1, x);
-        project(attn + "o_proj", x, h, width, width);
+        l0_.launch(attention, 32,tokens,1, 16,1,1, q, k, v, x, flux ? -int(real) : 0);
+        l0_.launch(rotate, tokens*query/256,1,1, 16,1,1, x);
+        project(attn + "o_proj", x, h, width, query);
 
         pre_norm(prefix + "post_attention_layernorm");
         project(mlp + "gate_proj", x, gate, inner, width);
@@ -187,7 +197,7 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
         l0_.launch(swiglu, tokens*inner/256,1,1, 256,1,1, gate, up);
         l0_.launch(rotate, tokens*inner/256,1,1, 16,1,1, gate);
         project(mlp + "down_proj", gate, h, width, inner);
-        if (tap < taps.size() && layer == encoder_tap_layers[tap]) {
+        if (tap < taps.size() && layer == taps_for_model[tap]) {
             auto rows = std::span(captured).subspan(tap * state, state);
             l0_.d2h(rows.data(), h, rows.size_bytes());
             taps[tap++] = {layer, rows};
@@ -195,7 +205,23 @@ std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::spa
     }
     l0_.sync();
     if (scratch > section) l0_.free_device(x, scratch);
+    if constexpr (flux) {
+        std::vector<float> packed(captured.size());
+        for (int row=0; row<tokens; ++row)
+            for (size_t t=0;t<taps.size();++t)
+                std::copy_n(taps[t].hidden.data()+row*width,width,packed.data()+(row*taps.size()+t)*width);
+        return packed;
+    }
     return interleave_encoder_taps(tokens, taps);
+}
+
+std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
+                          const Weights* cache, std::string_view mode) {
+    return encode_text<false>(gpu,encoder,ids,cache,mode);
+}
+std::vector<float> encode_flux(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
+                               const Weights* cache, std::string_view mode) {
+    return encode_text<true>(gpu,encoder,ids,cache,mode);
 }
 
 } // namespace xe2::imagegen

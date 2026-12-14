@@ -1,6 +1,6 @@
 # XE Imagen
 
-**Native Ideogram 4.6 Dev inference for the Intel Arc Pro B70.** A single C++20 executable serves Vue Studio, runs the model and exposes a local HTTP API. The engine dispatches OpenCL kernels through Level Zero and uses Intel XMX matrix operations for the image transformer and text encoder.
+**Native Ideogram 4.6 Dev and FLUX.3 Image Klein inference for the Intel Arc Pro B70.** A single C++20 executable serves Vue Studio, runs both models and exposes a local HTTP API. The engine dispatches OpenCL kernels through Level Zero and uses Intel XMX matrix operations for the image transformer and text encoder.
 
 [Quick start](docs/QUICKSTART.md) · [Build from source](#build-from-source) · [B70 results](#performance-on-the-b70) · [HTTP API](#http-example) · [Technical notes](docs/IMAGEGEN-EXPERIMENT.md)
 
@@ -19,6 +19,10 @@
 [Layout editor](docs/assets/layout.jpg) · [Shared gallery](docs/assets/gallery.jpg) · [Sample layout](tools/imagegen/poster.json)
 
 ## Performance on the B70
+
+**FLUX.3 Image Klein** supports text-to-image in both modes. See the [setup and comparison](docs/FLUX3.md) for the optional model files, supported samplers and per-image SSIM. Layout, editing, Enhance and adaptive caching are Ideogram features.
+
+### Ideogram 4.6 Dev
 
 ![ComfyUI averaged 18.45 s. XE Imagen Quality averaged 8.97 s at 0.9591 SSIM and Speed averaged 5.94 s at 0.9587 SSIM.](docs/assets/performance.svg)
 

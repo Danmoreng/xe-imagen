@@ -1,0 +1,46 @@
+[
+  {
+    "name": "cold",
+    "model": "flux3",
+    "seed": 42,
+    "prompt": "A detailed editorial photograph of a red lighthouse on a rocky coast at sunrise. Waves breaking over black basalt in the foreground, mist above the bay, warm orange light on the tower and a small flock of seabirds in the pale blue sky. Wide angle, natural colors and crisp textures.",
+    "steps": 16,
+    "scheduler": "simple",
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+  },
+  {
+    "name": "coast",
+    "model": "flux3",
+    "seed": 42,
+    "prompt": "A detailed editorial photograph of a red lighthouse on a rocky coast at sunrise. Waves breaking over black basalt in the foreground, mist above the bay, warm orange light on the tower and a small flock of seabirds in the pale blue sky. Wide angle, natural colors and crisp textures.",
+    "steps": 16,
+    "scheduler": "simple",
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+  },
+  {
+    "name": "orbit",
+    "model": "flux3",
+    "seed": 734,
+    "prompt": "A minimalist graphic design poster on a flat navy blue background. The headline reads 'ORBIT 42' in large bold white sans serif letters at the top. One orange circle floats below it, with a thin curved white line tracing its orbit. Clean geometric Swiss typography, print texture.",
+    "steps": 16,
+    "scheduler": "simple",
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+  },
+  {
+    "name": "rain",
+    "model": "flux3",
+    "seed": 12345,
+    "prompt": "A close-up street portrait of a man in a charcoal wool overcoat, wearing a bright pink cone-shaped party hat on his head, standing outside a cafe at night in the rain. He looks into the camera with a slight smile. Warm light falls across his face. Wet pavement reflects neon lights in the softly blurred background.",
+    "steps": 16,
+    "scheduler": "simple",
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+  }
+]

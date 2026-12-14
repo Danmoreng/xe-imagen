@@ -35,6 +35,7 @@ export type Layout = {
 export const defaults = () => ({
   prompt: 'A navy book cover with the title "ORBIT 42" in white, one orange circle below',
   mode: 'generate',
+  model: 'ideogram',
   precision: 'quality',
   cacheThreshold: 0,
   width: 1024,
@@ -60,8 +61,27 @@ export const defaults = () => ({
 export type Draft = ReturnType<typeof defaults>
 export type Recipe = Draft & { layout?: Layout }
 export const draft = reactive<Draft>(defaults())
+export const flux = computed(() => draft.model === 'flux3')
+export const fluxDefaults = { steps: 16, scheduler: 'simple', sampler: 'euler', cfg: 1, cacheThreshold: 0, negative: '' }
+function samplerSettings(d: Draft) {
+  const { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas } = d
+  return { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas }
+}
+const presets = new Map<string, ReturnType<typeof samplerSettings>>()
+export function chooseModel(model: string) {
+  if (draft.model === model) return
+  presets.set(draft.model, samplerSettings(draft))
+  const initial = samplerSettings(defaults())
+  if (model === 'flux3') {
+    Object.assign(initial, fluxDefaults)
+    if (draft.structured) draft.prompt = layout.value.high_level_description
+    draft.structured = false
+    createMode()
+  }
+  Object.assign(draft, presets.get(model) ?? initial, { model })
+}
 export function cacheSupported(d: Draft) {
-  return d.precision === 'speed' && d.mode === 'generate' && !d.referenceIds.length &&
+  return d.model === 'ideogram' && d.precision === 'speed' && d.mode === 'generate' && !d.referenceIds.length &&
     d.sampler === 'euler' && d.scheduler === 'ideogram4' && d.cfg === 1 && d.steps >= 3
 }
 export const hasStart = computed(() => draft.init && draft.referenceIds.length > 0)
@@ -135,6 +155,7 @@ export const current = computed(
 )
 export const connected = ref(false)
 export const options = ref<{
+  models?: string[]
   samplers: string[]
   schedulers: string[]
   magic_prompt?: boolean
@@ -388,6 +409,7 @@ export function setGuide(src: string) {
   guide.value = src
 }
 export function useLayout(fresh = false) {
+  chooseModel('ideogram')
   sizeCheck(layout.value.width, layout.value.height)
   if (fresh) createMode()
   Object.assign(draft, { structured: true, width: layout.value.width, height: layout.value.height })
@@ -447,6 +469,7 @@ export async function galleryReference(image: ImageItem, edit = false) {
   uploading.value = true
   try {
     const r = await storeUpload(await pixels(media(image)), image.title, 'ref-' + image.id)
+    chooseModel('ideogram')
     if (edit)
       Object.assign(draft, {
         mode: 'edit',
@@ -508,6 +531,7 @@ function requestFields(recipe: Recipe) {
     denoise: recipe.init && referenceIds.length && scheduler !== 'custom' ? denoise : 1,
     mode: precision,
   }
+  if (recipe.model === 'flux3') data.model = 'flux3'
   if (cacheSupported(recipe) && recipe.cacheThreshold)
     data.cache_threshold = recipe.cacheThreshold
   if (layout) data.structured = JSON.parse(encodeLayout(layout))
@@ -556,6 +580,7 @@ async function payload(recipe: Recipe) {
   return data
 }
 interface MemoryStatus {
+  model?: string
   mode: 'none' | 'speed' | 'quality'
   resident_bytes: number
   magic_resident_bytes: number
@@ -588,7 +613,7 @@ export async function controlGpu(action: 'load' | 'sleep' | 'wake' | 'unload') {
   error.value = ''
   try {
     const load = action === 'load' || (action === 'wake' && options.value.persistent)
-    await api('/v1/' + action, load ? { mode: draft.precision } : {})
+    await api('/v1/' + action, load ? { mode: draft.precision, ...(flux.value && { model: 'flux3' }) } : {})
   } catch (e) {
     error.value = String(e)
   } finally {
@@ -608,6 +633,7 @@ export const expansion = ref<{
   rate: number
 } | null>(null)
 interface Job {
+  model?: string
   descriptions?: Additions
   regions?: Detection[]
   mode: string
@@ -754,6 +780,7 @@ export async function locate(image: ImageItem) {
 }
 
 export async function editOriginal(image: ImageItem | ReferenceImage) {
+  chooseModel('ideogram')
   sizeCheck(layout.value.width, layout.value.height)
   const before = JSON.stringify([layout.value, layoutSource.value])
   const saved = 'name' in image
@@ -968,6 +995,8 @@ export async function generate(batch: number) {
   try {
     if (!hasStart.value || draft.scheduler === 'custom') draft.denoise = 1
     if (draft.structured) useLayout()
+    if (flux.value && Math.max(draft.width, draft.height) > 2048)
+      throw new Error('FLUX.3 supports up to 2048 pixels per side.')
     sizeCheck(draft.width, draft.height)
     if (!draft.structured && !draft.prompt.trim()) throw new Error('Enter a prompt.')
     if (draft.mode === 'edit' && !draft.referenceIds.length)
