@@ -84,6 +84,31 @@ try {
     assert.equal(result.reference_rows, 2 * 48 * 48)
     assert.equal(result.transformer_blocks, 43 * input.steps)
     assert.equal(result.vae_cache_hits,1)
+    assert.equal(result.reference_cache_hits, 0)
+    const reuse = { ...edit, steps:16, reference_cache:true }
+    const before = (await call('/health')).resident_bytes
+    const renderCached = async () => {
+      const queued = await call('/v1/images', reuse, 202)
+      const row = await waitFor(queued.id, j => j.state === 'complete')
+      assert.equal(row.reference_cache_hits, 8)
+      assert.equal(row.reference_cache_bytes, 28 * 2 * 3072 * 2 * row.reference_rows)
+      assert.equal(row.reference_rows, result.reference_rows)
+      assert.equal(row.references_scaled, false)
+      assert.equal(row.denoiser_calls, reuse.steps)
+      assert.equal(row.transformer_blocks, 43 * reuse.steps - row.reference_cache_hits * 5)
+      const item = (await call('/v1/gallery')).images.find(i => i.id === queued.id)
+      assert.equal(item.recipe.referenceCache, true)
+      assert.equal(item.referenceCacheHits, 8)
+      assert.equal((await call('/health')).resident_bytes, before)
+      return Buffer.from(await (await fetch(base + row.image)).arrayBuffer())
+    }
+    const firstEdit = await renderCached()
+    const stopped = await call('/v1/images', { ...reuse, steps: 24 }, 202)
+    await waitFor(stopped.id, j => j.progress.phase === 'sampling' && j.progress.step >= 3)
+    await call('/v1/images/'+stopped.id+'/cancel', {}, 202)
+    await waitFor(stopped.id, j => j.state === 'cancelled')
+    assert.equal((await call('/health')).resident_bytes, before)
+    assert(firstEdit.equals(await renderCached()))
     const mask = await call('/v1/images', {...edit, reference_png:reference, init_png:reference,
       denoise:0.5, noise_mask_png:reference, snapback:true, mask_channel:'red'},202)
     const painted = await waitFor(mask.id, j => j.state === 'complete')

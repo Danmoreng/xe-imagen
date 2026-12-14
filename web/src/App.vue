@@ -16,6 +16,7 @@ import {
   setup,
   editingLayout,
   cacheSupported,
+  referenceCacheSupported,
   flux,
   fluxDefaults,
   chooseModel,
@@ -822,6 +823,24 @@ onUnmounted(() => {
                       required
                   /></label>
                 </div>
+                <template v-if="flux && draft.precision === 'speed' && draft.referenceIds.length">
+                  <label class="desk-inline-field">
+                    <span>Reference cache</span>
+                    <select v-if="referenceCacheSupported(draft)" id="reference-cache" v-model="draft.referenceCache">
+                      <option :value="false">Off</option>
+                      <option :value="true">On · Faster edits</option>
+                    </select>
+                    <select v-else id="reference-cache" disabled>
+                      <option>Off · Unavailable</option>
+                    </select>
+                  </label>
+                  <small v-if="!referenceCacheSupported(draft)">
+                    Requires Euler, Simple, at least 8 steps and no starting image.
+                  </small>
+                  <small v-else-if="draft.referenceCache">
+                    Experimental · Reuses reference features within this edit. Details may change.
+                  </small>
+                </template>
                 <label v-if="!flux && draft.precision === 'speed'" class="desk-inline-field">
                   <span>Adaptive cache</span>
                   <select v-if="cacheSupported(draft)" id="adaptive-cache" v-model="draft.cacheThreshold">
@@ -992,6 +1011,9 @@ onUnmounted(() => {
                       >{{ result.quantization }} · {{ result.width }} × {{ result.height }} · Seed
                       {{ result.seed }} · {{ duration(result.generationTime) }}</small
                     >
+                    <small v-if="result.recipe.referenceCache">
+                      {{ result.referenceCacheHits ? 'Reference cache · ' + result.referenceCacheHits + ' hits' : 'Reference cache · bypassed' }}
+                    </small>
                   </span>
                 </button>
                 <button class="desk-text-button" @click="viewResult(result, true)">View</button>

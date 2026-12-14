@@ -256,7 +256,7 @@ struct Job {
             "s_noise",    "mu",           "std",          "alpha",
             "denoise",    "encoder_mode", "init_png",     "noise_mask_png",
             "snapback",   "mask_png",     "mask_channel", "change_threshold",
-            "blur",       "feather",      "shade_match", "cache_threshold"};
+            "blur",       "feather",      "shade_match", "cache_threshold", "reference_cache"};
         require(body.is_object(), "Expected an object");
         if (op == Operation::relate) relationship_request(body);
         if (op == Operation::ground) {
@@ -396,6 +396,7 @@ void finish(Json& status, const fs::path& dir, Operation op) {
                        "vae_workspace_pixels", "encoder_cached_bytes", "encoder_evicted_bytes", "peak_device_bytes"})
             status[k] = row.at(k);
         for (auto k : {"cache_threshold", "cache_probes", "cache_scores", "cache_reused",
+                       "reference_cache", "reference_cache_hits", "reference_cache_bytes",
                        "reference_rows", "references_scaled", "vae_cache_hits", "cache_hits", "transformer_blocks", "denoiser_calls"})
             if (row.contains(k)) status[k] = row.at(k);
     }

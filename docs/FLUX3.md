@@ -29,6 +29,24 @@ Select **FLUX.3 Image Klein → Edit**. Upload or choose up to ten pictures. A s
 - **Start from Picture 1** instead consumes the first picture as an initial latent. Remaining references are renumbered from zero. Partial denoise requires Simple and an initial latent. Masks use the shared noise-mask path. Pixel snapback works with matching dimensions.
 - Studio scales oversized input copies for the HTTP upload budget. The original Gallery image keeps its full dimensions. Each uploaded PNG is limited to 4,194,304 pixels. The native reference stream accepts 40,960 tokens in total, equivalent to ten 1024 × 1024 images. Larger reference sets share that budget, with dimensions snapped to the 16-pixel grid. Specify output dimensions explicitly to separate them from input size.
 
+### Reference cache
+
+In **Edit**, choose **Speed → Reference cache → On** to trade some pixel agreement for faster edits. This experimental option is off by default. It requires a reference, Euler, Simple, at least eight steps and no starting image. It preserves the input grid after the normal upload and reference limits. All sampling steps, target pixels and reference key/value rows remain in the attention calculation.
+
+```sh
+./build/xe-imagen generate "$M" @embedded edited --model flux3 --mode speed \
+  --width 1920 --height 1280 --reference input.png --reference-cache \
+  --prompt 'Change the yellow coat to cobalt blue. Preserve the face and background.'
+```
+
+For HTTP and batch jobs, send `"reference_cache": true`. The report includes `reference_cache_hits` (steps that reused reference features) and `reference_cache_bytes` (temporary GPU storage). Job history shows the hit count. References are time-dependent, so fine textures, composition and colors may change. Leave the cache off for strict comparisons.
+
+On a refresh, all five early reference blocks and all 28 joint blocks run. Each joint block stores the reference keys after rotary embedding and the BF16 values. On reuse, the model still computes fresh image and text activations, including caption positions and the full attention key order. Only the reference stream skips its queries, projections and feed-forward updates. At 16 steps a single reference refreshes on steps 1, 2, 6, 10, 14 and 16. With multiple references the engine refreshes on steps 1, 2, 3, 6, 9, 12, 15 and 16 to limit drift. The cache is released at the end of sampling, including on cancellation. It is never shared between edits.
+
+The cache uses 28 × 2 × 3072 × 2 bytes per reference token. A 1280 × 1920 input requires 9,600 tokens and about 3.08 GiB extra. If the planned cache would exceed the memory budget or the padded caption is longer than the reference stream, the engine bypasses reuse and computes the full edit.
+
+On one B70 run per edit with 16 Euler steps, Simple and CFG 1, three single-reference edits at 1920 × 1280 or 1280 × 1920 averaged 53.14 s in Speed, 38.51 s with reference caching and 77.04 s with ComfyUI. The inputs were the full output size. The edits changed a coat color, a headband color and a watercolor scene from summer to winter. Timing includes loading through PNG output in fresh processes. Mean RGB SSIM against ComfyUI fell from 0.9977 to 0.9846. Two additional paired-input edits with 960–1024 px references saved 16.0% versus uncached Speed and averaged 0.9609 SSIM. These results depend on the prompt and reference geometry.
+
 ### CLI and HTTP
 
 Use the main manifest as `$M`. The two JSON entries below use the same normalized box coordinates as Studio, in top, left, bottom, right order on a 0–1000 grid. Source coordinates refer to the indexed input. Target coordinates refer to the output canvas.
@@ -80,7 +98,7 @@ The decoder uses nine overlapping 2048 × 2048 windows at this size. In an earli
 ## Implementation
 
 - Qwen3-VL 4B reuses the native tokenizer and encoder kernels. Right padding extends the sequence to a multiple of 80. The encoder masks padding keys and assigns their rotary position to 1. The image transformer consumes all rows from eight hidden-state taps.
-- The output image, references and text each use five early blocks, followed by 28 joint blocks. The reference branch runs only when pictures are attached. Each reference has its own negative index in the fourth rotary axis. The distilled flow map uses both the current and target times. Only the caption projection can be reused across steps. Each evaluation reruns the text and active reference blocks. A single-entry VAE cache compares the exact preprocessed input pixels.
+- The output image, references and text each use five early blocks, followed by 28 joint blocks. The reference branch runs only when pictures are attached. Each reference has its own negative index in the fourth rotary axis. The distilled flow map uses both the current and target times. The default path reuses the caption projection and reruns the text and active reference blocks at each evaluation. The final joint block only emits image outputs because the prediction head discards the other rows. A single-entry VAE cache compares the exact preprocessed input pixels.
 - Quality expands the quantized transformer matrices to BF16. Speed uses INT8 activation and weight projections with a shared input quantization for QKV and SwiGLU. Both modes use BF16 attention with 128 channels per head and the shared Flux.2 VAE. Euler keeps the FP32 latent on the GPU. ER SDE uses the host integrator.
 
 ## B70 comparison

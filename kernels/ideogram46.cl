@@ -2332,3 +2332,14 @@ kernel void flux3_euler(global float* latent, global ushort* io, float sigma, fl
     }
     io[i] = bf(z);
 }
+
+// Save only the post-RoPE K and the BF16 V of the reference stream.
+// Restoring leaves the query columns intact for compact caption queries.
+kernel void flux3_ref_kv(global ushort *qkv, global ushort *cache, int restore) {
+    const int row = get_group_id(1);
+    const int col = get_global_id(0) * 8;
+    global ushort *kv = qkv + row * 9216 + 3072 + col;
+    global ushort *p = cache + row * 6144 + col;
+    if (restore) vstore8(vload8(0, p), 0, kv);
+    else vstore8(vload8(0, kv), 0, p);
+}

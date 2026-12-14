@@ -233,6 +233,7 @@ void Gallery::add(const std::string& id) {
                 r[k] = m[k];
         r["seed"] = m.at("seed").dump();
         r["precision"] = m.at("render_mode");
+        r["referenceCache"] = m.value("reference_cache", false);
         r["cacheThreshold"] = m.value("cache_threshold", 0.0);
         if (!has_recipe && m.value("scheduler", "") == "custom" && m.contains("sigmas")) {
             auto s = m["sigmas"].dump();
@@ -244,6 +245,7 @@ void Gallery::add(const std::string& id) {
                     {"created", std::chrono::duration<double>(when.time_since_epoch()).count()},
                     {"bytes", fs::file_size(file)},
                     {"generationTime", m.value("through_png_s", 0.)},
+                    {"referenceCacheHits", m.value("reference_cache_hits", 0)},
                     {"legacy", !has_recipe},
                     {"missingInputs", !has_recipe && (!m["init"].is_null() || !m["reference"].empty())},
                     {"favorite", false},

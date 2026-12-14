@@ -15,6 +15,7 @@ struct Request {
     // A generation process owns a single resident DiT weight layout.
     std::string mode;
     std::string model = "ideogram";
+    bool reference_cache = false;
     bool resize_references = false;
     bool explicit_encoder = false;
     std::string encoder_mode = "tiled";
