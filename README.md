@@ -1,12 +1,83 @@
 # XE Imagen
 
-**Native Ideogram 4.6 Dev and FLUX.3 Image Klein inference for the Intel Arc Pro B70.** A single C++20 executable serves Vue Studio, runs both models and exposes a local HTTP API. The engine dispatches OpenCL kernels through Level Zero and uses Intel XMX matrix operations for the image transformer and text encoder.
+Run **Ideogram 4.6 Dev** and **FLUX.3 Image Klein** locally on the **Intel Arc Pro B70**. One C++20 executable includes a Vue web studio, an HTTP API and a command-line renderer. The engine runs OpenCL kernels through Level Zero and uses Intel XMX for the image transformer and text encoder.
 
-[Quick start](docs/QUICKSTART.md) · [Build from source](#build-from-source) · [B70 results](#performance-on-the-b70) · [HTTP API](#http-example) · [Technical notes](docs/IMAGEGEN-EXPERIMENT.md)
+[Quick start](docs/QUICKSTART.md) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Build](#build-from-source) · [HTTP API](#http-example)
 
-![XE Imagen Studio showing the potter portrait, its prompt, seed and generation controls](docs/assets/studio.jpg)
+| Ideogram 4.6 Dev | FLUX.3 Image Klein |
+| :---: | :---: |
+| ![Ideogram watercolor of a Venetian canal with a green boat and an ochre bridge](docs/assets/canal-ideogram.webp) | ![FLUX watercolor of the same Venetian canal with a green boat and an ochre bridge](docs/assets/canal-flux3.webp) |
+
+*Venice after rain* · Watercolor · 1920 × 1280 · Seed 25167 · [Exact prompt](benchmarks/SHOWCASE.md#canal)
+
+## Choose a model
+
+Open **Generate → Parameters → Model**. Studio remembers the sampling settings for each model and restores the original model when you open a past job. The server keeps one image model resident and releases it when you switch.
+
+| | Ideogram 4.6 Dev | FLUX.3 Image Klein |
+| --- | --- | --- |
+| Model setup | [Base installation](docs/QUICKSTART.md#2-supply-the-model-files) | [Two additional checkpoints](docs/QUICKSTART.md#optional-flux3-image-klein) |
+| Prompt controls | Natural language or structured objects, text, palettes and boxes | Descriptive captions, reference instructions and layout tables |
+| Default sampling | 12 steps · Euler · Ideogram4 | 16 steps · Euler · Simple |
+| Ordered reference images | Up to 16 | Up to 10 |
+| Speed optimizations | INT8 projections and optional adaptive transformer cache | INT8 attention with BF16 values and automatic reuse in eligible edits |
+| CLI and HTTP model ID | `ideogram` (default) | `flux3` |
+
+Both models support **Quality** and **Speed**, image editing and generation up to **4096 × 4096**. Both profiles use the same INT8 ConvRot checkpoint for the selected model. Quality uses BF16 diffusion projections. You can switch profiles without downloading another set of weights.
+
+## Performance on the B70
+
+**Ideogram 4.6 Dev** averaged **26.53 s** in Speed against 51.18 s in ComfyUI (1.93×). **FLUX.3 Image Klein** averaged **18.68 s** in Speed against 35.82 s in ComfyUI (1.92×).
+
+![Mean time through PNG, percentage of time saved and mean RGB SSIM by model and profile](docs/assets/showcase-time.svg)
+
+Each prompt ran once per configuration in a fresh process, from model loading through PNG output. The weights were in the operating system’s file cache and had to be loaded onto the GPU for every run. All seven scenes use 1920 × 1280 or 1280 × 1920 pixels. Both models use Euler with CFG 1, each at its own default step count and schedule. A resident Studio session can be faster.
+
+![Individual RGB SSIM scores for both models in Quality and Speed across seven subjects](docs/assets/showcase-ssim.svg)
+
+Each score compares the original PNG with **ComfyUI running the same model**. A score of 1 means identical pixel structure. SSIM does not tell you which picture looks better or whether a model followed the prompt. The lowest Speed score for Ideogram was **0.7937** on the mountaineer. The lowest Speed score for FLUX.3 was **0.9744** on the radio. See how the [climbing rope changes sides](benchmarks/SHOWCASE.md#a-closer-look-at-the-climbing-rope).
+
+**A note on the watercolor.** Two Ideogram runs in ComfyUI with the same caption, seed, noise and schedule scored **0.8605** against each other. Each XE Imagen profile reproduced its own pixels exactly in that check. See the [repeat measurements](benchmarks/SHOWCASE.md#repeat-measurements).
+
+[Per-image timings and prompts](benchmarks/SHOWCASE.md) · [Raw results](benchmarks/showcase-b70.json) · [Reproduce the benchmark](benchmarks/SHOWCASE.md#reproduce-the-benchmark)
+
+### Editing and caching
+
+- **FLUX.3** averaged **18.01 s** in Speed against **77.04 s** in ComfyUI for three [full-resolution reference edits](docs/FLUX3.md#full-resolution-speed-edits), with mean RGB SSIM **0.9593**. Across five edits including two multi-reference cases, the latest attention kernel cut time by 3.0% with unchanged RGB pixels.
+- **Ideogram** averaged **6.24 s** with the optional Balanced cache and **7.88 s** with caching off in a separate [five-image warm run](benchmarks/README.md#shared-speed-attention-update) at smaller sizes. Mean SSIM against ComfyUI was **0.9546** and **0.9613**, respectively. The cache defaults to off.
+
+See the [earlier warm benchmarks](benchmarks/README.md), [4096 × 4096 tests](benchmarks/README.md#speed-with-int8-attention) and [experimental INT8 V measurements](docs/IMAGEGEN-EXPERIMENT.md#experimental-int8-values) for other workloads.
+
+## Seven scenes in two models
+
+The Venice watercolor above and the six pairs below use the same prompt, seed and dimensions on both sides. All previews show **Quality** renders. Select an image to inspect the full-size WebP. The [benchmark notes](benchmarks/SHOWCASE.md) include every prompt and the settings used for each picture.
+
+| Ideogram 4.6 Dev | FLUX.3 Image Klein |
+| :---: | :---: |
+| ![Ideogram 3D rendering of an orange FM radio on a powder blue sweep](docs/assets/radio-ideogram.webp) | ![FLUX 3D rendering of an orange FM radio on a powder blue sweep](docs/assets/radio-flux3.webp) |
+| **[FM 87.5](benchmarks/SHOWCASE.md#radio)** · 3D product render | Seed 140703 |
+| ![Ideogram landscape of a waterfall and a red-roofed house on the Faroe Islands](docs/assets/cliffs-ideogram.webp) | ![FLUX landscape of a waterfall and a red-roofed house on the Faroe Islands](docs/assets/cliffs-flux3.webp) |
+| **[Faroe Islands](benchmarks/SHOWCASE.md#cliffs)** · Landscape | Seed 702988 |
+| ![Ideogram portrait of a passenger in a red windbreaker looking back on a ferry](docs/assets/ferry-ideogram.webp) | ![FLUX portrait of a passenger in a red windbreaker looking back on a ferry](docs/assets/ferry-flux3.webp) |
+| **[Aegean crossing](benchmarks/SHOWCASE.md#ferry)** · Film portrait | Seed 284192 |
+
+<details>
+<summary>Three more pairs · Rice terraces, forest in oils and a mountaineer at dawn</summary>
+
+| Ideogram 4.6 Dev | FLUX.3 Image Klein |
+| :---: | :---: |
+| ![Ideogram landscape of water-filled terraces in northern Vietnam](docs/assets/terraces-ideogram.webp) | ![FLUX landscape of water-filled terraces in northern Vietnam](docs/assets/terraces-flux3.webp) |
+| **[Monsoon light](benchmarks/SHOWCASE.md#terraces)** · Landscape | Seed 410593 |
+| ![Ideogram oil painting of a red fox crossing a log in a forest](docs/assets/forest-ideogram.webp) | ![FLUX oil painting of a red fox crossing a log in a forest](docs/assets/forest-flux3.webp) |
+| **[Forest crossing](benchmarks/SHOWCASE.md#forest)** · Oil on canvas | Seed 215302 |
+| ![Ideogram portrait of a mountaineer in an orange hat at sunrise](docs/assets/summit-ideogram.webp) | ![FLUX portrait of a mountaineer in an orange hat at sunrise](docs/assets/summit-flux3.webp) |
+| **[First light](benchmarks/SHOWCASE.md#summit)** · Alpine portrait | Seed 781923 |
+
+</details>
 
 ## What you can do
+
+![XE Imagen Studio showing the FLUX.3 watercolor, its prompt and model selector](docs/assets/studio.jpg)
 
 | Workspace | Features |
 | --- | --- |
@@ -16,40 +87,15 @@
 | Gallery | Share results, references, recipes, ratings and favorites across devices. Search prompts and tags or opt into visual search with EmbeddingGemma 2 |
 | Server | Serial GPU queue, cancellation and live progress. Keep weights resident across jobs or put the GPU to sleep |
 
-[Layout editor](docs/assets/layout.jpg) · [Shared gallery](docs/assets/gallery.jpg) · [Sample layout](tools/imagegen/poster.json)
-
-## Performance on the B70
-
-**FLUX.3 Image Klein** supports generation up to 4096 × 4096, image editing, up to ten references, layout control and local caption enhancement in both modes. See the [setup and comparison](docs/FLUX3.md) for the optional model files, supported samplers and per-image SSIM. Adaptive transformer caching is available for Ideogram.
-
-### Ideogram 4.6 Dev
-
-![ComfyUI averaged 18.45 s. XE Imagen Quality averaged 8.97 s at 0.9591 SSIM and Speed averaged 5.94 s at 0.9587 SSIM.](docs/assets/performance.svg)
-
-One warm pass per configuration on the same B70, excluding one separate warm-up image. Both XE Imagen modes finished faster than the pinned ComfyUI reference in every measured case. Mean RGB SSIM was similar, but the lettering and composition of individual renders can differ. The lowest scores were **0.8234** in Quality and **0.8452** in Speed on the multilingual tea house prompt. SSIM compares pixels to a reference. It does not evaluate prompt accuracy.
-
-[Per-image measurements, settings and limitations](benchmarks/README.md) · [Raw results](benchmarks/b70.json) · [Workload](benchmarks/jobs.json)
-
-**4096 × 4096** · In a separate [high-resolution comparison](benchmarks/README.md#speed-with-int8-attention), a 12-step portrait took 637.97 s in ComfyUI, 640.43 s in Quality (SSIM 0.9386) and 449.72 s in Speed (SSIM 0.9209). These timings cover one image per mode.
-
-| Mode | Diffusion projections | Typical use |
-| --- | --- | --- |
-| Quality (default) | BF16 | Final renders and comparisons |
-| Speed | INT8 projections and INT8 Q/K attention at 16,384+ positions | Exploring prompts and layouts |
-
-Ideogram Speed offers an optional [adaptive transformer cache](docs/IMAGEGEN-EXPERIMENT.md#experimental-transformer-cache). In [12 matched cases](benchmarks/README.md#adaptive-transformer-cache), Balanced saved 18.2% of generation time with mean SSIM 0.9855 against uncached Speed. Conservative saved 13.9% with mean SSIM 0.9914. Both kept BF16 V and all 12 Euler updates. The cache is off by default.
-
-The [experimental INT8 V path](docs/IMAGEGEN-EXPERIMENT.md#experimental-int8-values) trades additional speed for visible changes at a fixed seed. It is off by default.
-
-Both modes use the same INT8 ConvRot checkpoint. Switching modes does not require the BF16 model download.
+[Layout editor](docs/assets/layout.jpg) · [Shared gallery](docs/assets/gallery.jpg) · [Radio layout](tools/imagegen/radio.json) · [Poster layout](tools/imagegen/poster.json)
 
 ## Get started
 
-This is an experimental **v0.1.0-alpha** for Linux x86-64. The generation path currently checks for the **Intel Arc Pro B70** (PCI device 0xe223). Building kernels for another target does not establish support for that GPU. During the measured CLI batch the highest tracked allocations were 24.65 GiB in Quality and 16.66 GiB in Speed, rounded up. These figures include live engine buffers for this workload. They are not minimum VRAM requirements. Resolution, reference images, input length, persistent sessions, driver allocations and other workloads affect the actual requirement.
+XE Imagen is experimental and targets Linux x86-64. The generation path currently checks for the **Intel Arc Pro B70** (PCI device 0xe223). Building kernels for another target does not establish support for that GPU. During the [earlier Ideogram CLI batch](benchmarks/README.md) the highest tracked allocations were 24.65 GiB in Quality and 16.66 GiB in Speed, rounded up. These figures include live engine buffers for this workload. They are not minimum VRAM requirements. Resolution, reference images, input length, persistent sessions, driver allocations and other workloads affect the actual requirement.
 
-**Model files are separate.** Read the [model agreement](https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/) before obtaining weights. The [quick start](docs/QUICKSTART.md) links each required file and covers runtime packages, offline preparation and the first render.
+**Model files are separate.** Follow the [quick start](docs/QUICKSTART.md) for runtime packages, the base model and tokenizer preparation. Read the [Ideogram model agreement](https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/) and, for FLUX.3, the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) before obtaining weights.
 
-For a ready-made binary, see [Releases](https://github.com/Danmoreng/xe-imagen/releases) or the artifacts of a successful [Linux build](https://github.com/Danmoreng/xe-imagen/actions/workflows/linux.yml). Both archives include Studio. Choose **core** for the generator or **search** for additional visual search support. No models are bundled.
+For a ready-made binary, see [Releases](https://github.com/Danmoreng/xe-imagen/releases) or the artifacts of a successful [Linux build](https://github.com/Danmoreng/xe-imagen/actions/workflows/linux.yml). Both archives include Studio. For both models, use a build that includes `tools/imagegen/flux3-int8.json` or build the current source. Choose **core** for the generator or **search** for additional visual search support. No models are bundled.
 
 ## Build from source
 
@@ -109,6 +155,20 @@ build/xe-imagen plan "$M"
 build/xe-imagen inspect "$M" --prompt 'A blue ceramic teapot in a sunny kitchen' --seed 114
 ```
 
+### Add FLUX.3 Image Klein
+
+Place the [FLUX.3 transformer and Qwen3-VL-4B encoder](docs/QUICKSTART.md#optional-flux3-image-klein) in the same model tree. Both models share the VAE and the prepared tokenizer. Keep the Ideogram manifest as the entry point.
+
+```sh
+test -e "$ROOT/models/flux3-int8.json" || cp tools/imagegen/flux3-int8.json "$ROOT/models/"
+build/xe-imagen verify "$ROOT/models/flux3-int8.json"
+build/xe-imagen generate "$M" @embedded "$ROOT/outputs/first-flux" --model flux3 \
+  --mode speed --width 1536 --height 1024 --seed 140703 \
+  --prompt 'A compact orange radio with a silver antenna on a powder blue studio sweep, 3D product rendering.'
+```
+
+See the [FLUX.3 guide](docs/FLUX3.md) for multi-reference editing, sampler options and the reference cache.
+
 ## Run Studio
 
 Start the native HTTP server on a dedicated GPU. The same executable works from an empty directory when you supply absolute model and output paths.
@@ -127,9 +187,11 @@ The **GPU** menu at the top right shows memory held by XE Imagen in GiB. This ex
 
 ### Using the workspace
 
-![Layout editor with text and object regions on the example concert poster](docs/assets/layout.jpg)
+![Layout editor with boxes around the radio, dial lettering, antenna, strap and teal sphere](docs/assets/layout.jpg)
 
-- **Generate** accepts plain text or an applied layout. Choose Quality or Speed, a sampler, a scheduler and an unsigned seed. A batch increments the seed for each job and wraps at 64 bits. Set **Batch** to send the entire batch in one request. During a render, change your settings and select **Queue** to add another job. The server keeps a separate copy of each request.
+To try this layout, save the [radio JSON](tools/imagegen/radio.json) and import it in **Layout → Import JSON**. Use **Overlay** to display the [FLUX.3 render](docs/assets/radio-flux3.webp) behind the boxes. This example was traced after rendering. The benchmark used the plain caption.
+
+- **Generate** accepts plain text or an applied layout. Choose a model, Quality or Speed, a sampler, a scheduler and an unsigned seed. A batch increments the seed for each job and wraps at 64 bits. Set **Batch** to send the entire batch in one request. During a render, change your settings and select **Queue** to add another job. The server keeps a separate copy of each request.
 - **Resolution** scales both dimensions together in Generate and Layout. The slider keeps the current aspect ratio exact and uses valid multiples of 16 up to 16,777,216 pixels (4096 × 4096 square). Above 4,194,304 pixels, the VAE automatically uses overlapping tiles. Choose another ratio or enter dimensions manually if only one size fits.
 - **Jobs** shows the current operation, pending positions and recent results across all tabs. The button shows the pending count when jobs are waiting. **Stop** cancels the active job at the next safe point. Remove individual waiting jobs or use **Clear pending** to leave the active job running. The Enhance dialog has its own stop button.
 - **Job history** also includes older results from the shared gallery, even after a restart. Choose **View** to load the original prompt, seed, sampler, size, mode and available references. Choose **Layout** to open a working copy of the saved scene, boxes and object links. Older jobs can recover only what was saved. Captions without coordinates get suggested positions.
@@ -146,7 +208,7 @@ Use `--isolate` to run GPU work in a separate instance of the same executable. I
 
 ### Shared gallery and semantic search
 
-![Nine benchmark renders in the shared gallery](docs/assets/gallery.jpg)
+![The seven pairs of Ideogram and FLUX.3 benchmark renders in the shared gallery](docs/assets/gallery.jpg)
 
 Browsers can reuse finished PNGs and thumbnails from their private HTTP cache for seven days. Each render has its own URL. Servers send `no-store` for uploaded references, gallery metadata and job status. Removing a result hides it from the gallery but cannot erase copies already cached on a device. Clear the browser cache to remove those copies on shared devices.
 
@@ -206,16 +268,16 @@ curl -sS http://127.0.0.1:8147/v1/images \
   -d '{"prompt":"A navy book cover with the title ORBIT 42","mode":"speed","seed":"42","width":768,"height":1024}'
 ```
 
-A successful submission returns HTTP 202 and a job ID. Add `"batch": 3` to an image request for three consecutive seeds. Batches larger than one return a `jobs` array with one ID per image. The server accepts or rejects the whole batch. If the queue is full, HTTP 429 indicates that no jobs were added.
+Use `"model":"flux3"` to select FLUX.3 Image Klein. Omitting `model` selects Ideogram. A successful submission returns HTTP 202 and a job ID. Add `"batch": 3` to an image request for three consecutive seeds. Batches larger than one return a `jobs` array with one ID per image. The server accepts or rejects the whole batch. If the queue is full, HTTP 429 indicates that no jobs were added.
 
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | `/health` | Busy and sleep flags, loading and resident modes, native allocation counts, isolation and last error |
-| POST | `/v1/load` | Prepare `{"mode":"speed"}` or `{"mode":"quality"}` while awake |
+| POST | `/v1/load` | Prepare a model and profile while awake, for example `{"model":"flux3","mode":"speed"}` |
 | POST | `/v1/unload` | Release an idle session with `{}`. Preserve the current sleep state |
 | POST | `/v1/sleep` | Release and block GPU work with `{}` |
 | POST | `/v1/wake` | Allow on-demand work with `{}` or preload with a `mode` as above |
-| GET | `/v1/options` | Available modes, samplers, schedulers and supported relationship names |
+| GET | `/v1/options` | Available models, modes, samplers, schedulers and supported relationship names |
 | GET | `/v1/gallery` | Shared image and reference metadata, revision and index status |
 | GET | `/v1/gallery/media/{id}.png`, `/v1/gallery/thumb/{id}.png`, `/v1/gallery/references/{id}.png` | Original, thumbnail or shared upload |
 | POST | `/v1/gallery/search` | Send `{"query":"a red umbrella"}` to rank indexed images by cosine similarity |

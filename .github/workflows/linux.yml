@@ -33,7 +33,8 @@ jobs:
             exit 1
           fi
           node benchmarks/chart.mjs
-          git diff --exit-code -- docs/assets/performance.svg
+          node benchmarks/showcase.mjs
+          git diff --exit-code -- docs/assets/*.svg
       - name: Install build dependencies
         run: |
           sudo apt-get update

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="680" viewBox="0 0 1120 680" role="img" aria-labelledby="title description">
+<title id="title">Time to generate one image</title><desc id="description">Horizontal bars on a shared scale show mean elapsed seconds, including model loading, for ComfyUI and both XE Imagen profiles.</desc>
+<rect width="1120" height="680" fill="#101921" rx="18"/>
+<g font-family="Inter,DejaVu Sans,sans-serif">
+<path fill="#51e1c7" d="M40 31h12v18H40zM55 31h12v6H55zM40 52h12v6H40zM55 40h12v18H55z"/>
+<text x="80" y="52" font-size="21" fill="#f3f6fb" font-weight="700" text-anchor="start">XE Imagen</text>
+<text x="1080" y="51" font-size="17" fill="#bbc9d8" font-weight="500" text-anchor="end">INTEL ARC PRO B70   /   1920 × 1280   /   1280 × 1920</text>
+<text x="40" y="109" font-size="35" fill="#f3f6fb" font-weight="700" text-anchor="start">Time to generate one image</text>
+<text x="40" y="145" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Mean of seven scenes per model · One fresh process per image · Lower is faster</text>
+<path d="M40 171H1080" stroke="#304050"/>
+<text x="40" y="207" font-size="17" fill="#93a5b8" font-weight="400" text-anchor="start">MODEL / MODE</text>
+<text x="328" y="207" font-size="17" fill="#93a5b8" font-weight="400" text-anchor="start">LOAD THROUGH PNG</text>
+<text x="905" y="207" font-size="17" fill="#93a5b8" font-weight="500" text-anchor="end">TIME SAVED</text>
+<text x="1080" y="207" font-size="17" fill="#93a5b8" font-weight="500" text-anchor="end">RGB SSIM</text>
+<text x="40" y="247" font-size="23" fill="#f3f6fb" font-weight="700" text-anchor="start">Ideogram 4.6 Dev</text>
+<text x="328" y="247" font-size="18" fill="#bbc9d8" font-weight="400" text-anchor="start">12 Euler steps</text>
+<text x="60" y="291" font-size="20" fill="#b5c3d1" font-weight="600" text-anchor="start">ComfyUI</text>
+<rect x="328" y="275" width="346" height="16" rx="4" fill="#b5c3d1"/>
+<text x="688" y="291" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">51.18 s</text>
+<text x="905" y="291" font-size="21" fill="#b5c3d1" font-weight="700" text-anchor="end">—</text>
+<text x="1080" y="291" font-size="20" fill="#b5c3d1" font-weight="600" text-anchor="end">Reference</text>
+<text x="60" y="335" font-size="20" fill="#a5baff" font-weight="600" text-anchor="start">Quality</text>
+<rect x="328" y="319" width="248" height="16" rx="4" fill="#a5baff"/>
+<text x="688" y="335" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">36.62 s</text>
+<text x="905" y="335" font-size="21" fill="#a5baff" font-weight="700" text-anchor="end">28.4%</text>
+<text x="1080" y="335" font-size="20" fill="#a5baff" font-weight="600" text-anchor="end">0.9634</text>
+<text x="60" y="379" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="start">Speed</text>
+<rect x="328" y="363" width="179" height="16" rx="4" fill="#51e1c7"/>
+<text x="688" y="379" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">26.53 s</text>
+<text x="905" y="379" font-size="21" fill="#51e1c7" font-weight="700" text-anchor="end">48.2%</text>
+<text x="1080" y="379" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="end">0.9293</text>
+<path d="M40 407H1080" stroke="#304050"/>
+<text x="40" y="453" font-size="23" fill="#f3f6fb" font-weight="700" text-anchor="start">FLUX.3 Image Klein</text>
+<text x="328" y="453" font-size="18" fill="#bbc9d8" font-weight="400" text-anchor="start">16 Euler steps</text>
+<text x="60" y="497" font-size="20" fill="#b5c3d1" font-weight="600" text-anchor="start">ComfyUI</text>
+<rect x="328" y="481" width="242" height="16" rx="4" fill="#b5c3d1"/>
+<text x="688" y="497" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">35.82 s</text>
+<text x="905" y="497" font-size="21" fill="#b5c3d1" font-weight="700" text-anchor="end">—</text>
+<text x="1080" y="497" font-size="20" fill="#b5c3d1" font-weight="600" text-anchor="end">Reference</text>
+<text x="60" y="541" font-size="20" fill="#a5baff" font-weight="600" text-anchor="start">Quality</text>
+<rect x="328" y="525" width="171" height="16" rx="4" fill="#a5baff"/>
+<text x="688" y="541" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">25.27 s</text>
+<text x="905" y="541" font-size="21" fill="#a5baff" font-weight="700" text-anchor="end">29.5%</text>
+<text x="1080" y="541" font-size="20" fill="#a5baff" font-weight="600" text-anchor="end">0.9936</text>
+<text x="60" y="585" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="start">Speed</text>
+<rect x="328" y="569" width="126" height="16" rx="4" fill="#51e1c7"/>
+<text x="688" y="585" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">18.68 s</text>
+<text x="905" y="585" font-size="21" fill="#51e1c7" font-weight="700" text-anchor="end">47.8%</text>
+<text x="1080" y="585" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="end">0.9864</text>
+<path d="M40 613H1080" stroke="#304050"/>
+<text x="40" y="649" font-size="19" fill="#bbc9d8" font-weight="400" text-anchor="start">Time saved and mean SSIM use the ComfyUI results for the same model.</text>
+</g></svg>

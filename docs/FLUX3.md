@@ -2,6 +2,8 @@
 
 The experimental inference path targets the distilled INT8 ConvRot checkpoint on Intel Arc Pro B70. Follow the [quick start](QUICKSTART.md#optional-flux3-image-klein) to install the two additional files and the [manifest](../tools/imagegen/flux3-int8.json). Model files are separate downloads under the provider's terms.
 
+See [seven shared scenes](../benchmarks/SHOWCASE.md) for the latest text-to-image measurements, full prompts and matching Ideogram results.
+
 ## Generate
 
 Select **Generate → Parameters → Model**. The first FLUX job defaults to Euler, 16 steps, Simple and CFG 1. Studio remembers sampler settings separately for each model while switching. Selecting a past job restores its saved model. Existing recipes default to Ideogram.

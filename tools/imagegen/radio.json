@@ -1,0 +1,18 @@
+{
+  "width": 1920,
+  "height": 1280,
+  "high_level_description": "An orange portable radio with a chrome antenna and a cream wrist strap sits beside a teal ceramic sphere. Three-quarter view from slightly above.",
+  "background": "A seamless powder blue studio sweep with soft contact shadows.",
+  "style": "art_style",
+  "art_style": "Retro industrial design",
+  "medium": "3D product rendering",
+  "lighting": "A broad softbox on the left reflects in the smoked glass and silver knobs.",
+  "color_palette": ["#E45D16", "#137C79", "#ACCDDC", "#FFEBCD"],
+  "elements": [
+    {"type":"obj","bbox":[223,255,800,762],"desc":"Compact orange radio with rounded corners, a circular grille on the left and two silver knobs below the display on the right.","color_palette":["#E45D16"]},
+    {"type":"text","text":"FM 87.5","bbox":[409,567,470,684],"desc":"Cream digits on the amber frequency display.","color_palette":["#FFEBCD"]},
+    {"type":"obj","bbox":[511,97,648,190],"desc":"Small glossy teal ceramic sphere.","color_palette":["#137C79"]},
+    {"type":"obj","bbox":[110,670,300,804],"desc":"Short chrome antenna angled up to the right."},
+    {"type":"obj","bbox":[465,638,901,942],"desc":"A braided cream wrist strap loops from the radio onto the table."}
+  ]
+}

@@ -1,5 +1,9 @@
 # Intel Arc Pro B70 comparison
 
+See [seven scenes in Ideogram and FLUX.3](SHOWCASE.md) for the latest paired text-to-image benchmarks. The original warm Ideogram batch follows.
+
+## Ideogram 4.6 Dev · Warm batch
+
 On 13 December 2026 we ran the same ordered batch on one Intel Arc Pro B70. The three configurations used the same Ideogram 4.6 Dev INT8 ConvRot files. Quality expands the diffusion projections to BF16. Speed uses INT8 QKV and feed-forward projections. The baseline uses ComfyUI's BF16 path with PyTorch attention on XPU.
 
 ![Time through PNG and structural similarity by mode](../docs/assets/performance.svg)

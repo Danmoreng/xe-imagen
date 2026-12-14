@@ -1,0 +1,374 @@
+{
+  "date": "2026-12-14",
+  "device": "Intel Arc Pro B70",
+  "xe_imagen": "75bf3387967c1e608708bdf51562c35681b66596",
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "torch": "2.15.0+xpu",
+  "jobs_sha256": "3920768c50282a936d12a45cb015e9c40a3270f7034e030453a2c03a64cdf4d1",
+  "timing": "One fresh process per image, model loading through PNG, verified weights in OS file cache",
+  "sampler": "euler",
+  "cfg": 1,
+  "denoise": 1,
+  "models": {
+    "ideogram": {
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "manifest": "ideogram46-int8.json",
+      "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432"
+    },
+    "flux3": {
+      "steps": 16,
+      "scheduler": "simple",
+      "manifest": "flux3-int8.json",
+      "manifest_sha256": "021489f54a72d5f0f9608bf909578f434262d4c0dad928434ddea0cc039ec87b"
+    }
+  },
+  "results": [
+    {
+      "name": "canal",
+      "seed": 25167,
+      "noise_sha256": "1db7c7f71daf568ff59dae1808c0551d17459d4e12af75b5aa77098b2047ea73",
+      "ideogram": {
+        "tokens": 187,
+        "comfy": {
+          "seconds": 51.1561802,
+          "rgb_sha256": "99062a59d2ca0f9a572c3d43cb89248ba5386f88260ff2ce03e203fd04ee3ff7"
+        },
+        "quality": {
+          "seconds": 36.6776005,
+          "ssim": 0.885095064171,
+          "mae": 9.00906561957,
+          "rgb_sha256": "97dcd1b3f80c0a8045ae880d56b48555421c897bf3aaaf76e7af7538aec7367e"
+        },
+        "speed": {
+          "seconds": 26.5842095,
+          "ssim": 0.859801477908,
+          "mae": 10.402838406,
+          "rgb_sha256": "0921c89612f28d85a7c69b99cd5e9c15c5c88c4bb7c0c4ed9867c002512d94f8"
+        }
+      },
+      "flux3": {
+        "tokens": 240,
+        "comfy": {
+          "seconds": 35.8704784,
+          "rgb_sha256": "6177e5bd1be262372daca630f506ad019cb24b6bfdc8b558afbf066edf037d8f"
+        },
+        "quality": {
+          "seconds": 25.291811,
+          "ssim": 0.993753916454,
+          "mae": 1.14289265951,
+          "rgb_sha256": "2bcc047a1d458a7890c5bc60034e3edc3855e43f480f50f6c48cda0834fd60bc"
+        },
+        "speed": {
+          "seconds": 18.689651,
+          "ssim": 0.986369558464,
+          "mae": 1.9361182997,
+          "rgb_sha256": "c9595ac1a80f4a935381c1459a418e9268b1badc05db68512f7f9e4099349ee0"
+        }
+      }
+    },
+    {
+      "name": "radio",
+      "seed": 140703,
+      "noise_sha256": "8ae16ce1bcba23322ede4e180f5f610c70c9603a87926a2aa553c1291f382293",
+      "ideogram": {
+        "tokens": 204,
+        "comfy": {
+          "seconds": 51.4019689,
+          "rgb_sha256": "1fc80399ea810fa5d78ab2cf7a26b373ee344783d233efe5d44c7ad0c18507da"
+        },
+        "quality": {
+          "seconds": 36.3855217,
+          "ssim": 0.994179415173,
+          "mae": 0.599274359809,
+          "rgb_sha256": "fb89bc8f6ef6d0645598b278f8cf975144af6f4201b0c774565f28d8f0af3d8b"
+        },
+        "speed": {
+          "seconds": 26.1786543,
+          "ssim": 0.985684765967,
+          "mae": 1.3335808648,
+          "rgb_sha256": "ab6d42f79252f7952ac664306df3cf8fdc4584508491fd1cb95063bf5fc69f14"
+        }
+      },
+      "flux3": {
+        "tokens": 240,
+        "comfy": {
+          "seconds": 35.8841615,
+          "rgb_sha256": "18030e773f3ae7dd03ba9cda1be05886d6388762bced73a1c195d7f1899cce68"
+        },
+        "quality": {
+          "seconds": 25.152076,
+          "ssim": 0.989666987325,
+          "mae": 1.25046427409,
+          "rgb_sha256": "5f0df787802e8092fbac4a192a56586daa064c5580db753c567c1372a87a16be"
+        },
+        "speed": {
+          "seconds": 18.532937,
+          "ssim": 0.974439548288,
+          "mae": 2.25082356771,
+          "rgb_sha256": "3f1e2d0b535a21e3600699a8ffd9f79c08b3cda88bdc1376cbee6c904b43361a"
+        }
+      }
+    },
+    {
+      "name": "cliffs",
+      "seed": 702988,
+      "noise_sha256": "542d58f599d12c4c06f32a4d1734dcf491ed9731af5eb503a98e7b8b1f0aedbb",
+      "ideogram": {
+        "tokens": 165,
+        "comfy": {
+          "seconds": 51.1055026,
+          "rgb_sha256": "05163501f50df6429e8aaf7aa97fc4db2dbf668dbca0029bbf9d9d9b02c3b184"
+        },
+        "quality": {
+          "seconds": 36.5825245,
+          "ssim": 0.991169803048,
+          "mae": 1.51399793837,
+          "rgb_sha256": "1c625ab066dfe84bfc0402c3ea92edd95809360665c78697de7c47ed7839aa0e"
+        },
+        "speed": {
+          "seconds": 26.5471159,
+          "ssim": 0.98292090182,
+          "mae": 2.01244696723,
+          "rgb_sha256": "dd45451daf141fc41312918d745fb6267da9fa84590e5f9e0406395d4d079366"
+        }
+      },
+      "flux3": {
+        "tokens": 240,
+        "comfy": {
+          "seconds": 35.8170394,
+          "rgb_sha256": "fb4f5da76fa07385e27128efeea720a8c2960016212234e24ee4355f53a30b23"
+        },
+        "quality": {
+          "seconds": 25.238403,
+          "ssim": 0.994039170173,
+          "mae": 0.881392415365,
+          "rgb_sha256": "f68424261d8ecca0aa097f6f310b0e6d93883d5784c098d598181896d4f0f140"
+        },
+        "speed": {
+          "seconds": 18.698821,
+          "ssim": 0.991600556407,
+          "mae": 1.18782348633,
+          "rgb_sha256": "f53d845f83b751e40cc81f72656ddd9a8d8091bfc0a4875f9172d5719864fee2"
+        }
+      }
+    },
+    {
+      "name": "terraces",
+      "seed": 410593,
+      "noise_sha256": "1d02c24794f982b5e7c22a797a8439d625daa8d37806193b55e1d27fc1e666b2",
+      "ideogram": {
+        "tokens": 176,
+        "comfy": {
+          "seconds": 51.1285703,
+          "rgb_sha256": "45f0608252a54ea939cadd8bc1c064e2ee8a63cd4b6f9c8e6717b11a7c4d1259"
+        },
+        "quality": {
+          "seconds": 36.6358003,
+          "ssim": 0.948759431771,
+          "mae": 4.11458224826,
+          "rgb_sha256": "561e05f280fb51703278808b16e85f606c9f1222a4238ccd4f51dd960ec30a3b"
+        },
+        "speed": {
+          "seconds": 26.6497635,
+          "ssim": 0.933064204651,
+          "mae": 5.29719251845,
+          "rgb_sha256": "93ecd0152ee9adf8b9f6d4449c8a494326ce65abe68988750cf5b5a26af7f7cd"
+        }
+      },
+      "flux3": {
+        "tokens": 240,
+        "comfy": {
+          "seconds": 35.7717898,
+          "rgb_sha256": "50ca37518f64341a6f7d749049a675016ff6be04d344195b054cb239e5586a05"
+        },
+        "quality": {
+          "seconds": 25.261399,
+          "ssim": 0.992647704845,
+          "mae": 1.15121676975,
+          "rgb_sha256": "855a48dd4d5688e4774db47874d4d5e694e8a5d2816c16a5eedcd0187917650e"
+        },
+        "speed": {
+          "seconds": 18.681412,
+          "ssim": 0.982986934554,
+          "mae": 1.86940633138,
+          "rgb_sha256": "ed4908b2b4e707ee780b66b023d1d77287b672ae0b3970bc38afe8a6233ba2b3"
+        }
+      }
+    },
+    {
+      "name": "forest",
+      "seed": 215302,
+      "noise_sha256": "eff3a914fa7e040971ad134c999aa1933be9e13ae81cbde183ce8a44e500e1ee",
+      "ideogram": {
+        "tokens": 178,
+        "comfy": {
+          "seconds": 51.0995095,
+          "rgb_sha256": "9383cbc547892df76b03b615ebf1ba8ef4fd26d04c0e8c4b485d9a2507d004bc"
+        },
+        "quality": {
+          "seconds": 36.6823073,
+          "ssim": 0.988021865265,
+          "mae": 2.13785766602,
+          "rgb_sha256": "536f608915c0a92033d61b09fe7676bf9c9c3459705ae5d9dc8b55a5577457ce"
+        },
+        "speed": {
+          "seconds": 26.5638198,
+          "ssim": 0.98472729097,
+          "mae": 2.56977701823,
+          "rgb_sha256": "e6b070c96ccb5a8b8e62913920cc0862ceb10b207f26ab7a29b81b42d16c6f59"
+        }
+      },
+      "flux3": {
+        "tokens": 240,
+        "comfy": {
+          "seconds": 35.797023,
+          "rgb_sha256": "0efe4b9763722a6f7387b31383d346e366b27322a9b7ce340b019818d0e4b82a"
+        },
+        "quality": {
+          "seconds": 25.377504,
+          "ssim": 0.995385053532,
+          "mae": 0.914544406467,
+          "rgb_sha256": "4d77f7b37c4aaf68871483f480399bef3bf244e9f62bd392db07cdff092289c2"
+        },
+        "speed": {
+          "seconds": 18.738433,
+          "ssim": 0.993440914978,
+          "mae": 1.19855400933,
+          "rgb_sha256": "cbb1a6eeb030a2722bfc55b76bc20d6b5d718a92ab52a13f1fa2ad7c2e908038"
+        }
+      }
+    },
+    {
+      "name": "ferry",
+      "seed": 284192,
+      "noise_sha256": "15fedc8194021ae9aa5bf28e1b7868138462fe556dfcfa77d865bf153a43850e",
+      "ideogram": {
+        "tokens": 203,
+        "comfy": {
+          "seconds": 51.2597398,
+          "rgb_sha256": "16d1f4fb643699f5e659d1c4d3a5976d6e2b0b5dfaf0b43c6438a586c0a2946d"
+        },
+        "quality": {
+          "seconds": 36.7167956,
+          "ssim": 0.969383015018,
+          "mae": 2.70501898872,
+          "rgb_sha256": "ae2133fb8b501c54dde67cdd30c46ce8e6232220d3bd62c0d74e0da56c1bf827"
+        },
+        "speed": {
+          "seconds": 26.6574731,
+          "ssim": 0.965468986647,
+          "mae": 2.90845269097,
+          "rgb_sha256": "5d3a0e8b65c57632c00a4f5d19f5dd12ad9e2984a2785dc9a5619793559dd33e"
+        }
+      },
+      "flux3": {
+        "tokens": 240,
+        "comfy": {
+          "seconds": 35.757285,
+          "rgb_sha256": "5c4a0bf2e4453187791c636ea908291fbb36596d634cefb32af45e82a7a27760"
+        },
+        "quality": {
+          "seconds": 25.275913,
+          "ssim": 0.994445484998,
+          "mae": 0.839330512153,
+          "rgb_sha256": "6dbdeaacc834bbd7e3c60107e51fc4a80b29aa73f9469b34a71608ad7d280877"
+        },
+        "speed": {
+          "seconds": 18.699451,
+          "ssim": 0.98100086526,
+          "mae": 1.76255683051,
+          "rgb_sha256": "d3d2bb4a5e2cadd1edb24fb780e228bdfb32c32e5d8b4acd84412ef083a20876"
+        }
+      }
+    },
+    {
+      "name": "summit",
+      "seed": 781923,
+      "noise_sha256": "4959df23366f2a9ec1b120d7f33dcbef82013eff68f5d4734b3b80f6fd182602",
+      "ideogram": {
+        "tokens": 189,
+        "comfy": {
+          "seconds": 51.0812507,
+          "rgb_sha256": "0a309936f15c6aae3ba9160b394a92abf4694003e63f34264f6c2cfa4494a1dd"
+        },
+        "quality": {
+          "seconds": 36.651139,
+          "ssim": 0.966988255181,
+          "mae": 2.73614203559,
+          "rgb_sha256": "a01f069b10b0ea726ecc554c57d82953c04ccd94cf1513304eddda8812ecbe7d"
+        },
+        "speed": {
+          "seconds": 26.5147196,
+          "ssim": 0.793681041275,
+          "mae": 15.1125236003,
+          "rgb_sha256": "f61bc390c9283be08ceccbd7d348352f0f98e5174b016c61e7486e58cccad33c"
+        }
+      },
+      "flux3": {
+        "tokens": 240,
+        "comfy": {
+          "seconds": 35.8078128,
+          "rgb_sha256": "d78c5c06b2a181bb23088ec608be9c8117482305bbab3961090884ebf79c7e43"
+        },
+        "quality": {
+          "seconds": 25.27366,
+          "ssim": 0.995361086801,
+          "mae": 0.690604654948,
+          "rgb_sha256": "a060c5f746bee5101e0b3563ba8b46b8bf81c380232b721f3834e28acf3cc97b"
+        },
+        "speed": {
+          "seconds": 18.703667,
+          "ssim": 0.99461741329,
+          "mae": 0.80269124349,
+          "rgb_sha256": "fe0966e9d25b38486e9c64553e21697586f065aaa176a1ea66be3b5d8ba85b59"
+        }
+      }
+    }
+  ],
+  "comfy_args": [
+    "--offline",
+    "--disable-all-custom-nodes",
+    "--disable-metadata",
+    "--cache-none",
+    "--disable-async-offload",
+    "--disable-pinned-memory",
+    "--disable-dynamic-vram",
+    "--bf16-text-enc",
+    "--bf16-unet",
+    "--bf16-vae",
+    "--use-pytorch-cross-attention",
+    "--reserve-vram",
+    "2"
+  ],
+  "ideogram_controls": [
+    {
+      "name": "canal",
+      "first_comfy_s": 72.62160844300524,
+      "first_clip_load_s": 14.392085406994738,
+      "second_comfy_s": 51.15618024500145,
+      "second_clip_load_s": 1.516094874998089,
+      "comfy_repeat_ssim": 0.860479724701,
+      "first_rgb_sha256": "52cd6b95dcf1de6cd581c9666c5010f21a5d91137186e563a181e70b06a72180",
+      "second_rgb_sha256": "99062a59d2ca0f9a572c3d43cb89248ba5386f88260ff2ce03e203fd04ee3ff7",
+      "matching_native_hashes": {
+        "quality": true,
+        "speed": true
+      }
+    },
+    {
+      "name": "ferry",
+      "first_comfy_s": 52.479656003000855,
+      "first_clip_load_s": 2.5644500109992805,
+      "second_comfy_s": 51.25973983400036,
+      "second_clip_load_s": 1.5064836569945328,
+      "comfy_repeat_ssim": 0.980068472143,
+      "first_rgb_sha256": "1e5055da627a1e453a55bd432b71683c1949d8212b287565ca7e18394293bea3",
+      "second_rgb_sha256": "16d1f4fb643699f5e659d1c4d3a5976d6e2b0b5dfaf0b43c6438a586c0a2946d",
+      "matching_native_hashes": {
+        "quality": true,
+        "speed": true
+      }
+    }
+  ]
+}
