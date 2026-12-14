@@ -76,6 +76,26 @@ try {
     }
     const fast = await renderFlux('speed', false)
     assert(fast.equals(await renderFlux('speed', true)))
+    const reference = fast.toString('base64')
+    const edit = { ...input, model:'flux3', reference_png: [reference,reference] }
+    const a = await call('/v1/images', edit, 202)
+    const result = await waitFor(a.id, j => j.state === 'complete')
+    assert(result.conditioning_reused)
+    assert.equal(result.reference_rows, 2 * 48 * 48)
+    assert.equal(result.transformer_blocks, 43 * input.steps)
+    assert.equal(result.vae_cache_hits,1)
+    const mask = await call('/v1/images', {...edit, reference_png:reference, init_png:reference,
+      denoise:0.5, noise_mask_png:reference, snapback:true, mask_channel:'red'},202)
+    const painted = await waitFor(mask.id, j => j.state === 'complete')
+    assert.equal(painted.reference_rows,48 * 48)
+    const {prompt, ...layout} = edit
+    const moved = await call('/v1/images', {...layout,structured:{high_level_description:prompt,
+      elements:[{desc:'blue vase',crop:[100,100,800,400],bbox:[100,500,800,800],reference_index:1}]}},202)
+    await waitFor(moved.id, j => j.state === 'complete')
+    const expand = await call('/v1/expand', {prompt:'Make the vase blue.', reference_png:reference,
+      mode:'speed',model:'flux3'},202)
+    const caption = await waitFor(expand.id, j => j.state === 'complete')
+    assert(caption.caption.trim().length > 10 && !caption.caption.trim().startsWith('{'))
     await renderFlux('quality', false)
     await call('/v1/unload', {})
     const ready = await call('/v1/load', {model:'flux3', mode:'speed'})

@@ -7,6 +7,7 @@ import {
   addReference,
   createMode,
   editingLayout,
+  flux,
   deleteReference,
   draft,
   error,
@@ -22,7 +23,13 @@ import {
   type ReferenceImage,
 } from './desk';
 
-const promptReferenceHint = computed(() => st('First picture is the edit target. Tap a thumbnail to insert its label.'));
+const limit = computed(() => flux.value ? 10 : 16)
+function insertLabel(index: number) {
+  if (!flux.value) return emit('insert', `<Picture ${index + 1}>`)
+  if (draft.init && index === 0) return emit('insert', 'the starting image')
+  emit('insert', `<ref_image_${index - Number(draft.init)}>`)
+}
+const promptReferenceHint = computed(() => flux.value ? 'Tap a picture to insert its FLUX label. Large references are scaled to fit.' : st('First picture is the edit target. Tap a thumbnail to insert its label.'));
 const emit = defineEmits<{ insert: [text: string] }>();
 const input = ref<HTMLInputElement | null>(null),
   picker = ref<HTMLDialogElement | null>(null);
@@ -105,11 +112,11 @@ async function removeUpload(reference: ReferenceImage) {
           {{ st('Edit') }}
         </button>
       </div>
-      <span class="desk-reference-count">{{ draft.referenceIds.length }} / 16</span>
+      <span class="desk-reference-count">{{ draft.referenceIds.length }} / {{ limit }}</span>
       <button
         type="button"
         class="desk-text-button"
-        :disabled="uploading || draft.referenceIds.length >= 16"
+        :disabled="uploading || draft.referenceIds.length >= limit"
         title="Upload to the shared server library"
         @click="input?.click()"
       >
@@ -142,7 +149,7 @@ async function removeUpload(reference: ReferenceImage) {
               ? `${reference.name} · ${reference.width} × ${reference.height}`
               : st('Missing reference — remove or upload again')
           "
-          @click="emit('insert', `<Picture ${index + 1}>`)"
+          @click="insertLabel(index)"
         >
           <img v-if="reference" :src="referenceMedia(reference)" alt="" /><span
             v-else

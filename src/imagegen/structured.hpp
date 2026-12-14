@@ -12,4 +12,6 @@ namespace xe2::imagegen {
 // are ordered from background to foreground. UTF-8 output is a model input.
 std::string structured_prompt(const JsonVal& spec);
 
+std::string flux_prompt(const JsonVal& spec, size_t references);
+
 } // namespace xe2::imagegen

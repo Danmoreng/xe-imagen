@@ -264,6 +264,10 @@ MagicOptions magic_options(int count, char** args) {
         const std::string value = args[++i];
         require(key == "--image" || seen.insert(key).second, "duplicate " + key);
         if (key == "--prompt") options.prompt = value;
+        else if (key == "--model") {
+            require(value == "flux3" || value == "ideogram", "unknown caption model");
+            options.flux_caption = value == "flux3";
+        }
         else if (key == "--text-precision") options.text_precision = value;
         else if (key == "--draft") options.draft = value;
         else if (key == "--dflash") {
@@ -284,6 +288,11 @@ MagicOptions magic_options(int count, char** args) {
             require(!value.empty(), "empty image path");
             options.images.emplace_back(value);
         } else throw std::invalid_argument("Magic Prompt: unknown option " + key);
+    }
+    if (options.flux_caption) {
+        require(options.images.size() <= 10 && options.dflash.empty(), "FLUX.3 uses up to ten images and no DFlash");
+        if (!seen.contains("--max-length")) options.max_length = 420;
+        if (!seen.contains("--temperature")) options.temperature = 0;
     }
     require(seen.contains("--prompt") != seen.contains("--prompt-file"), "choose --prompt or --prompt-file");
     require(!seen.contains("--draft-tokens") || options.draft_tokens==options.window(),
@@ -326,6 +335,23 @@ std::string magic_caption(const std::filesystem::path& tokenizer_dir, const Magi
                           std::span<const Image> images, const MagicGenerate& generate) {
     if (options.relationship) return describe_relationship(options, generate);
     if (options.grounding) return ground_regions(options, images, generate);
+    if (options.flux_caption) {
+        require(options.prompt.find("<|") == std::string::npos, "reserved chat delimiter");
+        std::string chat = "<|im_start|>system\nWrite one detailed English image caption for FLUX.3, "
+            "under 180 words. Return only plain prose. Preserve the requested composition, names, "
+            "counts, colors, style and exact visible lettering in its original language. Describe "
+            "specific subjects, relative positions, lighting, textures and background. "
+            "For a single edit, give a direct instruction to make the specified changes. Name what "
+            "stays unchanged. For a new composition, specify the main subject first and distinguish "
+            "subject sources from style sources. Refer to inputs by content or ordinal in prose. "
+            "Use no markup, coordinates or image tags. Never invent additional lettering."
+            "<|im_end|>\n<|im_start|>user\n";
+        for (size_t i = 0; i < images.size(); ++i)
+            chat += "<ref_image_" + std::to_string(i) + "><|vision_start|><|image_pad|><|vision_end|>\n";
+        auto result = generate(chat + options.prompt + "<|im_end|>\n<|im_start|>assistant\n");
+        require(result.find_first_not_of(" \t\n\r") != result.npos, "empty caption");
+        return result;
+    }
     const auto data = read_text(tokenizer_dir / "ideogram46-magic.json");
     const auto bytes = reinterpret_cast<const std::uint8_t*>(data.data());
     require(sha256_hex(sha256_bytes({bytes, data.size()})) ==

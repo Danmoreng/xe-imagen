@@ -38,6 +38,12 @@ void test_vae_tiles() {
             for (auto v : coverage) check(std::abs(v-1)<1e-6f, "VAE overlap brightness");
         }
     };
+    for (int w=2064; w<=4096; w+=16) {
+        VaeTiles grid(w,4096,true);
+        check(grid.capacity <= VaeTiles::full_pixels, "bounded wide VAE frame");
+        verify(grid.x,w);
+        verify(grid.y,4096);
+    }
     for (auto [w,h] : {std::pair{4096,4096}, {8192,2048}, {2064,2048}, {1536,6144}, {3024,3312}}) {
         VaeTiles grid(w,h);
         check(grid.capacity <= 1536*1536, "bounded VAE frame");

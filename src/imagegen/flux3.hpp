@@ -3,6 +3,7 @@
 
 #include "condition.hpp"
 #include "decoder.hpp"
+#include "edit.hpp"
 #include "progress.hpp"
 #include "request.hpp"
 #include "vae_tiles.hpp"
@@ -10,11 +11,11 @@
 
 namespace xe2::imagegen {
 // The image and caption streams share a 3072-wide residual. The early
-// blocks have independent weights. Joint blocks use two modulation spans.
+// blocks have independent weights. Joint blocks use separate image, reference and caption modulation spans.
 struct FluxState {
     using Word = uint16_t;
     static constexpr int d = 3072, f = 9216, heads = 24;
-    static constexpr int max_text = 2048, max_rows = 16384 + max_text;
+    static constexpr int max_text = 2048, max_rows = 65536 + 40960 + max_text;
     struct Linear {
         Word *w{};
         void *scales{};
@@ -35,9 +36,13 @@ struct FluxState {
     std::optional<Decoder> decoder;
     std::vector<int64_t> previous;
     std::string encoder_mode;
+    LastVaeInput vae_input;
+    Linear ref_in, early_ref, joint_ref;
+    Word *ref_input;
+    int nr = 0;
     Linear text_in, image_in, time0, time1, target0, target1, early_img, early_txt, joint_img, joint_txt,
         final_mod, final_out;
-    std::array<Block, 5> text_blocks, image_blocks;
+    std::array<Block, 5> text_blocks, image_blocks, ref_blocks;
     std::array<Block, 28> joint_blocks;
     Word *projected, *x, *up = nullptr, *tmp, *a, *gu, *attn, *caption, *text, *time, *vec, *target, *mod,
                          *mods, *input;
@@ -99,9 +104,9 @@ struct FluxState {
     }
     FluxState(const std::filesystem::path &root, const JsonVal &doc, const std::string &kernels,
               std::vector<std::string> key, bool fast)
-        : identity(std::move(key)), gpu(max_rows, kernels), rt(gpu.l0_), speed(fast) {
+        : identity(std::move(key)), gpu(max_rows, kernels, d), rt(gpu.l0_), speed(fast) {
         const auto &profile = doc.at("profile");
-        const auto budget = (speed ? 18ULL : 22ULL) << 30;
+        const auto budget = (speed ? 23ULL : 27ULL) << 30;
         check(rt.device_id_ == 0xe223 && rt.total_vram_bytes_ >= budget + profile.at("reserve_bytes").i64 &&
                   rt.max_alloc_bytes_ >= (2ULL << 30),
               "FLUX.3 requires a B70 with enough available memory");
@@ -129,6 +134,9 @@ struct FluxState {
         scales = rt.alloc_device(max_rows * 4);
         flow = dit.has("ref_time_in.in_layer.weight");
         text_in = matrix("txt_in", d, 20480);
+        ref_in = matrix("emb_in.image_cond", d, 128);
+        early_ref = matrix("early_stream_modulations.image_cond.lin", 3 * d, d);
+        joint_ref = matrix("single_stream_modulations.image_cond.lin", 3 * d, d);
         image_in = matrix("emb_in.image", d, 128);
         time0 = matrix("time_in.in_layer", d, 256);
         time1 = matrix("time_in.out_layer", d, d);
@@ -143,6 +151,7 @@ struct FluxState {
         final_mod = matrix("final_layer.image.adaLN_modulation.1", 2 * d, d);
         final_out = matrix("final_layer.image.linear", 128, d);
         for (int i = 0; i < 5; i++) {
+            load(ref_blocks[i], "content_mode_blocks.image_cond." + std::to_string(i));
             load(image_blocks[i], "content_mode_blocks.image." + std::to_string(i));
             load(text_blocks[i], "txt_mode_blocks." + std::to_string(i));
         }
@@ -158,9 +167,9 @@ struct FluxState {
         rt.sync();
         x = gpu.h;
         a = gpu.a;
-        tmp = words(max_rows * d);
+        tmp = gpu.qkv; // Reuse after attention has finished reading QKV.
         gu = words(max_rows * f);
-        attn = words(max_rows * d);
+        attn = tmp + max_rows * d;
         input = words(max_rows * 128);
         text = words(max_text * d);
         caption = words(max_text * 20480);
@@ -170,7 +179,8 @@ struct FluxState {
         vec = words(d * 2);
         target = words(d);
         mod = words(3 * d);
-        mods = words(6 * d);
+        mods = words(9 * d);
+        ref_input = words(40960 * 128);
         rope = static_cast<float *>(rt.alloc_device(max_rows * 128 * 4));
         decoder.emplace(gpu, vae, VaeTiles(2048, 2048).capacity);
         decoder->preload();
@@ -196,8 +206,8 @@ struct FluxState {
             rt.launch(gpu.mm, w.n / 64, (m + 63) / 64, 1, 128, 1, 1, in, w.w, out, m, w.n, w.k);
     }
     void block(const Block &b, Word *state, int n, int split, const Word *mi, const Word *mt,
-               const float *pos) {
-        rt.launch(norm, n, 1, 1, 256, 1, 1, state, mi, mt, a, split);
+               const float *pos, int refs = 0) {
+        rt.launch(norm, n, 1, 1, 256, 1, 1, state, mi, mt, a, split, mods + 6 * d, split + refs);
         project(b.qkv, a, gpu.qkv, n);
         rt.launch(qk, 48, n, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos);
         if (b.gu.scales && b.qkv.scales) {
@@ -217,26 +227,38 @@ struct FluxState {
         rt.launch(attention, (n + 127) / 128, heads, 1, 256, 1, 1, gpu.qkv, a, n);
         project(b.attn, a, attn, n);
         project(b.down, gu, tmp, n);
-        rt.launch(add, n * d / 256, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, split);
+        rt.launch(add, n * d / 256, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, split, mods + 6 * d, split + refs);
         ++blocks;
     }
 
-    bool prepare(const std::vector<int64_t> &ids, const Request &job) {
+    bool prepare(const std::vector<int64_t> &ids, const Request &job, const ReferenceTokens &refs) {
         rows = job.sampling.width * job.sampling.height / 256;
         nt = int(ids.size());
-        check(nt <= max_text && rows + nt <= max_rows, "FLUX.3 context exceeds device capacity");
-        const int width = job.sampling.width / 16;
-        std::vector<float> positions((rows + nt) * 128);
-        for (int r = 0; r < rows + nt; r++) {
-            float axes[]{0, r < rows ? (r / width) * .5f : 0, r < rows ? (r % width) * .5f : 0,
-                         r < rows ? 0.f : float(r - rows)};
+        nr = refs.rows();
+        check(nt <= max_text && nr <= 40960 && rows + nr + nt <= max_rows, "FLUX.3 context exceeds device capacity");
+        std::vector<float> positions((rows + nr + nt) * 128);
+        std::array<double,16> frequencies;
+        for (int j = 0; j < 16; ++j) frequencies[j] = std::pow(10000., -j / 16.);
+        int r = 0;
+        auto position = [&](int y, int x, int index) {
+            float axes[]{0, y * .5f, x * .5f, float(index)};
             for (int j = 0; j < 64; j++) {
-                const double angle = axes[j / 16] * std::pow(10000., -(j % 16) / 16.);
+                const double angle = axes[j / 16] * frequencies[j % 16];
                 positions[r * 128 + 2 * j] = std::cos(angle);
                 positions[r * 128 + 2 * j + 1] = std::sin(angle);
             }
-        }
+            ++r;
+        };
+        auto grid = [&](int h, int w, int index) {
+            for (int y = 0; y < h; ++y)
+                for (int col = 0; col < w; ++col) position(y, col, index);
+        };
+        grid(job.sampling.height / 16, job.sampling.width / 16, 0);
+        int index = -1;
+        for (const auto &[h,w] : refs.grids) grid(h,w,index--);
+        for (int i = 0; i < nt; ++i) position(0,0,i);
         L0Runtime::DmaUnwindGuard guard(rt);
+        if (nr) rt.h2d(ref_input, refs.features.data(), refs.features.size() * 2);
         rt.h2d(rope, positions.data(), positions.size() * 4);
         rt.sync();
         if (ids == previous && encoder_mode == job.encoder_mode) return true;
@@ -290,18 +312,25 @@ struct FluxState {
         project(early_txt, vec + d, mod, 1);
         rt.d2d(text, projected, nt * d * 2);
         for (auto &b : text_blocks)
-            block(b, text, nt, nt, mod, mod, rope + rows * 128);
+            block(b, text, nt, nt, mod, mod, rope + (rows + nr) * 128);
+        if (nr) {
+            project(early_ref, vec + d, mod, 1);
+            project(ref_in, ref_input, x + rows * d, nr);
+            for (auto &b : ref_blocks)
+                block(b, x + rows * d, nr, nr, mod, mod, rope + rows * 128);
+            project(joint_ref, vec + d, mods + 6 * d, 1);
+        }
         project(early_img, vec, mod, 1);
         project(image_in, input, x, rows);
         for (auto &b : image_blocks)
             block(b, x, rows, rows, mod, mod, rope);
-        rt.d2d(x + rows * d, text, nt * d * 2);
+        rt.d2d(x + (rows + nr) * d, text, nt * d * 2);
         project(joint_img, vec, mods, 1);
         project(joint_txt, vec + d, mods + 3 * d, 1);
         for (auto &b : joint_blocks)
-            block(b, x, rows + nt, rows, mods, mods + 3 * d, rope);
+            block(b, x, rows + nr + nt, rows, mods, mods + 3 * d, rope, nr);
         project(final_mod, vec, mod, 1);
-        rt.launch(norm, rows, 1, 1, 256, 1, 1, x, mod, mod, a, rows);
+        rt.launch(norm, rows, 1, 1, 256, 1, 1, x, mod, mod, a, rows, mod, rows);
         project(final_out, a, input, rows);
     }
     void run_euler(const SamplingPlan &plan, std::span<float> z, size_t count, std::vector<double> &times) {

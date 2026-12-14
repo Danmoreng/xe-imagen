@@ -159,11 +159,11 @@ namespace {
 // The VAE uses 32-channel NHWC latents at 1/8 scale. Only the VAE is
 // spatially partitioned. The transformer always sees the full image.
 template<class T, class Run>
-std::vector<uint16_t> tiled_vae(std::span<const T> input, int w, int h, int capacity, Run run) {
+std::vector<uint16_t> tiled_vae(std::span<const T> input, int w, int h, int capacity, Run run, bool wide = false) {
     constexpr bool decode = std::is_same_v<T,uint16_t>;
     constexpr int in_scale = decode ? 8 : 1, out_scale = decode ? 1 : 8;
     constexpr int in_c = decode ? 32 : 3, out_c = decode ? 3 : 32;
-    const VaeTiles grid(w,h);
+    const VaeTiles grid(w,h,wide);
     if (input.size()!=size_t(w/in_scale)*(h/in_scale)*in_c || grid.capacity>capacity)
         throw std::invalid_argument("invalid VAE input or workspace");
     if (grid.count()==1) return run(input,w,h);
@@ -198,10 +198,10 @@ std::vector<uint16_t> tiled_vae(std::span<const T> input, int w, int h, int capa
 }
 } // namespace
 
-std::vector<uint16_t> Decoder::decode(std::span<const Word> input, int w, int height) {
+std::vector<uint16_t> Decoder::decode(std::span<const Word> input, int w, int height, bool wide) {
     return tiled_vae(input,w,height,capacity,[&](auto data,int width,int hgt) {
         return decode_tile(data,width,hgt);
-    });
+    },wide);
 }
 
 std::vector<uint16_t> Decoder::encode_rgb(std::span<const float> input, int w, int height) {

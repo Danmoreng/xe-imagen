@@ -91,6 +91,7 @@ PromptTokenizer prompt_tokenizer(const fs::path& dir) {
 
 struct Format {
     std::array<float,128> scale, shift;
+    Format() { scale.fill(1); shift.fill(0); }
     explicit Format(const fs::path& path) {
         const auto data = read_input(path/"ideogram46-format.f32");
         check(data.size() == 1024 && hash_bytes(data.data(),data.size()) ==
@@ -128,23 +129,31 @@ struct Workspace {
         adaptive |= r.cache_threshold > 0;
         cache_middle |= !r.reuse_steps.empty() || adaptive;
         auto& o = r.sampling;
+        const bool flux = r.model == "flux3";
         int ref_count = 0;
         auto inspect = [&](const fs::path& path, bool init) {
             const auto im = load_image(path);
             int w = im.width/16*16, h = im.height/16*16;
             if (r.auto_size && (init || (!ref_count && r.init.empty()))) {
-                o.width = init ? w : w/32*32;
-                o.height = init ? h : h/32*32;
+                o.width = (init || flux) ? w : w/32*32;
+                o.height = (init || flux) ? h : h/32*32;
             }
             if (!init) {
                 include_image(w,h);
-                ref_count += ((w+31)/32)*((h+31)/32);
+                if (flux) (void)IdeogramGeometry(w,h);
+                ref_count += flux ? w*h/256 : ((w+31)/32)*((h+31)/32);
             }
         };
         if (!r.init.empty()) inspect(r.init,true);
         for (const auto& path : r.reference) inspect(path,false);
         if (!r.noise_mask.empty()) (void)load_image(r.noise_mask);
         if (!r.mask.empty()) (void)load_image(r.mask);
+        if (flux) {
+            (void)IdeogramGeometry(o.width,o.height);
+            check(o.width <= 4096 && o.height <= 4096, "FLUX.3 output exceeds 4096 per side");
+            r.resize_references = ref_count > 40960;
+            return;
+        }
         if (r.auto_size) r.schedule = make_sampling_plan(o);
         const auto shape = IdeogramGeometry(o.width,o.height);
         include_image(o.width,o.height);
@@ -191,8 +200,12 @@ struct EncodedImages {
         for (const auto& file : r.reference) {
             auto im = load_image(file);
             auto crop = center_crop(im);
+            if (r.resize_references) {
+                auto [w,h] = flux_reference_size(crop.width,crop.height,r.reference.size());
+                if (w != crop.width || h != crop.height) crop = resize_image(crop,h,w);
+            }
             const auto& z = cache.get(crop,encode_one);
-            refs.append(z,crop.width,crop.height);
+            refs.append(z,crop.width,crop.height,r.model=="flux3");
             if (file == r.init && crop.width == o.width && crop.height == o.height) init = z;
             if (first.rgb.empty()) first = std::move(im);
         }
@@ -706,6 +719,7 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
     bool speed = jobs.front().mode == "speed";
     for (auto &job : jobs) {
         if (preload) break;
+        Workspace{}.include(job);
         auto ids = tokenizer.tokenize(job.prompt);
         check(std::find(ids.begin(), ids.end(), 151643) == ids.end(), "unexpected padding token");
         ids.resize((ids.size() + 79) / 80 * 80, 151643);
@@ -757,24 +771,47 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
         auto &ids = inputs[j];
         auto up = (j || reused) ? s.rt.image_h2d_bytes_ : 0;
         ObserveJob::report(Phase::encoding);
-        const bool hit = s.prepare(ids, job);
+        EncodedImages images;
+        const auto hits = s.vae_input.hits;
+        images.prepare(job, *s.decoder, s.vae, Format{}, s.vae_input);
+        const bool hit = s.prepare(ids, job, images.refs);
         const auto enc = elapsed_ms(start);
         auto draw = noise(job.seed, s.rows * 128);
         auto z = pack_comfy(draw, s.rows);
         const auto &plan = job.schedule;
-        for (float &v : z)
-            v *= plan.sigmas.front();
+        const float initial = plan.sigmas.front();
+        Latent preserved, masked;
+        if (!images.mask.empty()) {
+            preserved = z;
+            masked.resize(z.size());
+        }
+        for (size_t k = 0; k < z.size(); ++k)
+            z[k] = initial * z[k] + (images.init.empty() ? 0.f : (1 - initial) * images.init[k]);
         auto sampling = Clock::now();
         s.blocks = 0;
         auto count = sample_count ? sample_count : plan.eval_sigmas.size();
         ObserveJob::report(Phase::sampling, 0, count);
         s.timesteps(plan);
         std::vector<double> times;
-        if (plan.sampler == "euler") {
+        if (plan.sampler == "euler" && masked.empty()) {
             s.run_euler(plan, z, count, times);
         } else {
             integrate(plan, z, job.seed, [&](size_t i, std::span<const float> in, std::span<float> out) {
-                s.host_step(i, in, out);
+                if (masked.empty()) {
+                    s.host_step(i, in, out);
+                } else {
+                    const float sigma = plan.eval_sigmas[i];
+                    for (size_t k = 0; k < in.size(); ++k) {
+                        const float m = images.mask[k/128];
+                        masked[k] = m*in[k] + (1-m)*(sigma*preserved[k]+(1-sigma)*images.init[k]);
+                    }
+                    s.host_step(i, masked, out);
+                    for (size_t k = 0; k < in.size(); ++k) {
+                        const float m = images.mask[k/128];
+                        const float clean = m*(masked[k]+sigma*out[k]) + (1-m)*images.init[k];
+                        out[k] = (clean-in[k])/sigma;
+                    }
+                }
                 ObserveJob::report(Phase::sampling, i + 1, count);
             });
         }
@@ -790,11 +827,17 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
         std::array<float, 128> scale{}, shift{};
         scale.fill(1);
         auto pixels =
-            s.decoder->decode(unpack_vae(z, s.vae, scale, shift, o.width, o.height), o.width, o.height);
+            s.decoder->decode(unpack_vae(z, s.vae, scale, shift, o.width, o.height), o.width, o.height, true);
         auto image = decoder_image(pixels, o.height, o.width);
         auto decode_ms = elapsed_ms(decode);
         ObserveJob::report(Phase::saving);
         const auto stem = std::to_string(j) + "-" + job.name;
+        if (job.use_snapback) {
+            Mask mask;
+            if (job.save_raw) save_png(output/(stem+"-raw.png"),image);
+            if (!job.mask.empty()) mask = image_mask(load_image(job.mask),job.channel);
+            image = snapback(image,images.first,job.snap,job.mask.empty() ? nullptr : &mask);
+        }
         save_png(output / (stem + ".png"), image);
         std::ostringstream row;
         row << '{' << describe(job, ids, {}, draw) << std::boolalpha
@@ -805,7 +848,9 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
             << ",\"denoise_ms\":" << denoise << ",\"decode_ms\":" << decode_ms
             << ",\"h2d_bytes\":" << s.rt.image_h2d_bytes_ - up
             << ",\"encoder_cached_bytes\":" << s.encoder_bytes
-            << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1"
+            << ",\"reference_rows\":" << s.nr << ",\"references_scaled\":" << job.resize_references
+            << ",\"vae_cache_hits\":" << s.vae_input.hits-hits
+            << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":" << VaeTiles(o.width,o.height,true).count()
             << ",\"vae_workspace_pixels\":" << VaeTiles::full_pixels
             << ",\"peak_device_bytes\":" << s.rt.image_peak_bytes_ << ",\"transformer_blocks\":" << s.blocks
             << ",\"denoiser_calls\":" << count << '}';
@@ -827,7 +872,7 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
     if (sample_count) {
         const auto& job = jobs.front();
         check(jobs.size()==1 && !persistent && !preload && !preview && job.magic_lora.empty() &&
-              job.reference.empty() && job.init.empty() && job.noise_mask.empty() &&
+              (job.model=="flux3" || job.reference.empty()) && job.init.empty() && job.noise_mask.empty() &&
               job.schedule.sampler=="euler" && !job.needs_negative(),
               "bench-sampling requires one text-to-image Euler job at CFG 1");
         check(sample_count<=job.schedule.eval_sigmas.size(),"sampling count exceeds the schedule");

@@ -489,18 +489,18 @@ onUnmounted(() => {
               <div class="desk-prompt-toolbar">
                 <label for="prompt">{{ draft.structured ? 'Layout' : 'Prompt' }}</label>
                 <div class="desk-toolbar-actions">
-                  <button v-if="!flux" type="button" class="desk-enhance-button" @click="designPrompt">
+                  <button type="button" class="desk-enhance-button" @click="designPrompt">
                     <Icon name="layout" />{{ draft.structured ? 'Edit layout' : 'Design layout' }}
                   </button>
                   <template v-if="!draft.structured">
                     <button
-                      v-if="options.magic_prompt && !flux"
+                      v-if="options.magic_prompt || flux"
                       type="button"
                       class="desk-enhance-button"
                       :disabled="
                         gpuBlocked || !connected || busy || uploading || !draft.prompt.trim()
                       "
-                      title="Enhance prompt with the local Ideogram adapter"
+                      :title="flux ? 'Write a detailed caption with Qwen3-VL' : 'Enhance prompt with the local Ideogram adapter'"
                       @click="expand"
                     >
                       <Icon name="sparkles" />Enhance
@@ -584,9 +584,9 @@ onUnmounted(() => {
                   </button>
                 </div>
               </template>
-              <ReferencePanel v-if="!flux" @insert="insertPicture" />
-              <small v-else>Text to image · Up to 2048 px per side. Use Ideogram for layouts and edits.</small>
-              <div v-if="editingLayout && draft.layoutEdit" class="edit-group">
+              <ReferencePanel @insert="insertPicture" />
+              <small v-if="flux && editingLayout">FLUX uses the original and the source and target boxes. No cutouts are pasted.</small>
+              <div v-if="!flux && editingLayout && draft.layoutEdit" class="edit-group">
                 <template v-if="layout.elements.some(moved)">
                   <strong
                     >Automatic mask ·
@@ -603,7 +603,7 @@ onUnmounted(() => {
                 </template>
                 <span v-else>No moved regions · the entire original will be edited.</span>
               </div>
-              <div v-else-if="draft.referenceIds.length" class="edit-group">
+              <div v-else-if="draft.referenceIds.length && !editingLayout" class="edit-group">
                 <div class="edit-options">
                   <label><input type="checkbox" v-model="draft.init" /> Start from Picture 1</label>
                   <label><input type="checkbox" v-model="draft.snapback" /> Pixel snapback</label>
@@ -667,15 +667,12 @@ onUnmounted(() => {
                 <label class="desk-inline-field" v-if="options.models?.includes('flux3') || flux">
                   <span>Model</span>
                   <select id="image-model" :value="draft.model"
-                    :disabled="draft.mode === 'edit' || !!draft.referenceIds.length"
                     @change="chooseModel(($event.target as HTMLSelectElement).value)">
                     <option value="ideogram">Ideogram 4.6 Dev</option>
                     <option value="flux3" :disabled="!options.models?.includes('flux3')">FLUX.3 Image Klein</option>
                   </select>
                 </label>
-                <small v-if="draft.mode === 'edit' && options.models?.includes('flux3')">
-                  Choose Create to switch models.
-                </small>
+                <small v-if="flux">Up to 4096 × 4096 · Use Edit for reference-guided changes.</small>
                 <div class="modes">
                   <button
                     v-for="m in ['quality', 'speed']"
@@ -739,7 +736,7 @@ onUnmounted(() => {
                       type="number"
                       v-model.number="canvas.width"
                       min="256"
-                      :max="flux ? 2048 : 8192"
+                      :max="flux ? 4096 : 8192"
                       step="16"
                       required
                   /></label>
@@ -757,7 +754,7 @@ onUnmounted(() => {
                       type="number"
                       v-model.number="canvas.height"
                       min="256"
-                      :max="flux ? 2048 : 8192"
+                      :max="flux ? 4096 : 8192"
                       step="16"
                       required
                   /></label>
@@ -772,7 +769,7 @@ onUnmounted(() => {
                   >
                 </div>
                 <Resolution
-                  :limit="flux ? 2048 : 8192"
+                  :limit="flux ? 4096 : 8192"
                   :width="canvas.width"
                   :height="canvas.height"
                   @resize="(width, height) => Object.assign(canvas, { width, height })"

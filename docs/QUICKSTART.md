@@ -64,7 +64,7 @@ cp tools/imagegen/flux3-int8.json "$ROOT/models/"
 "$XE" verify "$ROOT/models/flux3-int8.json"
 ```
 
-Keep the Ideogram manifest as the Studio entry point. Select **Generate → Parameters → Model → FLUX.3 Image Klein** for text-to-image.
+Keep the Ideogram manifest as the Studio entry point. Select **Generate → Parameters → Model → FLUX.3 Image Klein** for [generation, editing and layout control](FLUX3.md).
 
 ## 4. Start Studio
 

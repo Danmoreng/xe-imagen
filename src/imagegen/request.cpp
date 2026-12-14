@@ -117,7 +117,7 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     for (const auto& [key,v] : fields.obj) {
         if (key == "prompt") r.prompt = string_value(v);
         else if (key == "prompt_file") r.prompt = read_input(base / string_value(v));
-        else if (key == "structured") r.prompt = structured_prompt(v);
+        else if (key == "structured") continue; // Resolve after model and reference fields.
         else if (key == "negative") r.negative = string_value(v);
         else if (key == "model") r.model = string_value(v);
         else if (key == "mode") r.mode = checked_mode(string_value(v));
@@ -192,16 +192,30 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     require(r.noise_mask.empty() || !r.init.empty(), "noise mask requires init image");
     require(r.reference.size() <= 50, "too many references");
     r.auto_size = !fields.has("width") && !fields.has("height") && (!r.init.empty() || !r.reference.empty());
+    if (fields.has("structured")) {
+        const auto& layout = fields.at("structured");
+        if (r.model == "flux3") {
+            r.prompt = flux_prompt(layout,r.reference.size());
+            if (layout.has("width") && layout.has("height")) {
+                if (!fields.has("width")) o.width = integer(layout.at("width"));
+                if (!fields.has("height")) o.height = integer(layout.at("height"));
+                r.auto_size = false;
+            }
+        } else r.prompt = structured_prompt(layout);
+    }
     (void)IdeogramGeometry(o.width, o.height);
     require(r.model == "ideogram" || r.model == "flux3", "unknown image model");
     if (r.model == "flux3") {
         if (!fields.has("steps")) o.steps = 16;
         if (!fields.has("scheduler")) o.scheduler = "simple";
-        require(!fields.has("structured") && r.magic_lora.empty(), "FLUX.3 requires a plain scene caption");
-        require(!r.needs_negative() && r.reference.empty() && r.init.empty() && o.denoise == 1 &&
+        require(r.magic_lora.empty(), "FLUX.3 does not use the Ideogram LoRA");
+        require(r.reference.size() <= 10, "FLUX.3 supports up to ten references");
+        require(o.denoise == 1 || (!r.init.empty() && o.scheduler == "simple" && o.denoise > 0 &&
+                o.denoise < 1 && o.steps / o.denoise <= 10000), "partial denoise requires init and simple");
+        require(!r.needs_negative() &&
                     !r.cache_threshold && r.reuse_steps.empty(),
-                "FLUX.3 Klein requires uncached text-to-image with CFG 1");
-        require(o.width <= 2048 && o.height <= 2048, "FLUX.3 supports up to 2048 per side");
+                "FLUX.3 Klein requires CFG 1 without transformer caching");
+        require(o.width <= 4096 && o.height <= 4096, "FLUX.3 supports up to 4096 per side");
         require(o.sampler == "euler" || o.sampler == "er_sde", "FLUX.3 supports Euler and ER SDE");
         require(o.scheduler == "simple" || o.scheduler == "custom",
                 "FLUX.3 requires simple or custom sigmas");
@@ -212,9 +226,11 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
             require(o.steps > 0 && o.steps <= 200 && o.sigmas.empty(), "invalid FLUX.3 schedule");
             auto flux = o;
             flux.scheduler = "custom";
+            flux.denoise = 1;
+            const int total = int(o.steps / o.denoise);
             const float scale = std::exp(shift);
-            for (int i = 0; i < o.steps; ++i) {
-                float t = (10000 - int(i * (10000.0 / o.steps))) / 10000.f;
+            for (int i = total - o.steps; i < total; ++i) {
+                float t = (10000 - int(i * (10000.0 / total))) / 10000.f;
                 flux.sigmas.push_back((1.f / (scale + (1.f / t - 1.f))) * scale);
             }
             flux.sigmas.push_back(0.f);

@@ -101,7 +101,7 @@ function readLayout(raw) {
         y = item.y / height
       box = [y, x, y + item.height / height, x + item.width / width].map((x) => x * 1000)
     } else {
-      fields(item, [...metaKeys, 'bbox'])
+      fields(item, [...metaKeys, 'bbox', 'crop', 'reference_index', 'remove', 'copy'])
       box = item.bbox
     }
     check(
@@ -114,7 +114,23 @@ function readLayout(raw) {
       type === 'text' || (type === 'obj' && !text),
       'Choose type text for lettering or obj for objects.'
     )
+    const edit = {}
+    if ('crop' in item) {
+      check(Array.isArray(item.crop) && item.crop.length === 4 && item.crop.every(Number.isFinite),
+        'Expected four source coordinates.')
+      edit.crop = sortedBox(...item.crop.map(roundGrid))
+      const index = item.reference_index ?? 0
+      check(Number.isInteger(index) && index >= 0 && index < 10, 'Invalid source picture.')
+      edit.reference_index = index
+      for (const key of ['remove', 'copy']) {
+        if (!(key in item)) continue
+        check(typeof item[key] === 'boolean', 'Invalid edit flag.')
+        edit[key] = item[key]
+      }
+      check(!(edit.remove && edit.copy), 'Choose either copy or remove.')
+    } else check(!('reference_index' in item || 'remove' in item || 'copy' in item), 'Missing source coordinates.')
     return {
+      ...edit,
       type,
       text,
       desc: string(source, 'desc'),
@@ -124,7 +140,7 @@ function readLayout(raw) {
   })
   return result
 }
-function encodeLayout(layout) {
+function encodeLayout(layout, includeSources = false, copyAll = false) {
   const { width, height, style, indent, elements } = layout
   const output = { width, height }
   for (const key of ['high_level_description', 'background']) if (layout[key]) output[key] = layout[key]
@@ -135,8 +151,10 @@ function encodeLayout(layout) {
     if (layout.color_palette.length) output.color_palette = layout.color_palette
   }
   if (indent !== 2) output.indent = indent
-  output.elements = elements.map(({ type, text, desc, bbox, color_palette }) => {
+  output.elements = elements.map(({ type, text, desc, bbox, color_palette, crop, reference_index, remove, copy }) => {
     const region = { type, bbox, desc }
+    if (includeSources && crop)
+      Object.assign(region, { crop, reference_index: reference_index ?? 0, remove: !!remove, copy: !remove && (copy ?? copyAll) })
     if (type === 'text') region.text = text
     if (color_palette.length) region.color_palette = color_palette
     return region

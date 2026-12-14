@@ -249,14 +249,14 @@ struct Job {
 
     void validate(Json& body, const Config& cfg) {
         static const std::set<std::string> common{"prompt", "seed",   "mode",
-                                                  "width",  "height", "reference_png"};
+                                                  "width",  "height", "reference_png", "model"};
         static const std::set<std::string> image{
             "structured", "negative",     "steps",        "cfg",
             "sampler",    "scheduler",    "sigmas",       "eta",
             "s_noise",    "mu",           "std",          "alpha",
             "denoise",    "encoder_mode", "init_png",     "noise_mask_png",
             "snapback",   "mask_png",     "mask_channel", "change_threshold",
-            "blur",       "feather",      "shade_match", "cache_threshold", "model"};
+            "blur",       "feather",      "shade_match", "cache_threshold"};
         require(body.is_object(), "Expected an object");
         if (op == Operation::relate) relationship_request(body);
         if (op == Operation::ground) {
@@ -275,7 +275,7 @@ struct Job {
         }
         for (auto& [k, v] : body.items())
             require(common.contains(k) || (op == Operation::image && image.contains(k)), "Unsupported field");
-        require(op != Operation::enhance || !cfg.lora.empty(), "Magic Prompt is disabled");
+        require(op != Operation::enhance || body.value("model","ideogram") == "flux3" || !cfg.lora.empty(), "Magic Prompt is disabled");
         require(body.contains("prompt") != body.contains("structured"), "Supply a prompt or a layout");
         if (body.contains("prompt")) {
             const auto& p = body.at("prompt").get_ref<const std::string&>();
@@ -396,7 +396,7 @@ void finish(Json& status, const fs::path& dir, Operation op) {
                        "vae_workspace_pixels", "encoder_cached_bytes", "encoder_evicted_bytes", "peak_device_bytes"})
             status[k] = row.at(k);
         for (auto k : {"cache_threshold", "cache_probes", "cache_scores", "cache_reused",
-                       "cache_hits", "transformer_blocks", "denoiser_calls"})
+                       "reference_rows", "references_scaled", "vae_cache_hits", "cache_hits", "transformer_blocks", "denoiser_calls"})
             if (row.contains(k)) status[k] = row.at(k);
     }
 }
@@ -413,6 +413,8 @@ Residency execute(StudioSession& session, const Config& cfg, Request& req, const
             MagicOptions options;
             options.grounding = op == Operation::ground;
             options.relationship = op == Operation::relate;
+            options.flux_caption = op == Operation::enhance && req.model == "flux3";
+            if (options.flux_caption) options.max_length = 420;
             if (options.relationship) options.max_length = 256;
             options.prompt = req.prompt;
             options.mode = req.mode;

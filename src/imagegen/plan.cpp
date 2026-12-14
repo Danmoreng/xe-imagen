@@ -473,9 +473,9 @@ JsonVal plan(const fs::path& manifest) {
         report.obj["precision"] = jv_str(precision);
         report.obj["model_type"] = jv_str("flux-3-image-klein");
         // Conservative bounds for resident projections, encoder and the full VAE arena.
-        const Bytes quality = 22ULL << 30, speed = 18ULL << 30;
-        const bool geometry = number(doc.at("request").at("width"), "width") <= 2048 &&
-                              number(doc.at("request").at("height"), "height") <= 2048 && job.text <= 2000;
+        const Bytes quality = 27ULL << 30, speed = 23ULL << 30;
+        const bool geometry = number(doc.at("request").at("width"), "width") <= 4096 &&
+                              number(doc.at("request").at("height"), "height") <= 4096 && job.text <= 2000;
         report.obj["quality_budget_bytes"] = jv_int(quality + job.reserve);
         report.obj["speed_budget_bytes"] = jv_int(speed + job.reserve);
         report.obj["speed_fits"] =

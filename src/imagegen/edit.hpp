@@ -79,15 +79,39 @@ inline std::vector<float> pack_vae(std::span<const uint16_t> means, const Safete
     return result;
 }
 
+// Leave native grids unchanged while the joint attention sequence fits.
+// Larger sets share the reference budget equally without shrinking the output.
+inline std::array<int,2> flux_reference_size(int w, int h, size_t count) {
+    (void)IdeogramGeometry(w,h);
+    if (!count || count > 10) throw std::invalid_argument("invalid reference count");
+    const double scale = std::min(1.,std::sqrt(40960.*256 / (count*w*h)));
+    const int width = int(w*scale/16)*16, height = int(h*scale/16)*16;
+    return {std::min(width,6*height), std::min(height,6*width)};
+}
+
 struct ReferenceTokens {
     std::vector<std::array<int,2>> grids;
     std::vector<uint16_t> features;
-    int rows() const { return int(features.size()/512); }
+    bool flux = false;
+    int rows() const { return int(features.size()/(flux ? 128 : 512)); }
 
     // One /32 reference token joins four /16 cells. The reference
     // implementation pads the last cell of an odd grid circularly.
-    void append(std::span<const float> latent, int width, int height) {
+    void append(std::span<const float> latent, int width, int height, bool is_flux = false) {
         const int w = width/16, h = height/16, rw = (w+1)/2, rh = (h+1)/2;
+        if (!grids.empty() && flux != is_flux) throw std::invalid_argument("mixed reference formats");
+        flux = is_flux;
+        if (flux) {
+            if (latent.size() != IdeogramGeometry(width,height).latent_elements() || rows()+w*h > 40960)
+                throw std::invalid_argument("invalid FLUX.3 reference layout");
+            grids.push_back({h,w});
+            features.reserve(features.size()+latent.size());
+            // [cell, patch, channel] -> [cell, channel, patch]
+            for (int cell = 0; cell < h*w; ++cell)
+                for (int i = 0; i < 128; ++i)
+                    features.push_back(f32_to_bf16_rn(latent[cell*128+(i%4)*32+i/4]));
+            return;
+        }
         if (latent.size() != IdeogramGeometry(width,height).latent_elements() || rows()+rw*rh > 20480)
             throw std::invalid_argument("invalid reference layout or over 20480 reference tokens");
         grids.push_back({rh,rw});

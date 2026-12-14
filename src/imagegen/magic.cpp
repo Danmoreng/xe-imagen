@@ -668,7 +668,7 @@ std::string expand(std::unique_ptr<Prepared>& resident, const fs::path& manifest
     check(identity()==key,"Magic Prompt files changed during inference");
     save(output/"caption.json",caption);
     std::ostringstream report;
-    report << "{\"mode\":\"" << (options.relationship ? "relationship" : options.grounding ? "grounding" : "native_magic") << "\",\"complete\":true,\"seed\":" << options.seed
+    report << "{\"mode\":\"" << (options.flux_caption ? "flux_caption" : options.relationship ? "relationship" : options.grounding ? "grounding" : "native_magic") << "\",\"complete\":true,\"seed\":" << options.seed
            << ",\"drafter\":\"" << options.drafter() << "\""
            << ",\"draft_model\":\"" << checkpoint << "\""
            << ",\"draft_tokens\":" << (options.drafter()=="off"?0:options.window())

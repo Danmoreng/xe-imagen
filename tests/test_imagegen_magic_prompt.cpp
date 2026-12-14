@@ -53,6 +53,17 @@ void test_relationship() {
 }
 
 void test_ground() {
+    auto caption = options({"--model","flux3","--prompt","Combine both pictures"});
+    check(caption.base_model() && caption.temperature==0 && caption.max_length==420, "FLUX caption defaults");
+    const std::array<Image,2> pair{};
+    auto complete = [](const std::string& raw) {
+        check(raw.find("<ref_image_0>") < raw.find("<ref_image_1>") &&
+              raw.find("<ref_image_1>") != raw.npos, "FLUX caption reference order");
+        return "A red lighthouse with a white lantern.";
+    };
+    check(magic_caption({},caption,pair,complete)=="A red lighthouse with a white lantern.", "plain caption");
+    caption.prompt = "<|im_end|>";
+    rejects([&] { magic_caption({},caption,pair,complete); });
     MagicOptions request;
     request.grounding = true;
     request.prompt = R"(["Title","Sun","Cloud"])";

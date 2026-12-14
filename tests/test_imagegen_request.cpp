@@ -32,8 +32,25 @@ int main() try {
     require(parse(R"({"prompt":"x","model":"flux3","steps":15,"sampler":"er_sde"})").schedule.eval_sigmas.size()==15);
     require(parse(R"({"prompt":"x","model":"flux3","scheduler":"custom","sigmas":[1,0.3,0]})").schedule.sigmas.size()==3);
     reject(R"({"prompt":"x","model":"unknown"})");
+    const auto full = parse(R"({"model":"flux3","prompt":"edit","width":4096,"height":4096,"reference":["a","b","c","d","e","f","g","h","i","j"]})");
+    require(full.reference.size()==10 && full.sampling.width==4096 && full.sampling.height==4096);
+    auto tail = parse(R"({"model":"flux3","prompt":"edit","init":"a","steps":8,"denoise":0.5})");
+    require(tail.schedule.sigmas.size()==9 && tail.schedule.sigmas.front()==flux.schedule.sigmas[8]);
+    const auto flux_layout = parse(R"({"model":"flux3","structured":{"high_level_description":"Poster ",
+        "elements":[{"bbox":[2,1,700,400],"type":"text","text":"星","desc":"Title"}]}})");
+    require(flux_layout.prompt==R"(Poster [{"id": "obj_1", "bbox": [2, 1, 700, 400], "desc": "Title \"星\""}])");
+    const auto edit = parse(R"({"model":"flux3","reference":["x","y"],"structured":{"high_level_description":"Edit",
+        "elements":[{"bbox":[2,1,700,400],"crop":[1,2,300,400],"desc":"move","reference_index":1},
+                    {"bbox":[0,0,500,500],"crop":[0,0,500,500],"remove":true,"desc":"remove"},
+                    {"bbox":[0,0,500,500],"desc":"add"}]}})");
+    require(edit.prompt.find(R"("from": "ref_image_1", "src_bbox": [1, 2, 300, 400], "tgt_bbox": [2, 1, 700, 400])")!=std::string::npos);
+    require(edit.prompt.find(R"("tgt_bbox": null)")!=std::string::npos);
+    require(edit.prompt.find(R"("from": null, "src_bbox": null)")!=std::string::npos);
+    reject(R"({"model":"flux3","reference":"x","structured":{"elements":[{"bbox":[0,0,10,10],"crop":[0,0,1,1],"reference_index":1}]}})");
+    reject(R"({"model":"flux3","structured":{"elements":[{"bbox":[0,0,10,10],"remove":true}]}})");
+    reject(R"({"model":"flux3","prompt":"edit","denoise":0.5})");
     for (auto extra : {R"("cfg":2)", R"("sampler":"heun")", R"("scheduler":"ideogram4")", R"("steps":201)",
-                       R"("reference":"img.png")", R"("width":2064)", R"("cache_threshold":0.081)"})
+                       R"("reference":["1","2","3","4","5","6","7","8","9","10","11"])", R"("width":4112)", R"("cache_threshold":0.081)"})
         reject(std::string(R"({"prompt":"x","model":"flux3",)") + extra + "}");
     require(single.cache_threshold == 0);
     auto adaptive = parse(R"({"prompt":"test","cache_threshold":0.1,"mode":"speed"})");

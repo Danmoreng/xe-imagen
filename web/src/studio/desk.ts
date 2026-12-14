@@ -11,6 +11,9 @@ import poster from '../../../tools/imagegen/poster.json'
 export type Region = {
   link?: Link
   crop?: number[]
+  remove?: boolean
+  copy?: boolean
+  reference_index?: number
   type: 'text' | 'obj'
   text: string
   desc: string
@@ -74,9 +77,9 @@ export function chooseModel(model: string) {
   const initial = samplerSettings(defaults())
   if (model === 'flux3') {
     Object.assign(initial, fluxDefaults)
-    if (draft.structured) draft.prompt = layout.value.high_level_description
-    draft.structured = false
-    createMode()
+    if (draft.layoutEdit) draft.init = false
+  } else if (draft.layoutEdit) {
+    draft.init = true
   }
   Object.assign(draft, presets.get(model) ?? initial, { model })
 }
@@ -89,9 +92,9 @@ export const editingLayout = computed(
   () =>
     draft.structured &&
     draft.mode === 'edit' &&
-    hasStart.value &&
+    (flux.value || hasStart.value) &&
     draft.layoutEdit?.sourceId === draft.referenceIds[0] &&
-    draft.referenceIds.length === 1
+    (flux.value || draft.referenceIds.length === 1)
 )
 export function createMode() {
   Object.assign(draft, {
@@ -409,14 +412,16 @@ export function setGuide(src: string) {
   guide.value = src
 }
 export function useLayout(fresh = false) {
-  chooseModel('ideogram')
   sizeCheck(layout.value.width, layout.value.height)
+  if (flux.value && Math.max(layout.value.width, layout.value.height) > 4096)
+    throw new Error('FLUX.3 supports up to 4096 pixels per side.')
   if (fresh) createMode()
   Object.assign(draft, { structured: true, width: layout.value.width, height: layout.value.height })
 }
 export function addReference(r: ReferenceImage) {
   if (draft.referenceIds.includes(r.id)) throw new Error('Already selected.')
-  if (draft.referenceIds.length >= 16) throw new Error('Choose at most 16 pictures.')
+  const limit = flux.value ? 10 : 16
+  if (draft.referenceIds.length >= limit) throw new Error('Choose at most ' + limit + ' pictures.')
   draft.referenceIds.push(r.id)
 }
 export async function deleteReference(r: ReferenceImage) {
@@ -431,19 +436,20 @@ export async function deleteReference(r: ReferenceImage) {
   draft.referenceIds = draft.referenceIds.filter((id) => id !== r.id)
   await refreshGallery()
 }
-async function storeUpload(blob: Blob, name: string, id = crypto.randomUUID() as string) {
-  if (uploads.value.some((r) => r.id === id)) return uploads.value.find((r) => r.id === id)!
-  if (blob.size > 11 * 1024 * 1024) throw new Error('Choose a picture up to 11 MiB.')
+async function uploadPng(blob: Blob) {
+  if (blob.size > 64 * 1024 * 1024) throw new Error('Choose a picture up to 64 MiB.')
   const bitmap = await createImageBitmap(blob)
   const { width, height } = bitmap
+  const limit = blob.size > 11 * 1024 ** 2 ? 2600000 : 4194304
   try {
-    if (width * height > 4194304 || Math.max(width, height) > 8192)
-      throw new Error('Use an image up to 4,194,304 pixels.')
-    if (blob.type !== 'image/png') {
+    if (width * height > 4096 ** 2 || Math.max(width, height) > 8192)
+      throw new Error('Use an image up to 16,777,216 pixels.')
+    const scale = Math.min(1, Math.sqrt(limit / (width * height)))
+    if (scale < 1 || blob.type !== 'image/png') {
       const c = document.createElement('canvas')
-      c.width = width
-      c.height = height
-      c.getContext('2d')!.drawImage(bitmap, 0, 0)
+      c.width = Math.floor(width * scale)
+      c.height = Math.floor(height * scale)
+      c.getContext('2d')!.drawImage(bitmap, 0, 0, c.width, c.height)
       blob = await new Promise<Blob>((resolve, reject) =>
         c.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG conversion failed.'))))
       )
@@ -451,6 +457,13 @@ async function storeUpload(blob: Blob, name: string, id = crypto.randomUUID() as
   } finally {
     bitmap.close()
   }
+  if (blob.size > 11 * 1024 * 1024) throw new Error('Choose a smaller picture (11 MiB PNG limit).')
+  return { blob, scaled: width * height > limit }
+}
+async function storeUpload(input: Blob, name: string, id = crypto.randomUUID() as string) {
+  if (uploads.value.some((r) => r.id === id)) return uploads.value.find((r) => r.id === id)!
+  const { blob, scaled } = await uploadPng(input)
+  if (scaled) name = 'Scaled · ' + name
   const r: ReferenceImage = await gallery('reference', { id, name, png: await b64(blob) })
   if (!uploads.value.some((item) => item.id === id)) uploads.value.unshift(r)
   return r
@@ -469,7 +482,6 @@ export async function galleryReference(image: ImageItem, edit = false) {
   uploading.value = true
   try {
     const r = await storeUpload(await pixels(media(image)), image.title, 'ref-' + image.id)
-    chooseModel('ideogram')
     if (edit)
       Object.assign(draft, {
         mode: 'edit',
@@ -534,8 +546,43 @@ function requestFields(recipe: Recipe) {
   if (recipe.model === 'flux3') data.model = 'flux3'
   if (cacheSupported(recipe) && recipe.cacheThreshold)
     data.cache_threshold = recipe.cacheThreshold
-  if (layout) data.structured = JSON.parse(encodeLayout(layout))
-  else data.prompt = recipe.prompt
+  if (layout) {
+    const structured = JSON.parse(encodeLayout(layout))
+    if (recipe.model === 'flux3' && referenceIds.length && !recipe.init) {
+      const instructions = [layout.high_level_description.trim()]
+      layout.elements.forEach((element, index) => {
+        const id = '<obj_' + (index + 1) + '>'
+        const [top, left, bottom, right] = element.bbox
+        const x = (left + right) / 2, y = (top + bottom) / 2
+        const position = (y < 333 ? 'upper ' : y > 667 ? 'lower ' : '') +
+          (x < 333 ? 'left' : x > 667 ? 'right' : 'center')
+        // The layout table supplies geometry. Also state the intended edit in
+        // prose so a strong style reference does not silently donate its title.
+        if (element.type === 'text' && element.text && !element.remove)
+          instructions.push('Set the lettering of ' + id + ' to read exactly ' + JSON.stringify(element.text) +
+            ', replacing any previous lettering in that area.')
+        if (!element.crop) {
+          instructions.push('Add ' + id + ' at the ' + position + ' of the image.')
+          return
+        }
+        const from = id + ' from <ref_image_' + (element.reference_index ?? 0) + '>'
+        const copy = element.copy ?? !!recipe.layoutEdit?.copy
+        if (element.remove) instructions.push('Remove ' + from + ' and reconstruct the exposed background.')
+        else if (!moved(element)) instructions.push('Keep ' + from + ' in place.')
+        else if (copy) instructions.push('Copy ' + from + ' to the ' + position + ' and keep the original.')
+        else instructions.push('Relocate ' + from + ' to the ' + position +
+          '. Restore the exposed background at its old position without leaving a duplicate.')
+        Object.assign(structured.elements[index], {
+          crop: element.crop,
+          reference_index: element.reference_index ?? 0,
+          remove: !!element.remove,
+          copy: copy && !element.remove,
+        })
+      })
+      structured.high_level_description = instructions.join(' ').trim()
+    }
+    data.structured = structured
+  } else data.prompt = recipe.prompt
   if (scheduler === 'custom') {
     const values = recipe.sigmas.split(',').map((s) => s.trim())
     if (values.length < 2 || values.some((v) => !v || !Number.isFinite(Number(v))))
@@ -553,12 +600,46 @@ function requestFields(recipe: Recipe) {
     })
   return data
 }
+// Bound both the HTTP body and the joint attention length. Resample only
+// the request copies. Gallery originals and saved input ordering stay intact.
+async function inputPngs(recipe: Recipe, inputs: ReferenceImage[]) {
+  const flux = recipe.model === 'flux3'
+  if (flux && inputs.length > 10) throw new Error('FLUX.3 accepts up to ten pictures.')
+  const area = inputs.reduce((sum, r) => sum + r.width * r.height, 0)
+  const bytes = inputs.reduce((sum, r) => sum + r.bytes, 0)
+  const scale = flux && !recipe.init && inputs.length > 1
+    ? Math.min(1, Math.sqrt(10485760 / area), bytes > 11 * 1024 ** 2 ? Math.sqrt(2700000 / area) : 1)
+    : 1
+  const pngs: string[] = []
+  let total = 0
+  for (const r of inputs) {
+    let blob = await pixels(referenceMedia(r))
+    if (scale < 1) {
+      const bitmap = await createImageBitmap(blob)
+      const c = document.createElement('canvas')
+      const fit = Math.max(scale, 256 / Math.min(bitmap.width, bitmap.height))
+      const w = Math.floor(bitmap.width * fit / 16) * 16
+      const h = Math.floor(bitmap.height * fit / 16) * 16
+      c.width = Math.min(w, 6 * h)
+      c.height = Math.min(h, 6 * w)
+      c.getContext('2d')!.drawImage(bitmap, 0, 0, c.width, c.height)
+      bitmap.close()
+      blob = await new Promise<Blob>((resolve, reject) =>
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error('Reference conversion failed.'))))
+      )
+    }
+    total += blob.size
+    const limit = flux ? 11 : 12
+    if (total > limit * 1024 ** 2) throw new Error('Reduce the combined PNG size to under ' + limit + ' MiB.')
+    pngs.push(await b64(blob))
+  }
+  return pngs
+}
 async function payload(recipe: Recipe) {
   const data = requestFields(recipe)
   const inputs = recipeRefs(recipe)
-  if (inputs.reduce((s, r) => s + r.bytes, 0) > 12 * 1024 * 1024)
-    throw new Error('Reduce the combined PNG size to under 12 MiB.')
   if (
+    recipe.model !== 'flux3' &&
     recipe.layoutEdit &&
     recipe.layout &&
     recipe.init &&
@@ -574,7 +655,7 @@ async function payload(recipe: Recipe) {
       )),
     }
   }
-  const png = await Promise.all(inputs.map(async (r) => b64(await pixels(referenceMedia(r)))))
+  const png = await inputPngs(recipe, inputs)
   if (recipe.init && png.length) data.init_png = png.shift()
   if (png.length) data.reference_png = png
   return data
@@ -768,7 +849,7 @@ export async function locate(image: ImageItem) {
     const targets = targetsFor(imageScene(image))
     const job = await api('/v1/ground', {
       targets,
-      reference_png: await b64(await pixels(media(image))),
+      reference_png: await b64((await uploadPng(await pixels(media(image)))).blob),
     })
     remember(job, structuredClone(toRaw(image.recipe)), false, image.id)
   } catch (e) {
@@ -780,7 +861,6 @@ export async function locate(image: ImageItem) {
 }
 
 export async function editOriginal(image: ImageItem | ReferenceImage) {
-  chooseModel('ideogram')
   sizeCheck(layout.value.width, layout.value.height)
   const before = JSON.stringify([layout.value, layoutSource.value])
   const saved = 'name' in image
@@ -801,9 +881,9 @@ export async function editOriginal(image: ImageItem | ReferenceImage) {
   Object.assign(draft, {
     mode: 'edit',
     prompt,
-    init: true,
-    referenceIds: [r.id],
-    denoise: previous ? draft.denoise : changed || draft.scheduler === 'custom' ? 1 : 0.6,
+    init: !flux.value,
+    referenceIds: flux.value && previous ? draft.referenceIds : [r.id],
+    denoise: flux.value ? 1 : previous ? draft.denoise : changed || draft.scheduler === 'custom' ? 1 : 0.6,
     snapback: false,
     layoutEdit: {
       sourceId: r.id,
@@ -966,12 +1046,9 @@ export async function expand() {
     const recipe = structuredClone(toRaw(draft))
     const { prompt, width, height, seed } = recipe
     const inputs = recipeRefs(recipe)
-    if (inputs.reduce((s, r) => s + r.bytes, 0) > 12 * 1024 * 1024)
-      throw new Error('Reduce the combined PNG size to under 12 MiB.')
-    const reference_png = inputs.length
-      ? await Promise.all(inputs.map(async (r) => b64(await pixels(referenceMedia(r)))))
-      : undefined
+    const reference_png = inputs.length ? await inputPngs(recipe, inputs) : undefined
     const job = await api('/v1/expand', {
+      ...(recipe.model === 'flux3' && { model: recipe.model }),
       prompt,
       width,
       height,
@@ -995,8 +1072,8 @@ export async function generate(batch: number) {
   try {
     if (!hasStart.value || draft.scheduler === 'custom') draft.denoise = 1
     if (draft.structured) useLayout()
-    if (flux.value && Math.max(draft.width, draft.height) > 2048)
-      throw new Error('FLUX.3 supports up to 2048 pixels per side.')
+    if (flux.value && Math.max(draft.width, draft.height) > 4096)
+      throw new Error('FLUX.3 supports up to 4096 pixels per side.')
     sizeCheck(draft.width, draft.height)
     if (!draft.structured && !draft.prompt.trim()) throw new Error('Enter a prompt.')
     if (draft.mode === 'edit' && !draft.referenceIds.length)

@@ -99,6 +99,17 @@ void test_unpack() {
     for (size_t i = 0; i < input.size(); ++i)
         check(std::abs(input[i]-rectangle[i]) < 0.1f,"non-square VAE round trip");
     ReferenceTokens refs;
+    ReferenceTokens flux;
+    flux.append(input,w,h,true);
+    flux.append(input,w,h,true);
+    check(flux.rows()==2*17*19 && flux.grids[1]==std::array<int,2>{19,17},"FLUX reference grids");
+    for (size_t i=0; i<input.size(); ++i)
+        check(flux.features[input.size()+(i/128)*128+(i%32)*4+(i%128)/32]==xe2::f32_to_bf16_rn(input[i]),
+              "FLUX channel/patch order");
+    for (int count=1; count<=10; ++count) {
+        const auto [width,height] = flux_reference_size(4096,4096,count);
+        check(width*height*count<=40960*256 && width==height && width%16==0,"FLUX reference budget");
+    }
     refs.append(input,w,h);
     check(refs.rows()==90 && refs.grids[0][0]==10 && refs.grids[0][1]==9,"padded reference grid");
     auto at = [&](int row,int y,int x) { return refs.features[row*512+(y*4+x)*32]; };

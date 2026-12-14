@@ -2236,9 +2236,9 @@ SG16 kernel void id46_xmx_rms(global const float* residual, global const ushort*
 // FLUX.3 uses a single adaptive LayerNorm per parallel attention/MLP block.
 // The text span uses its own modulation, even inside joint attention.
 SG16 kernel void flux3_norm(global const ushort* x, global const ushort* image,
-        global const ushort* text, global ushort* out, int split) {
+        global const ushort* text, global ushort* out, int split, global const ushort* reference, int ref_end) {
     const int row = get_group_id(0), tid = get_local_id(0);
-    global const ushort* mod = row < split ? image : text;
+    global const ushort* mod = row < split ? image : row < ref_end ? reference : text;
     float sum = 0, sq = 0;
     local float a[16], b[16];
     for (int j = tid; j < 3072; j += 256) {
@@ -2285,9 +2285,9 @@ SG16 kernel void flux3_qk(global ushort* qkv, global const ushort* qgain,
 }
 
 kernel void flux3_add(global ushort* x, global const ushort* attn, global const ushort* mlp,
-        global const ushort* image, global const ushort* text, int split) {
+        global const ushort* image, global const ushort* text, int split, global const ushort* reference, int ref_end) {
     const int i=get_global_id(0);
-    float gate=expand_bf((i<split*3072?image:text)[6144+i%3072]);
+    float gate=expand_bf((i<split*3072?image:i<ref_end*3072?reference:text)[6144+i%3072]);
     x[i]=bf(fma(gate,round_bf(expand_bf(attn[i])+expand_bf(mlp[i])),expand_bf(x[i])));
 }
 

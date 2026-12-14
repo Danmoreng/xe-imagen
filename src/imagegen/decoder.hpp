@@ -38,7 +38,7 @@ public:
     void preload();
     void resize(int pixels);
     int workspace() const { return capacity; }
-    std::vector<Word> decode(std::span<const Word> input, int w = 1024, int height = 1024);
+    std::vector<Word> decode(std::span<const Word> input, int w = 1024, int height = 1024, bool wide = false);
     // Returns the posterior means. No random posterior sampling.
     std::vector<Word> encode_rgb(std::span<const float> rgb, int w, int height);
 };

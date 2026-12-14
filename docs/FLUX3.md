@@ -1,12 +1,12 @@
 # FLUX.3 Image Klein
 
-The experimental text-to-image path targets the distilled INT8 ConvRot checkpoint on Intel Arc Pro B70. Follow the [quick start](QUICKSTART.md#optional-flux3-image-klein) to install the two additional files and the [manifest](../tools/imagegen/flux3-int8.json). Model files are separate downloads under the provider's terms.
+The experimental inference path targets the distilled INT8 ConvRot checkpoint on Intel Arc Pro B70. Follow the [quick start](QUICKSTART.md#optional-flux3-image-klein) to install the two additional files and the [manifest](../tools/imagegen/flux3-int8.json). Model files are separate downloads under the provider's terms.
 
 ## Generate
 
 Select **Generate → Parameters → Model**. The first FLUX job defaults to Euler, 16 steps, Simple and CFG 1. Studio remembers sampler settings separately for each model while switching. Selecting a past job restores its saved model. Existing recipes default to Ideogram.
 
-Use a descriptive plain caption. FLUX supports Euler and ER SDE with Simple or explicit descending sigmas ending in zero. Each side must be 256–2048 pixels in multiples of 16, with an aspect ratio of at most 6 to 1. The input limit is 2,000 rendered tokens including the conversation template. Ideogram handles structured layouts, reference images, editing, prompt enhancement and adaptive caching.
+Use a descriptive plain caption. FLUX supports Euler and ER SDE with Simple or explicit descending sigmas ending in zero. Each side must be 256–4096 pixels in multiples of 16, with an aspect ratio of at most 6 to 1. The input limit is 2,000 rendered tokens including the conversation template. The model supports text-to-image, editing, multi-reference composition and layout tables. Adaptive transformer caching is specific to Ideogram.
 
 The CLI resolves the sibling file named `flux3-int8.json` in the model directory. Use one model and precision per batch.
 
@@ -19,10 +19,68 @@ The CLI resolves the sibling file named `flux3-int8.json` in the model directory
 
 `GET /v1/options` lists installed models. Use `"model":"flux3"` in the JSON body for `POST /v1/images`, or with `"mode":"speed"` or `"mode":"quality"` for `POST /v1/load` and `POST /v1/wake`. The default model is `ideogram`. The server verifies checkpoints on first use and keeps one active image model. Switching releases the previous model before allocating the next. GPU → Unload releases both the image and text weights.
 
+## Editing and layouts
+
+Select **FLUX.3 Image Klein → Edit**. Upload or choose up to ten pictures. A single input can guide a change to an existing image. For a new composition, specify the subject, background, style and lettering to take from each input. A reference supplies its own attention tokens, so adding pictures increases runtime even at a fixed output size.
+
+- **Enhance** proposes a plain caption or editing instruction for review. XE Imagen uses its local Qwen3-VL-8B base model for this step. This is an alternative to the [dedicated BFL 9B upsampler](https://github.com/black-forest-labs/flux-3-image-klein#prompt-upsampling). The [model card](https://huggingface.co/black-forest-labs/flux-3-image-klein) recommends full scene captions. Direct prompts go to the renderer exactly as submitted.
+- **Design layout** on a result uses local visual analysis or the saved layout. Adjust boxes as needed. **Edit from original** sends the original picture with source and target coordinates. **Remove from image on edit** requests deletion. Draw a new target box to add an object. Copy mode requests both the original and a second instance. Cutouts are previews. The model redraws the scene and may change unmarked pixels.
+- In a draft with reference pictures, open **Layout**, choose a **Source** in the layout view and draw a box. Return to **Target layout** to move or resize it. **Keep inputs** keeps the pictures. **Generate from layout** starts a fresh image at denoise 1 without reference images, source boxes, masks or an initial latent.
+- **Start from Picture 1** instead consumes the first picture as an initial latent. Remaining references are renumbered from zero. Partial denoise requires Simple and an initial latent. Masks use the shared noise-mask path. Pixel snapback works with matching dimensions.
+- Studio scales oversized input copies for the HTTP upload budget. The original Gallery image keeps its full dimensions. Each uploaded PNG is limited to 4,194,304 pixels. The native reference stream accepts 40,960 tokens in total, equivalent to ten 1024 × 1024 images. Larger reference sets share that budget, with dimensions snapped to the 16-pixel grid. Specify output dimensions explicitly to separate them from input size.
+
+### CLI and HTTP
+
+Use the main manifest as `$M`. The two JSON entries below use the same normalized box coordinates as Studio, in top, left, bottom, right order on a 0–1000 grid. Source coordinates refer to the indexed input. Target coordinates refer to the output canvas.
+
+```sh
+./build/xe-imagen magic "$M" @embedded - caption --model flux3 --mode speed \
+  --image coast.png --prompt 'Change the lighthouse to cobalt blue'
+./build/xe-imagen generate "$M" @embedded blue --model flux3 --mode speed \
+  --reference coast.png --prompt-file caption/caption.json --seed 42
+./build/xe-imagen generate "$M" @embedded poster --model flux3 --mode speed \
+  --reference coast.png --reference poster.png --structured layout.json
+```
+
+```json
+{
+  "width": 1024, "height": 1024,
+  "high_level_description": "Place the lighthouse <obj_1> from <ref_image_0> on a poster in the style of <ref_image_1>. Put the title <obj_2> at the top.",
+  "elements": [
+    {"desc":"Lighthouse", "crop":[165,720,640,833], "reference_index":0, "bbox":[270,395,854,622]},
+    {"type":"text", "text":"COAST 42", "desc":"Bold white lettering", "bbox":[52,60,220,940]}
+  ]
+}
+```
+
+With references, a region without `crop` creates a new object. A region with `crop` can set `remove: true` or `copy: true`. Matching source and target boxes request preservation. XE Imagen serializes these to the [FLUX layout table](https://docs.bfl.ai/flux_3/flux3_image_bounding_boxes). A plain prompt can also include a hand-written table.
+
+Send `model: "flux3"`, `prompt` and optional ordered `reference_png` strings to `POST /v1/expand` to obtain a caption, or to `POST /v1/images` to render. For a layout, replace `prompt` with the `structured` object above. For masked generation, supply `init_png` and `noise_mask_png`. For a grayscale mask, set `mask_channel` to `red` so white selects the area to regenerate. The default uses alpha. The server reports `reference_rows`, `references_scaled`, `vae_cache_hits` and `vae_tiles`. The scaling flag covers native preprocessing after upload.
+
+## Reference-edit comparison
+
+One pass on the B70 at 1024 × 1024, 16 Euler steps, Simple and CFG 1. The source PNGs are the ComfyUI outputs from the text-to-image batch below, in the order listed in the [edit batch](../benchmarks/flux3-edits.json). Save those PNGs alongside the batch as `coast.png`, `orbit.png` and `rain.png`. For ComfyUI, insert ReferenceMultiLatent in keep-resolution mode before BasicGuider. Token IDs, seed noise hashes and FP32 sigma values matched. Timings include reference encoding, sampling, VAE decode and PNG saving. ComfyUI used a separate warm-up of the first case and reused its caption. Native times exclude the one-time model load (1.38 s Quality, 1.37 s Speed). These are single measurements.
+
+| Edit | Seed | ComfyUI | Quality | Speed | Quality RGB SSIM | Speed RGB SSIM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Blue lighthouse | 42 | 27.54 s | 18.92 s | 14.58 s | 0.9984 | 0.9983 |
+| Two-reference poster | 734 | 42.10 s | 32.00 s | 25.77 s | 0.9979 | 0.9976 |
+| Cowboy hat | 12345 | 27.87 s | 18.90 s | 14.49 s | 0.9875 | 0.9871 |
+| Mean | | 32.50 s | 23.27 s | 18.28 s | 0.9946 | 0.9943 |
+
+SSIM compares decoded output pixels against ComfyUI. All three poster renders reproduced the requested lettering but omitted the lighthouse. Assess instruction following separately from numerical agreement.
+
+### Full-resolution check
+
+A complete 4096 × 4096 Speed render of the lighthouse prompt at seed 42, 16 Euler steps and Simple took **497.03 s** through PNG, including 1.20 s for model setup. Sampling took 473.40 s. Peak tracked device allocations were 21.29 GiB. This is native sampling over 65,536 spatial positions. It does not upscale a smaller result.
+
+The decoder uses nine overlapping 2048 × 2048 windows at this size. In an earlier pass, narrower tiles with a 128-pixel overlap left noticeable brightness bands in the sky. Increasing the overlap to 1024 pixels raised decode time from 9.87 s to 21.51 s. The largest channel difference between two 32-pixel-wide strips 160 pixels apart in the upper-right sky fell from 20.0 to 4.2 on the 0–255 scale. This is a local seam check on one image. The ComfyUI comparisons on this page are at 1024 × 1024.
+
+
 ## Implementation
 
 - Qwen3-VL 4B reuses the native tokenizer and encoder kernels. Right padding extends the sequence to a multiple of 80. The encoder masks padding keys and assigns their rotary position to 1. The image transformer consumes all rows from eight hidden-state taps.
-- Five image blocks and five text blocks precede 28 joint blocks. The distilled flow map uses both the current and target times. Only the caption projection can be reused across steps. Each evaluation reruns the text blocks.
+- The output image, references and text each use five early blocks, followed by 28 joint blocks. The reference branch runs only when pictures are attached. Each reference has its own negative index in the fourth rotary axis. The distilled flow map uses both the current and target times. Only the caption projection can be reused across steps. Each evaluation reruns the text and active reference blocks. A single-entry VAE cache compares the exact preprocessed input pixels.
 - Quality expands the quantized transformer matrices to BF16. Speed uses INT8 activation and weight projections with a shared input quantization for QKV and SwiGLU. Both modes use BF16 attention with 128 channels per head and the shared Flux.2 VAE. Euler keeps the FP32 latent on the GPU. ER SDE uses the host integrator.
 
 ## B70 comparison

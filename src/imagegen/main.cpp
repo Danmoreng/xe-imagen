@@ -178,7 +178,7 @@ int main(int argc, char** argv) try {
                  "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --jobs FILE.json [--mode quality|speed]\n"
                  "       xe-imagen bench-sampling MANIFEST KERNEL_DIR COUNT --prompt TEXT [--steps N] [--mode speed|quality]\n"
                  "       xe-imagen inspect MANIFEST --prompt-file TEXT_FILE [--sampler NAME --scheduler NAME --steps N]\n"
-                 "       xe-imagen magic MANIFEST KERNEL_DIR LORA NEW_DIR --prompt TEXT [--image FILE] [--mode quality|speed|reference] [--text-precision auto|bf16|w8a16|w8a8|legacy] [--temperature 0 --draft auto|off|lookup|dflash|hybrid [--dflash FILE] [--draft-tokens 1..7]]\n"
+                 "       xe-imagen magic MANIFEST KERNEL_DIR LORA_OR_DASH NEW_DIR --prompt TEXT [--model ideogram|flux3] [--image FILE] [--mode quality|speed|reference] [--text-precision auto|bf16|w8a16|w8a8|legacy] [--temperature 0 --draft auto|off|lookup|dflash|hybrid [--dflash FILE] [--draft-tokens 1..7]]\n"
                  "       xe-imagen snapback EDIT.png REFERENCE.png NEW.png [--mask FILE --mask-channel red]\n"
                  "       xe-imagen structured SPEC.json | options\n"
                  << "       " << serve_usage <<

@@ -50,7 +50,7 @@ struct Device {
     void* activation_codes = nullptr;
     void* activation_scales = nullptr;
     bool prepared_mods = false;
-    Device(int n, const std::string& dir);
+    Device(int n, const std::string& dir, int row_width = hidden);
     void* upload(const SafetensorsStore& store, const TensorView& t, void* dest = nullptr);
     void block(const Weights& dev, void* x, void* modulation, void* rope,
                bool precomputed = false, const Weights* next = nullptr);

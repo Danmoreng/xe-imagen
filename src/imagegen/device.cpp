@@ -6,7 +6,7 @@
 
 namespace xe2::imagegen {
 
-Device::Device(int n, const std::string& dir) : rows(n) {
+Device::Device(int n, const std::string& dir, int row_width) : rows(n) {
     if (l0_.allow_kernel_spills_ || (l0_.arch_tag_ != "bmg_g21" && l0_.arch_tag_ != "bmg_g31"))
         throw std::runtime_error("need a Battlemage device with the spill gate enabled");
     auto ops = l0_.load_module(dir, "qwen4_ops");
@@ -35,9 +35,9 @@ Device::Device(int n, const std::string& dir) : rows(n) {
     if (l0_.arch_tag_ == "bmg_g31" && !std::getenv("XE_IMAGEGEN_NO_SLM"))
         shared_attention = l0_.get_kernel(image, "id46_attention_slm");
     n = std::max(n, image_rows); // minimum staging and tiled feed-forward workspace
-    a = static_cast<uint16_t*>(l0_.alloc_device(2ULL*n*hidden));
-    h = static_cast<uint16_t*>(l0_.alloc_device(2ULL*n*hidden));
-    qkv = static_cast<uint16_t*>(l0_.alloc_device(6ULL*n*hidden));
+    a = static_cast<uint16_t*>(l0_.alloc_device(2ULL*n*row_width));
+    h = static_cast<uint16_t*>(l0_.alloc_device(2ULL*n*row_width));
+    qkv = static_cast<uint16_t*>(l0_.alloc_device(6ULL*n*row_width));
 }
 
 // Enqueue once on the same in-order stream as the consumers. Generate on

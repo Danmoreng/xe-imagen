@@ -3,6 +3,7 @@ import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import {
   layout as doc,
   draft,
+  flux,
   options,
   relate,
   relating,
@@ -57,7 +58,7 @@ const file = computed(
       .replace(/^-+/, '')
       .slice(0, 84) || 'layout'
 )
-const json = computed(() => encodeLayout(doc.value))
+const json = computed(() => encodeLayout(doc.value, flux.value, !!layoutSource.value?.copy))
 const trace = () => current.value && setGuide(media(current.value))
 const tools = [
   ['select', 'Select'],
@@ -73,21 +74,32 @@ const source = computed(() => {
   if (saved && ref?.id === saved) return ref
   return images.value.find((i) => i.id === layoutSource.value?.imageId)
 })
+// Source coordinates are independent of the target canvas. Choosing a
+// reference here never reorders the images in the model request.
+const sourceIndex = ref(-1)
+const donor = computed(() => flux.value && !draft.init && sourceIndex.value >= 0
+  ? selectedReferences.value[sourceIndex.value] : undefined)
 const adjusting = ref(false)
 const maskOverride = ref<boolean>()
 const hasMoves = computed(() => doc.value.elements.some(moved))
-const showMask = computed(() => hasMoves.value && (maskOverride.value ?? !preferDetails(doc.value)))
+const showMask = computed(() => !flux.value && hasMoves.value && (maskOverride.value ?? !preferDetails(doc.value)))
 const sourceImage = ref<HTMLImageElement>()
 const montage = ref<HTMLCanvasElement>()
 const ready = ref(false)
 const saving = ref(false)
 const picked = computed(() => doc.value.elements.filter((r) => r.crop).length)
-const bounds = (r: Region) => (adjusting.value && source.value && r.crop ? r.crop : r.bbox)
+const bounds = (r: Region) => (((adjusting.value && source.value) || donor.value) && r.crop ? r.crop : r.bbox)
 const activeBox = computed({
   get: () => bounds(region.value),
   set: (box: number[]) => {
-    region.value.bbox = box
-    if (source.value && adjusting.value) region.value.crop = [...box]
+    if (donor.value) {
+      region.value.crop = [...box]
+      region.value.reference_index = sourceIndex.value
+      if (drag?.handle === 'draw') region.value.bbox = [...box]
+    } else {
+      region.value.bbox = box
+      if (source.value && adjusting.value) region.value.crop = [...box]
+    }
   },
 })
 function openImage() {
@@ -130,10 +142,14 @@ function paint() {
 watch([doc, layoutSource, ready, showMask], paint, { deep: true, flush: 'post' })
 function pixelMode(mode: string) {
   adjusting.value = mode === 'Adjust crops'
-  if (!adjusting.value && layoutSource.value) layoutSource.value.copy = mode === 'Copy pixels'
+  if (!adjusting.value && layoutSource.value) {
+    layoutSource.value.copy = mode === 'Copy pixels'
+    if (flux.value) for (const element of doc.value.elements) delete element.copy
+  }
   tool.value = 'select'
 }
 function detach() {
+  sourceIndex.value = -1
   createMode()
   change(() => {
     layoutSource.value = {
@@ -143,7 +159,12 @@ function detach() {
       edit: false,
       suggested: 0,
     }
-    for (const element of doc.value.elements) delete element.crop
+    for (const element of doc.value.elements) {
+      delete element.crop
+      delete element.reference_index
+      delete element.remove
+      delete element.copy
+    }
   })
 }
 async function edit() {
@@ -259,6 +280,7 @@ function replace(raw: unknown, name: string, prompt = '') {
 function size(w: number, h: number) {
   try {
     sizeCheck(w, h)
+    if (flux.value && Math.max(w, h) > 4096) throw new Error('FLUX.3 supports up to 4096 pixels per side.')
     change(() => Object.assign(doc.value, { width: w, height: h }))
   } catch (e) {
     error.value = String(e)
@@ -426,7 +448,7 @@ function end(e?: PointerEvent, cancel = false) {
     doc.value = value
     selected.value = i
   } else {
-    if (d.handle === 'draw' && source.value) region.value.crop = [...region.value.bbox]
+    if (d.handle === 'draw' && source.value && (!flux.value || adjusting.value)) region.value.crop = [...region.value.bbox]
     remember(d.before)
     if (d.handle === 'draw' && region.value.type === 'text')
       nextTick(() => lettering.value?.focus())
@@ -487,7 +509,12 @@ onMounted(() => {
   nextTick(() => {
     if (openImage()) return
     const prompt = draft.prompt.trim()
-    if (draft.structured || !prompt.startsWith('{')) return
+    if (draft.structured) return
+    if (flux.value && prompt && !prompt.startsWith('{') && layoutSource.value?.prompt !== prompt) {
+      replace({ high_level_description: prompt, width: draft.width, height: draft.height }, 'layout.json', prompt)
+      return
+    }
+    if (!prompt.startsWith('{')) return
     const source = layoutSource.value
     if (source?.prompt === prompt) {
       if (source.imageId) return
@@ -593,7 +620,7 @@ function select(index: number) {
           class="btn btn-secondary"
           :disabled="!ready || saving || !!relating"
           @click="edit"
-          title="Use the original and automatically mask moved regions"
+          :title="flux ? 'Use original references with FLUX source and target boxes' : 'Use the original and automatically mask moved regions'"
         >
           Edit from original ↗
         </button>
@@ -644,7 +671,7 @@ function select(index: number) {
               @change="setSize($event, 'height')"
           /></label>
         </div>
-        <Resolution :width="doc.width" :height="doc.height" @resize="size" />
+        <Resolution :limit="flux ? 4096 : 8192" :width="doc.width" :height="doc.height" @resize="size" />
         <select
           aria-label="Canvas presets"
           class="form-select"
@@ -684,6 +711,7 @@ function select(index: number) {
         <p v-if="layoutSource?.edit" class="caption-note">
           Edit instructions converted to a scene. Return to text for the original edit prompt.
         </p>
+        <small v-if="flux">Link a description to a region with &lt;obj_1&gt;, &lt;obj_2&gt; and so on.</small>
         <label
           >Description<textarea
             rows="4"
@@ -742,9 +770,14 @@ function select(index: number) {
         <button :aria-pressed="snap" title="Snap to a 25-unit grid" @click="snap = !snap">
           Snap
         </button>
-        <button v-if="!layoutSource?.imageId" @click="guideInput?.click()">Overlay</button>
+        <select v-if="flux && !draft.init && draft.referenceIds.length && (!source || layoutSource?.referenceId)"
+          class="form-select" aria-label="Layout view" v-model.number="sourceIndex">
+          <option :value="-1">Target layout</option>
+          <option v-for="(_, i) in selectedReferences" :key="i" :value="i">Source {{ i + 1 }}</option>
+        </select>
+        <button v-if="!layoutSource?.imageId && !donor" @click="guideInput?.click()">Overlay</button>
       </div>
-      <div v-if="source && layoutSource" class="ed-tools island pixel-tools">
+      <div v-if="source && layoutSource && !donor" class="ed-tools island pixel-tools">
         <button
           v-for="name in ['Adjust crops', 'Move pixels', 'Copy pixels']"
           :key="name"
@@ -758,7 +791,7 @@ function select(index: number) {
           {{ name }}
         </button>
         <button
-          v-if="hasMoves && !adjusting"
+          v-if="!flux && hasMoves && !adjusting"
           :aria-pressed="showMask"
           @click="maskOverride = !showMask"
         >
@@ -766,7 +799,8 @@ function select(index: number) {
         </button>
       </div>
       <div class="ed-info">
-        <span v-if="source"
+        <span v-if="donor">Draw the source box, then switch to Target layout to position it.</span>
+        <span v-else-if="source"
           >{{ picked }} / {{ doc.elements.length }} crops ·
           {{
             adjusting ? 'Adjust or draw boxes on the original' : 'Drag a box to rearrange pixels'
@@ -803,11 +837,12 @@ function select(index: number) {
           @pointercancel="end($event, true)"
           @lostpointercapture="end($event, true)"
         >
+          <img v-if="donor" :src="referenceMedia(donor)" alt="Source picture" />
           <template v-if="source">
             <img
               ref="sourceImage"
               :key="source.id"
-              v-show="adjusting || !ready"
+              v-show="!donor && (adjusting || !ready)"
               :src="'name' in source ? referenceMedia(source) : media(source)"
               alt="Original image"
               @load="ready = true"
@@ -815,16 +850,17 @@ function select(index: number) {
             />
             <canvas
               ref="montage"
-              v-show="ready && !adjusting"
+              v-show="ready && !adjusting && !donor"
               class="montage"
               aria-label="Composite preview"
             />
           </template>
-          <img v-else-if="guide" :src="guide" alt="" :style="{ opacity: guideOpacity / 100 }" />
+          <img v-else-if="guide && !donor" :src="guide" alt="" :style="{ opacity: guideOpacity / 100 }" />
           <div
             v-for="(r, i) in doc.elements"
             :key="i"
             :data-region="i"
+            v-show="!donor || (r.crop && (r.reference_index ?? 0) === sourceIndex) || i === selected"
             class="box"
             :class="{
               chosen: i === selected,
@@ -837,7 +873,7 @@ function select(index: number) {
               class="box-content"
               :style="{ color: r.color_palette[0] || doc.color_palette[1] || '#151515' }"
             >
-              <template v-if="!guide && !source">
+              <template v-if="!guide && !source && !donor">
                 <span v-if="r.type === 'text'" class="letters">{{ r.text || 'Text' }}</span>
                 <Train v-else-if="r.desc === poster.elements[2].desc" />
                 <div
@@ -949,8 +985,19 @@ function select(index: number) {
           <small v-if="source">{{
             region.crop
               ? 'Source · ' + region.crop.join(', ')
-              : 'No match · use Adjust crops to define this region.'
+              : flux ? 'New region · use Adjust crops to mark an existing source.' : 'No match · use Adjust crops to define this region.'
           }}</small>
+          <small v-if="flux && donor">Editing source coordinates for Picture {{ sourceIndex + 1 }}</small>
+          <template v-if="flux && region.crop && (source || draft.referenceIds.length)">
+            <label><input type="checkbox" v-model="region.remove" /> Remove from image on edit</label>
+            <label v-if="!region.remove && !source"><input type="checkbox" v-model="region.copy" /> Keep original and copy</label>
+            <label v-if="draft.referenceIds.length > 1">Source picture
+              <select class="form-select" :value="region.reference_index ?? 0"
+                @change="region.reference_index = Number(($event.target as HTMLSelectElement).value)">
+                <option v-for="(_, i) in draft.referenceIds" :key="i" :value="i">Picture {{ i + 1 }}</option>
+              </select>
+            </label>
+          </template>
           <label
             >Type<select class="form-select" :value="region.type" @change="changeType">
               <option value="text">Text</option>

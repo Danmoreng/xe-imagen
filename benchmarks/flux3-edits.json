@@ -1,0 +1,30 @@
+[
+  {
+    "name": "blue",
+    "model": "flux3",
+    "seed": 42,
+    "reference": [
+      "coast.png"
+    ],
+    "prompt": "Change the red lighthouse in <ref_image_0> to a vivid cobalt blue lighthouse with white trim. Preserve the rocky coastline, sunrise lighting, sky and camera angle."
+  },
+  {
+    "name": "pair",
+    "model": "flux3",
+    "seed": 734,
+    "reference": [
+      "coast.png",
+      "orbit.png"
+    ],
+    "prompt": "A minimalist Swiss graphic poster of the lighthouse from <ref_image_0> in the flat navy and orange design style of <ref_image_1>. The bold white title reads \"COAST 42\". An orange sun rises above the lighthouse on a rocky coast."
+  },
+  {
+    "name": "hat",
+    "model": "flux3",
+    "seed": 12345,
+    "reference": [
+      "rain.png"
+    ],
+    "prompt": "Replace the pink party hat on the man's head in <ref_image_0> with a wide-brimmed tan cowboy hat. Keep the man's face, expression, black coat and rainy evening background unchanged."
+  }
+]

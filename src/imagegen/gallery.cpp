@@ -181,6 +181,10 @@ void Gallery::validate(const Json& recipe) const {
             check(region.at("type") == "obj" || region.at("type") == "text");
             check(region.at("desc").is_string() && region.at("text").is_string());
             check(region.at("color_palette").is_array());
+            for (auto flag : {"remove", "copy"})
+                if (region.contains(flag)) check(region.at(flag).is_boolean());
+            if (region.contains("reference_index"))
+                check(region.at("reference_index").is_number_unsigned() && region.at("reference_index") < 10);
             for (auto k : {"bbox", "crop"}) {
                 if (std::string_view(k) == "crop" && !region.contains(k))
                     continue;

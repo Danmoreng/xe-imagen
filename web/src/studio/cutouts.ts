@@ -9,7 +9,7 @@ export function imageScene(image: ImageItem): Layout {
   const { width, height, recipe } = image
   if (recipe.layout) {
     // Drop any previous cutout coordinates. This is a new image.
-    const elements = recipe.layout.elements.map(({ crop, link, ...region }) => region)
+    const elements = recipe.layout.elements.map(({ crop, link, remove, copy, reference_index, ...region }) => region)
     const scene = readLayout({ ...recipe.layout, elements, width, height }) as Layout
     recipe.layout.elements.forEach((r, i) => {
       if (r.link) scene.elements[i].link = JSON.parse(JSON.stringify(r.link))
