@@ -1,8 +1,8 @@
 # XE Imagen
 
-Run **Ideogram 4.6 Dev** and **FLUX.3 Image Klein** locally on the **Intel Arc Pro B70**. An experimental [Anima Turbo backend](docs/ANIMA.md) is available for testing. One C++20 executable includes a Vue web studio, an HTTP API and a command-line renderer. The engine runs OpenCL kernels through Level Zero and uses Intel XMX for the image transformer and text encoder.
+Run **Ideogram 4.6 Dev**, **FLUX.3 Image Klein** and **Anima Turbo 1.2b** locally on the **Intel Arc Pro B70**. One C++20 executable includes a Vue web studio, an HTTP API and a command-line renderer. The engine runs OpenCL kernels through Level Zero and uses Intel XMX for the image transformer and text encoder.
 
-[Quick start](docs/QUICKSTART.md) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Architecture](docs/ARCHITECTURE.md) · [Build](#build-from-source) · [HTTP API](#http-example)
+[Quick start](docs/QUICKSTART.md) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Install Anima](docs/ANIMA.md#install) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Architecture](docs/ARCHITECTURE.md) · [Build](#build-from-source) · [HTTP API](#http-example)
 
 | Ideogram 4.6 Dev | FLUX.3 Image Klein |
 | :---: | :---: |
@@ -25,7 +25,7 @@ Open **Generate → Parameters → Model**. Studio remembers the sampling settin
 
 Ideogram and FLUX.3 support **Quality** and **Speed**, image editing and generation up to **4096 × 4096**. Both profiles use the same INT8 ConvRot checkpoint for the selected model. Quality uses BF16 diffusion projections. You can switch profiles without downloading another set of weights.
 
-**[Anima Turbo 1.2b](docs/ANIMA.md)** uses positive text prompts, BF16, 10 Euler steps and the Simple scheduler by default. Studio hides editing and layout tools for this family. Validation with the published weights is pending.
+**[Anima Turbo 1.2b](docs/ANIMA.md)** uses positive text prompts, BF16, 10 Euler steps and the Simple scheduler by default. Studio hides editing and layout tools for this family. The [B70 comparison](docs/ANIMA.md#b70-validation) covers three prompts with the published weights and two independent ComfyUI reference runs.
 
 ## Performance on the B70
 
@@ -97,7 +97,7 @@ The Venice watercolor above and the six pairs below use the same prompt, seed an
 
 XE Imagen is experimental and targets Linux x86-64. The generation path currently checks for the **Intel Arc Pro B70** (PCI device 0xe223). Building kernels for another target does not establish support for that GPU. During the [earlier Ideogram CLI batch](benchmarks/README.md) the highest tracked allocations were 24.65 GiB in Quality and 16.66 GiB in Speed, rounded up. These figures include live engine buffers for this workload. They are not minimum VRAM requirements. Resolution, reference images, input length, persistent sessions, driver allocations and other workloads affect the actual requirement.
 
-**Model files are separate.** Follow the [quick start](docs/QUICKSTART.md) for runtime packages, the base model and tokenizer preparation. Read the [Ideogram model agreement](https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/) and, for FLUX.3, the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) before obtaining weights.
+**Model files are separate.** Follow the [quick start](docs/QUICKSTART.md) for runtime packages, the base model and tokenizer preparation. Read the [Ideogram model agreement](https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/) and, for FLUX.3, the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) before obtaining weights. For Anima, review the [CircleStone license](https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/LICENSE.md).
 
 For a ready-made binary, see [Releases](https://github.com/Danmoreng/xe-imagen/releases) or the artifacts of a successful [Linux build](https://github.com/Danmoreng/xe-imagen/actions/workflows/linux.yml). Both archives include Studio. For both models, use a build that includes `tools/imagegen/flux3-int8.json` or build the current source. Choose **core** for the generator or **search** for additional visual search support. No models are bundled.
 

@@ -1,5 +1,7 @@
 # Intel Arc Pro B70 comparison
 
+See [Anima Turbo on the B70](../docs/ANIMA.md#b70-validation) for the three-scene BF16 comparison, two ComfyUI reference runs and isolated VAE checks.
+
 See the [Speed kernel measurements](STAGED-QK.md) for text and reference edits, and [seven scenes in Ideogram and FLUX.3](SHOWCASE.md) for the full comparison with Quality. The original warm Ideogram batch follows.
 
 ## Ideogram 4.6 Dev · Warm batch

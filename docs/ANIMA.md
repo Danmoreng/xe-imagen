@@ -2,7 +2,21 @@
 
 The experimental `anima` backend generates one still image per job. It uses Qwen3-0.6B Base, two token streams, the conditioning adapter inside the Anima checkpoint, a Cosmos-derived diffusion transformer and the Qwen Image VAE. XE Imagen runs them locally through Level Zero. ComfyUI is needed for the reference run only.
 
-**Validation status.** The token streams were checked against ComfyUI. The full pipeline was exercised with synthetic parameters at the full 28-block depth. Verification with the published weights is pending. No image quality or speed result is claimed for the published model.
+## B70 validation
+
+Two independent runs of the [three-scene suite](../benchmarks/anima.json) used the published BF16 files, with separate ComfyUI and XE Imagen processes on the same Intel Arc Pro B70. Native PNGs were byte-identical across repeats. ComfyUI produced different pixels in its two runs with the same prompts, seeds and schedules. The [measurement record](../benchmarks/anima-b70.json) includes RGB hashes and unrounded results.
+
+| Scene | Pixels | Steps | Native seconds | SSIM vs ComfyUI A | SSIM vs ComfyUI B | ComfyUI A vs B | Mean RGB error |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Island train | 1152 × 768 | 10 | 4.28 | 0.905 | 0.914 | 0.973 | 8.31 |
+| Botanical illustrator | 768 × 1152 | 8 | 3.10 | 0.933 | 0.932 | 0.952 | 5.60 |
+| Observatory | 1152 × 768 | 12 | 4.49 | 0.725 | 0.781 | 0.838 | 19.35 |
+
+Native seconds average two runs through PNG output. The first job includes loading onto the GPU. Later jobs reuse the model. The mean session time including preflight was 11.96 seconds. Peak engine allocations were 7.92 GiB, excluding driver and other process memory. A separate 1920 × 1280 island render at 10 steps took 17.00 seconds including loading, outside the table.
+
+RGB SSIM averaged **0.865** across all six native-to-reference comparisons. ComfyUI repeat SSIM averaged 0.921. Mean RGB error is the average absolute channel difference in 8-bit values against both references. The observatory showed the largest differences in the dome, telescope and fox. The sample is too small to establish general quality or speed parity.
+
+To isolate decoding, a separate ComfyUI run exported the final one-frame sampler tensors before VAE decoding. We reversed the Wan21 output scaling once before passing the data to the native decoder, which applies that scaling internally. With the same latents, decoder SSIM was 0.9979, 0.9984 and 0.9980 respectively. Most of the end-to-end difference arose upstream of decoding.
 
 ## Install
 

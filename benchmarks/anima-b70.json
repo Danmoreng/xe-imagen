@@ -1,0 +1,115 @@
+{
+  "model": "anima-turbo-1.2b",
+  "precision": "BF16",
+  "device": "Intel Arc Pro B70",
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "versions": {
+    "torch": "2.15.0+xpu",
+    "transformers": "5.23.0",
+    "safetensors": "0.8.0",
+    "pillow": "13.0.0",
+    "comfy-kitchen": "0.2.43",
+    "python": "3.12.15"
+  },
+  "flags": [
+    "--offline",
+    "--disable-all-custom-nodes",
+    "--disable-metadata",
+    "--cache-none",
+    "--disable-async-offload",
+    "--disable-pinned-memory",
+    "--disable-dynamic-vram",
+    "--bf16-text-enc",
+    "--bf16-unet",
+    "--bf16-vae",
+    "--use-pytorch-cross-attention",
+    "--reserve-vram",
+    "2"
+  ],
+  "manifest_sha256": "6017c216373c5336e5f22ea7988a14a7f9fd03a0ba5de7d800af7dafd29932fc",
+  "jobs_sha256": "ca468dd04c37b0de5f4e190d1cb64d357ddc1d6b92ff8780fc2d5f613beedc3b",
+  "runs": [
+    {
+      "session_s": 11.9255,
+      "preflight_ms": 70.1007
+    },
+    {
+      "session_s": 11.9925,
+      "preflight_ms": 69.7994
+    }
+  ],
+  "scenes": [
+    {
+      "name": "island",
+      "ssim": [
+        0.90479101268,
+        0.914356186863
+      ],
+      "mae": [
+        8.56957065912,
+        8.04453418873
+      ],
+      "comfy_repeat_ssim": 0.973053937361,
+      "native_rgb_sha256": "6c12ddbb15cdecdb3345ea2465fbcfdefead686ca0eb06cc787087091ba15694",
+      "comfy_rgb_sha256": [
+        "0bfb83a3779a11231e8fc6456a00a32bf2990884b4ddfd987befb73a2bcdfc6d",
+        "f340b2d92d27f8a9d84835418d2ec821eb72860bac9370488ae1c66124a22f18"
+      ],
+      "native_through_png_s": [
+        4.27295,
+        4.28269
+      ],
+      "native_peak_device_bytes": 8506747782,
+      "shared_latent_vae_ssim": 0.997927573871,
+      "shared_latent_vae_mae": 0.614263840664
+    },
+    {
+      "name": "botanist",
+      "ssim": [
+        0.933332391266,
+        0.932201429954
+      ],
+      "mae": [
+        5.61622412411,
+        5.57747282805
+      ],
+      "comfy_repeat_ssim": 0.952194480429,
+      "native_rgb_sha256": "08e32517ad88b00bb447a963c04c0eecd833a389c5eb25cda7b66c0a9223ae1d",
+      "comfy_rgb_sha256": [
+        "029d3731e8dd8cb682f272316aa0f6f370cb1d2e2a9a48d025194026c43ae295",
+        "993f6c1d399d16acaf5208afd25d506a6101d0fc3eab7d0040c6c5ca7f177467"
+      ],
+      "native_through_png_s": [
+        3.09516,
+        3.11144
+      ],
+      "native_peak_device_bytes": 8506747782,
+      "shared_latent_vae_ssim": 0.998425902178,
+      "shared_latent_vae_mae": 0.432359106747
+    },
+    {
+      "name": "observatory",
+      "ssim": [
+        0.725125631775,
+        0.780994844035
+      ],
+      "mae": [
+        21.1154389558,
+        17.5943724079
+      ],
+      "comfy_repeat_ssim": 0.838332578098,
+      "native_rgb_sha256": "8b726fe497a1ae94a0207e8527fd5d6ddac07138586a3b212a53bc960b9f8c48",
+      "comfy_rgb_sha256": [
+        "21d91ab76fa3f9b0f98dff577503b2fc1011aecfb3570c6b24d9a477faaddcfb",
+        "cf17afb8ed553b4b388949b9746826e969a19c1b9af42c107a7bb137579feadf"
+      ],
+      "native_through_png_s": [
+        4.46724,
+        4.50829
+      ],
+      "native_peak_device_bytes": 8506747782,
+      "shared_latent_vae_ssim": 0.997966563416,
+      "shared_latent_vae_mae": 0.367095193745
+    }
+  ]
+}

@@ -59,8 +59,10 @@ SG16 kernel void an_heads(global ushort* x, global const ushort* gain, global co
         float a=fp(x[off+j])*inv*fp(gain[j]);
         float b=fp(x[off+j+dim/2])*inv*fp(gain[j+dim/2]);
         float2 r=mode ? rope[(i/heads)*(dim/2)+j] : (float2)(1,0);
+        // ComfyUI feeds the BF16 RMSNorm result into RoPE. The adapter
+        // also rounds its sine, cosine and both products to BF16.
+        if(mode) { a=rnd(a); b=rnd(b); }
         if(mode==2) {
-            a=rnd(a); b=rnd(b);
             r=(float2)(rnd(r.x),rnd(r.y));
             x[off+j]=bf(rnd(a*r.x)-rnd(b*r.y));
             x[off+j+dim/2]=bf(rnd(b*r.x)+rnd(a*r.y));

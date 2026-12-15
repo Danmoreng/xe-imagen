@@ -21,9 +21,51 @@ void require(bool ok, const char* message) {
 // and image attention against FP32 logits from the same BF16 inputs.
 void anima_attention(Device& gpu, const std::string& dir) {
     auto& rt = gpu.l0_;
-    auto kernel = rt.get_kernel(rt.load_module(dir,"anima"),"an_attention");
+    auto module = rt.load_module(dir,"anima");
+    auto kernel = rt.get_kernel(module,"an_attention");
     std::mt19937 rng(1701);
     std::uniform_real_distribution<float> sample(-1,1);
+    // The Qwen and Cosmos paths normalize into BF16 before the FP32
+    // rotation. A fused implementation must preserve that rounding point.
+    {
+        constexpr int heads = 8, rows = 7, dim = 128;
+        std::vector<uint16_t> x(rows*heads*dim), gain(dim), out(x.size());
+        for (auto& v : x) v = f32_to_bf16_rn(sample(rng));
+        for (auto& v : gain) v = f32_to_bf16_rn(sample(rng));
+        std::vector<float> rope(rows*dim);
+        for (int i=0; i<rows*dim; i+=2) {
+            rope[i] = std::cos(i*0.015625f);
+            rope[i+1] = std::sin(i*0.015625f);
+        }
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a, x.data(), x.size()*2);
+        rt.h2d(gpu.h, gain.data(), gain.size()*2);
+        rt.h2d(gpu.qkv, rope.data(), rope.size()*4);
+        rt.launch(rt.get_kernel(module, "an_heads"), rows*heads,1,1,16,1,1,
+                  gpu.a, gpu.h, gpu.qkv, dim, heads, 1);
+        rt.d2h(out.data(), gpu.a, out.size()*2);
+        rt.sync();
+        int mismatches = 0;
+        for (int h=0; h<rows*heads; ++h) {
+            float ss = 0;
+            for (int i=0; i<dim; ++i) {
+                float v = from_bf16(x[h*dim+i]);
+                ss += v*v;
+            }
+            float inv = 1.f/std::sqrt(ss/dim + 1.e-6f);
+            auto normalized = [&](int i) {
+                return from_bf16(f32_to_bf16_rn(from_bf16(x[h*dim+i])*inv*from_bf16(gain[i])));
+            };
+            for (int i=0; i<dim/2; ++i) {
+                int pos = (h/heads)*dim + i*2;
+                float a = normalized(i), b = normalized(i+dim/2);
+                mismatches += out[h*dim+i] != f32_to_bf16_rn(a*rope[pos]-b*rope[pos+1]);
+                mismatches += out[h*dim+i+dim/2] != f32_to_bf16_rn(b*rope[pos]+a*rope[pos+1]);
+            }
+        }
+        // Allow a few ties from the different reduction order.
+        require(mismatches < 16, "Anima RMSNorm to RoPE BF16 rounding differs");
+    }
     for (auto [n,m,d,causal] : {std::array{29,29,128,1}, {23,37,64,0}, {17,512,128,0}, {48,48,128,0}}) {
         const int pitch=16*d, kv=causal ? pitch/2 : pitch;
         std::vector<uint16_t> q(n*pitch),k(m*kv),v(m*kv),out(q.size());
@@ -1064,7 +1106,7 @@ int main(int argc, char** argv) try {
     static_assert(Device::staged_range(16383) && !Device::staged_range(16384));
     Device gpu(5400,argv[1]);
     anima_attention(gpu,argv[1]);
-    std::cout << "PASS Anima grouped causal, adapter, cross and image attention\n";
+    std::cout << "PASS Anima BF16 RoPE, grouped causal, adapter, cross and image attention\n";
     vae_normalization(gpu);
     vae_convolution(gpu);
     std::cout << "PASS 3 VAE normalization widths and 5 direct VAE convolutions against explicit BF16 projections\n";
