@@ -1,0 +1,27 @@
+{
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "jobs_sha256": "ca468dd04c37b0de5f4e190d1cb64d357ddc1d6b92ff8780fc2d5f613beedc3b",
+  "scenes": {
+    "island": {
+      "noise_sha256": "a0d21b8b60d5ebea471afad691f1175a827b1b5d117886174e3227c57f7684bd",
+      "qwen_ids_sha256": "90c2680ced38717f7f76af4169dde79e12ce1daadcce1a95e0a71b07b57de3a1",
+      "t5_ids_sha256": "b070f69a0e222db41cced4496b88184e9a5d449fea3df3fd8b777fd223bcdec1",
+      "t5_weights_sha256": "12931115699e16446535237e2d65fb64aefa0f964193d7e793b2c846fcf9c3b3",
+      "sigmas_sha256": "b0fbd8d89d49f87273125e406095c4aa975e740336c63655197e90d0488537ff"
+    },
+    "botanist": {
+      "noise_sha256": "a89be95b5d582d62a8b7aaa28c006cd206e863ce24fd95cf0b9920477712518b",
+      "qwen_ids_sha256": "620d101cdee42c65e6b682c55d3b59a7d0323699d4fafeb38b88336f7723d9b4",
+      "t5_ids_sha256": "07f22c0475ed3a6bba250e947c2accc1ffbb9a084b3c44f532cd7c3d26ed7a19",
+      "t5_weights_sha256": "df009bdecbef1f8e81d112f5a547498083047d809ad07fd29550e5274a0af0a8",
+      "sigmas_sha256": "864873bf02f9520b521e4d24984ffe9fbed53e7b2c4fae9b6b8c7fd9021bb7f1"
+    },
+    "observatory": {
+      "noise_sha256": "bd4e459b4408f7779597d617d2dd25465c8b242540db3a936e263b3d85ecb61c",
+      "qwen_ids_sha256": "810302704e44036455b42878776011653489c3839c689aad15a8b1424cbee1f2",
+      "t5_ids_sha256": "e315bed53aabcff6b62c936aa81a5645aecb7975a041e04c2b8577103295ef9c",
+      "t5_weights_sha256": "11b783fe9ddd7710e4e45a412a6867dbcff9acae0850544d98a87232b7f65e56",
+      "sigmas_sha256": "46ca483de9a7d384af7d5146420efecd3fdd9d6e5377325fd02541a3508584f3"
+    }
+  }
+}

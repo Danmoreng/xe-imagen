@@ -38,23 +38,39 @@ Keep the original manifest as the Studio entry point. Reload Studio and choose *
 
 Use [ComfyUI 35415aed](https://github.com/Comfy-Org/ComfyUI/tree/35415aed11de69d5aee991790e29648e3dabfacd) with the same three files. The [API graph](../benchmarks/anima-comfy-api.json) matches the first job in the [three-scene suite](../benchmarks/anima.json). It uses the auto-detected Qwen encoder, BasicGuider, one empty Cosmos frame, seed 42, Euler and Simple with full denoise. No custom nodes or external adapters are needed.
 
-Run each engine separately on an idle GPU. With ComfyUI running locally, submit the graph using its API. Run the following commands from the XE Imagen source root.
-
-```sh
-jq '{prompt: .}' benchmarks/anima-comfy-api.json | \
-  curl -fsS -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8188/prompt
-```
-
-For the other scenes replace nodes 2 (text), 5 (width and height), 6 (noise seed) and 8 (step count) with the corresponding job values. Save the original PNGs. Release ComfyUI's GPU memory before running XE Imagen.
+Run each engine separately on an idle GPU. Use a fresh output directory for each run. Run the following commands from the XE Imagen source root with Node.js 24. The first two commands use the CPU and need only the prepared tokenizers and manifests.
 
 ```sh
 node tests/anima.mjs "$XE" "$M"
+node benchmarks/anima.mjs inspect "$XE" "$M"
+```
+
+The [input digests](../benchmarks/anima-inputs.json) come from the pinned ComfyUI checkout. For each prompt, use `AnimaTokenizer.tokenize_with_weights` and take the first sequence of `qwen3_06b` and `t5xxl`. Hash token IDs as little-endian int32 and T5 strengths as little-endian float32. Hash the raw float32 values from `simple_scheduler(ModelSamplingDiscreteFlow(Anima), steps)` and `Noise_RandomNoise(seed).generate_noise` on a one-frame EmptyCosmosLatentVideo. These checks cover all three scenes before inference.
+
+Start the pinned ComfyUI server with the same model files on loopback. Verify the checkpoint hashes and checkout revision locally. The HTTP API reports the graph and filenames, but cannot establish which weight bytes the server loaded. The B70 reference uses the following flags in addition to the local path settings.
+
+```sh
+--offline --disable-all-custom-nodes --disable-metadata --cache-none \
+--disable-async-offload --disable-pinned-memory --disable-dynamic-vram \
+--bf16-text-enc --bf16-unet --bf16-vae --use-pytorch-cross-attention --reserve-vram 2
+```
+
+Capture the three original PNGs. The script submits one job at a time, verifies the completed graph in ComfyUI history and records each prompt ID and PNG checksum. The last argument is the optional local port.
+
+```sh
+REF="$ROOT/outputs/anima-comfy-1"
+node benchmarks/anima.mjs capture "$REF" 8188
+```
+
+Release ComfyUI's GPU memory before running XE Imagen. Keep the shipped manifest and jobs file byte-for-byte unchanged for this comparison.
+
+```sh
 OUT="$ROOT/outputs/anima-run-1"
 "$XE" generate "$M" @embedded "$OUT" --jobs benchmarks/anima.json --mode quality
 c++ -O3 -std=c++20 benchmarks/ssim.cpp -lpng -o "$ROOT/ssim"
-"$ROOT/ssim" /path/to/comfy-island.png "$OUT/0-island.png" --json
+node benchmarks/anima.mjs compare "$ROOT/ssim" "$REF" "$OUT"
 ```
 
-Use a new output directory for each run. Check both token streams, token weights, seeds, initial noise and sigma sequences before interpreting RGB SSIM. Compare full-size RGB pixels, without resizing or color correction. The first job includes weight loading. Subsequent jobs reuse the model. Keep cold and warm timings separate.
+The comparison checks the model manifest, job list, native inputs, full block count, ComfyUI graph and image hashes. It reports RGB SSIM and mean absolute error per scene at original resolution. The first native job includes weight loading. Subsequent jobs reuse the model. Keep cold and warm timings separate.
 
 The optional `node tests/residency.mjs "$XE" "$M" --anima` integration test requires both Ideogram and Anima. It checks repeatability, a model round trip, gallery metadata and explicit unloading.
