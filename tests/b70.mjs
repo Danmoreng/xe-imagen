@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+// Replay frozen inputs in fresh processes. Keep PNGs and full reports outside git.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { dirname, join } from 'node:path'
+
+const [binary, manifest, directory] = process.argv.slice(2)
+const checkOnly = binary === '--check'
+const archive = checkOnly ? manifest : directory
+assert(archive, 'usage: node tests/b70.mjs BINARY IDEOGRAM_MANIFEST NEW_DIRECTORY | --check ARCHIVE')
+const fixture = JSON.parse(readFileSync(new URL('fixtures/b70.json', import.meta.url)))
+assert.deepEqual(fixture.cases.map(c => c.job.model), ['anima', 'flux3', 'ideogram'])
+if (!checkOnly) {
+  mkdirSync(archive)
+  writeFileSync(join(archive, 'manifest.json'), JSON.stringify(fixture, null, 2) + '\n')
+}
+for (const { job, profiles, manifest: file, manifest_sha256 } of fixture.cases) {
+  const input = join(archive, job.model + '.json')
+  if (!checkOnly) {
+    const path = job.model === 'ideogram' ? manifest : join(dirname(manifest), file)
+    assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'), manifest_sha256, file)
+    writeFileSync(input, JSON.stringify([job], null, 2) + '\n')
+  }
+  for (const mode of ['quality', 'speed']) {
+    const name = job.model + '-' + mode
+    const output = join(archive, name)
+    if (!checkOnly) {
+      execFileSync(binary, ['generate', manifest, '@embedded', output, '--jobs', input, '--mode', mode],
+        { stdio: ['ignore', 'ignore', 'inherit'] })
+    }
+    const report = JSON.parse(readFileSync(join(output, 'report.json')))
+    assert.equal(report.complete, true, name)
+    assert.equal(report.results.length, 1)
+    const [row] = report.results
+    const expected = profiles[mode]
+    for (const [key, value] of Object.entries({ ...job, render_mode: mode }))
+      assert.equal(row[key], value, name + ' ' + key)
+    for (const key of ['noise_sha256', 'rgb_sha256']) {
+      assert.match(expected[key], /^[a-f0-9]{64}$/)
+      assert.equal(row[key], expected[key], name + ' ' + key)
+    }
+    const deltas = {}
+    for (const key of ['through_png_s', 'denoise_ms', 'peak_device_bytes']) {
+      assert(Number.isFinite(row[key]) && row[key] > 0 && expected[key] > 0, name + ' ' + key)
+      deltas[key] = row[key] - expected[key]
+    }
+    console.log(name, 'RGB matched, change from baseline', deltas)
+  }
+}

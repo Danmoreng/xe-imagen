@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "tokenizer.hpp"
+#include "segments.hpp"
 #include "imagegen/verified.hpp"
 #include "json_mini.hpp"
 #include "sha256.hpp"
@@ -128,62 +129,19 @@ std::shared_ptr<const Unigram> tokenizer(const std::filesystem::path& file) {
     return cached;
 }
 
-// Match weighted prompt segments independently on both token streams.
-// Only the adapter's output is multiplied by the per-token strength.
-void segments(const PromptTokenizer& encoder, const Unigram& t5, Conditioning& result, std::string_view text,
-              float weight = 1, int depth = 0) {
-    if (depth > 32 || !std::isfinite(weight))
-        throw std::invalid_argument("Invalid prompt weight nesting");
-    auto emit = [&](std::string_view part) {
-        if (part.empty())
-            return;
-        std::string plain;
-        for (size_t i = 0; i < part.size(); ++i) {
-            if (part[i] == '\\' && i + 1 < part.size() && (part[i + 1] == '(' || part[i + 1] == ')'))
-                ++i;
-            plain.push_back(part[i]);
-        }
-        auto ids = encoder.encode_raw(plain);
-        result.qwen.insert(result.qwen.end(), ids.begin(), ids.end());
-        t5.encode(plain, result.t5);
-        result.weights.resize(result.t5.size(), weight);
-    };
-    size_t start = 0, group = 0;
-    int level = 0;
-    for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '\\' && i + 1 < text.size() && (text[i + 1] == '(' || text[i + 1] == ')')) {
-            ++i;
-            continue;
-        }
-        if (text[i] == '(' && level++ == 0)
-            group = i;
-        if (text[i] != ')' || !level || --level)
-            continue;
-        emit(text.substr(start, group - start));
-        auto inner = text.substr(group + 1, i - group - 1);
-        auto colon = inner.rfind(':');
-        float scale = weight * 1.1f;
-        if (colon != inner.npos && colon > 0) {
-            auto value = inner.substr(colon + 1);
-            float strength;
-            auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), strength);
-            if (ec == std::errc{} && end == value.data() + value.size()) {
-                scale = strength;
-                inner = inner.substr(0, colon);
-            }
-        }
-        segments(encoder, t5, result, inner, scale, depth + 1);
-        start = i + 1;
-    }
-    emit(text.substr(start));
-}
 } // namespace
 
 Conditioning tokenize(const PromptTokenizer& encoder, const std::filesystem::path& file, const std::string& text) {
     if (text.size() > 65536)
         throw std::invalid_argument("Anima prompt is too long");
     Conditioning result;
-    segments(encoder, *tokenizer(file), result, text);
+    auto t5 = tokenizer(file);
+    segments(text, [&](const std::string& plain, float weight) {
+        auto ids = encoder.encode_raw(plain);
+        result.qwen.insert(result.qwen.end(), ids.begin(), ids.end());
+        t5->encode(plain, result.t5);
+        result.weights.resize(result.t5.size(), weight);
+    });
     if (result.qwen.empty())
         result.qwen.push_back(151643);
     result.t5.push_back(1);

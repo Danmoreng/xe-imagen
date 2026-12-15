@@ -53,8 +53,9 @@ async function run(test) {
     })
   } finally {
     child.kill()
-    await ended
+    const [exit, signal] = await ended
     clearTimeout(timer)
+    assert.equal(exit, 0, 'gallery server failed on shutdown: ' + signal)
   }
 }
 try {
@@ -71,6 +72,10 @@ try {
     assert.equal(upload.width, 1)
     assert.deepEqual(await call('/reference', { id: ref, png, name: 'again' }), upload)
     assert.deepEqual(await call('/references/' + ref + '.png'), Buffer.from(png, 'base64'))
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      assert.deepEqual(await call('/references/' + ref + '.png'), Buffer.from(png, 'base64'))
+      assert.equal((await call()).images.length, 1)
+    }))
     await call('/update', { id, changes: { rating: 6 } }, 400)
     await call('/update', { id, changes: { id: 'b' } }, 400)
     await Promise.all(

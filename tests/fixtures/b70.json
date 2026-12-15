@@ -1,0 +1,108 @@
+{
+  "captured": "2026-12-15",
+  "compiler": "GCC 16.2.1",
+  "ocloc": "26.35.39758",
+  "level_zero_gpu": "1.17.39758",
+  "igc": "2.41.0",
+  "commit": "a3aede2aaeb650460a24e5c159317d64e300c1d9",
+  "device": "Intel Arc Pro B70",
+  "binary_sha256": "af31ff9390d2da6ddf266f75edf35473d9358103865021a606f3e32bbb5cc47c",
+  "cases": [
+    {
+      "job": {
+        "name": "observatory",
+        "model": "anima",
+        "prompt": "An old observatory in a meadow, blue hour, white wildflowers, gold stars. A fox sits on a low stone wall looking up at the telescope. Screen print, indigo and gold, ink texture, layered silhouettes.",
+        "width": 1152,
+        "height": 768,
+        "seed": 76253,
+        "steps": 12,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "manifest_sha256": "6017c216373c5336e5f22ea7988a14a7f9fd03a0ba5de7d800af7dafd29932fc",
+      "profiles": {
+        "quality": {
+          "rgb_sha256": "a3517136f85ece324c4f9b06a6a33df1fe1b92628a77756246cb512a065ffa02",
+          "noise_sha256": "bd4e459b4408f7779597d617d2dd25465c8b242540db3a936e263b3d85ecb61c",
+          "through_png_s": 3.04387,
+          "denoise_ms": 2231.82,
+          "peak_device_bytes": 10187037830
+        },
+        "speed": {
+          "rgb_sha256": "769f5e8e63af97586fd79ddae90e5b5b1e70f5e117a47b2e67260ac6f256c533",
+          "noise_sha256": "bd4e459b4408f7779597d617d2dd25465c8b242540db3a936e263b3d85ecb61c",
+          "through_png_s": 2.70394,
+          "denoise_ms": 1953.75,
+          "peak_device_bytes": 10187037830
+        }
+      },
+      "manifest": "anima-turbo.json"
+    },
+    {
+      "job": {
+        "name": "radio",
+        "model": "flux3",
+        "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+        "seed": 140703,
+        "width": 1152,
+        "height": 768,
+        "steps": 16,
+        "scheduler": "simple",
+        "sampler": "euler",
+        "cfg": 1
+      },
+      "manifest_sha256": "021489f54a72d5f0f9608bf909578f434262d4c0dad928434ddea0cc039ec87b",
+      "profiles": {
+        "quality": {
+          "rgb_sha256": "b9a6f48ac7a1d25108ac1a84b0bc8eb912262d1e117c861e38747853f091f03d",
+          "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+          "through_png_s": 11.5714,
+          "denoise_ms": 6556.43,
+          "peak_device_bytes": 28125523526
+        },
+        "speed": {
+          "rgb_sha256": "0344964dc1075f6fdadde31c8aac762e1b0b4c51974a707b56c45dddd8fe8fad",
+          "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+          "through_png_s": 8.33076,
+          "denoise_ms": 4226.33,
+          "peak_device_bytes": 22855949894
+        }
+      },
+      "manifest": "flux3-int8.json"
+    },
+    {
+      "job": {
+        "name": "radio",
+        "model": "ideogram",
+        "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+        "seed": 140703,
+        "width": 1152,
+        "height": 768,
+        "steps": 12,
+        "scheduler": "ideogram4",
+        "sampler": "euler",
+        "cfg": 1
+      },
+      "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+      "profiles": {
+        "quality": {
+          "rgb_sha256": "3a24508f1fed94ebb5e165c371ecdc9e4ed622386c692116cd40a7e72d1691e7",
+          "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+          "through_png_s": 17.21570374,
+          "denoise_ms": 9892.699347,
+          "peak_device_bytes": 19226597446
+        },
+        "speed": {
+          "rgb_sha256": "cdfb3d54e9a8b3de2ac771fe8f4d260b970e6a6755a9a1c2326ed14032206ce3",
+          "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+          "through_png_s": 13.15318949,
+          "denoise_ms": 5996.064554,
+          "peak_device_bytes": 10637393478
+        }
+      },
+      "manifest": "ideogram46-int8.json"
+    }
+  ]
+}

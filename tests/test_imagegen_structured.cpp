@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 #include "imagegen/structured.hpp"
+#include "regression.hpp"
 #include <iostream>
 
 namespace {
@@ -119,6 +120,12 @@ int main() try {
     test_pixel_boxes();
     test_normalized_elements();
     test_invalid();
+    const auto palette = JsonParser::parse_document(
+        R"({"high_level_description":"sky","style":"none","color_palette":["invalid"]})");
+    bool rejected = false;
+    try { xe2::imagegen::flux_prompt(palette, 0); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    pending(rejected, "FLUX palette bypass with style none");
     std::cout << "imagegen structured prompt tests passed\n";
     return 0;
 } catch (const std::exception& e) {

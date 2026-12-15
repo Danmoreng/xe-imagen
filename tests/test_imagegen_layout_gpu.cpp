@@ -1417,12 +1417,44 @@ void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
 }
 }
 
+// An all-ones weight matrix is invariant under VNNI packing. Exercise the
+// shortest legal K loop and one additional iteration, including a row tail.
+static void short_w8a8(Device& gpu, const char* dir) {
+    auto& rt = gpu.l0_;
+    const auto kernel = rt.get_kernel(rt.load_module(dir, "qwen4_i8_tiers"), "qwen4_i8_row_w8a8_prefill");
+    constexpr int m = 129, n = 256;
+    for (int k : {64, 128}) {
+        std::vector<int8_t> ones(n * k, 1);
+        std::vector<float> scales(n, 1.f);
+        std::vector<uint16_t> result(m * n);
+        L0Runtime::DmaUnwindGuard drain(rt);
+        auto* scale = gpu.a + n * k / 2;
+        rt.h2d(gpu.a, ones.data(), ones.size());
+        rt.h2d(gpu.h, ones.data(), ones.size());
+        rt.h2d(scale, scales.data(), scales.size() * sizeof(float));
+        projection::w8a8(rt, kernel, gpu.a, scale, gpu.h, scale, gpu.qkv, m, n, k);
+        rt.d2h(result.data(), gpu.qkv, result.size() * sizeof(uint16_t));
+        rt.sync();
+        for (auto v : result) require(v == f32_to_bf16_rn(float(k)), "short W8A8 projection");
+    }
+}
+
 int main(int argc, char** argv) try {
     const bool q8 = argc == 3 && std::string(argv[2]) == "--qkv-w8a8";
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
     static_assert(!Device::staged_range(8191) && Device::staged_range(8192));
     static_assert(Device::staged_range(16383) && !Device::staged_range(16384));
     Device gpu(5400,argv[1]);
+    // Reject invalid H256 triple-panel widths before dispatch. Never submit
+    // invalid W8A8 dimensions to the driver while launch guards are pending.
+    const auto quant = gpu.l0_.get_kernel(gpu.image, "h256_quant3");
+    for (int k : {0, 32, 64, 96, 128, 767, 769, 17 * 768}) {
+        try {
+            projection::quantize_h256x3(gpu.l0_, quant, gpu.a, gpu.h, gpu.qkv, 1, k);
+            throw std::runtime_error("invalid triple-panel width accepted");
+        } catch (const std::invalid_argument&) {}
+    }
+    if (q8) short_w8a8(gpu, argv[1]);
     anima_project_heads(gpu,argv[1]);
     anima_attention(gpu,argv[1]);
     std::cout << "PASS Anima BF16 RoPE, grouped causal, adapter, cross and image attention\n";

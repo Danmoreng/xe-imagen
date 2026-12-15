@@ -183,6 +183,9 @@ try {
     const response = await exchange(unload + extra + '\r\n\r\n')
     assert.equal(response.split(' ')[1],String(code))
   }
+  // Stage 3 will distinguish an empty JSON request from an oversized one.
+  const empty = await exchange(unload + 'Content-Length: 0\r\nConnection: close\r\n\r\n')
+  assert.equal(empty.split(' ')[1], process.env.XE_STRICT_REGRESSIONS ? '400' : '413')
   const waiting = await open()
   waiting.write(unload + 'Content-Length: 2\r\n\r\n{')
   await Promise.all(Array.from({length:8},()=>call('/health',200)))

@@ -35,8 +35,14 @@ if [[ -n "$gemma" ]]; then
     test -f "$gemma/tools/mtmd/mtmd.h" || { echo "Expected the pinned llama.cpp checkout." >&2; exit 1; }
     args=("-DXE_GEMMA_SOURCE=$(realpath "$gemma")" -DGGML_VULKAN=ON)
 fi
-cmake -S . -B "$dir" -DCMAKE_BUILD_TYPE=Release -DXE_TESTS="$tests" "${args[@]}"
+cmake -DXE_SANITIZER="${XE_SANITIZER:-}" -S . -B "$dir" -DCMAKE_BUILD_TYPE=Release -DXE_TESTS="$tests" "${args[@]}"
 (cd web && npm ci --no-fund --no-audit)
-cmake --build "$dir" --parallel "${JOBS:-4}"
+targets=()
+filter=()
+if [[ ${XE_SANITIZER:-} == thread ]]; then
+    targets=(--target xe-imagen)
+    filter=(-R '^studio_(http|gallery)$')
+fi
+cmake --build "$dir" --parallel "${JOBS:-4}" "${targets[@]}"
 "$dir/xe-imagen" --version
-if "$tests"; then ctest --test-dir "$dir" --output-on-failure; fi
+if "$tests"; then ctest --test-dir "$dir" --no-tests=error --output-on-failure "${filter[@]}"; fi
