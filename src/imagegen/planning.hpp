@@ -68,7 +68,7 @@ inline Bytes tensor_size(const std::string& name, const TensorSpec& t) {
 inline void pin(const JsonVal& files, const char* role, Bytes bytes, const char* sha) {
     const auto& shards = files.at(role).arr;
     require(shards.size() == 1 && number(shards.front().at("bytes"), "bytes") == bytes
-            && shards.front().at("sha256").as_str() == sha, std::string("wrong official INT8 component ") + role);
+            && shards.front().at("sha256").as_str() == sha, std::string("wrong official model component ") + role);
 }
 inline void pin_flux2_vae(const JsonVal& files) {
     pin(files, "vae", 336211292, "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3");

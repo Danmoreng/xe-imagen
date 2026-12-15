@@ -52,6 +52,10 @@ struct Device {
     void* activation_scales = nullptr;
     bool prepared_mods = false;
     Device(int n, const std::string& dir, int row_width = hidden);
+    // Single-head spatial attention with transposed V and a tiled score buffer.
+    void vae_attention(uint16_t* q, uint16_t* k, uint16_t* vt, uint16_t* output,
+                       uint16_t* tile, int count, int width, int stride, int batch);
+    void gemm(uint16_t* x, void* w, uint16_t* y, int rows, int cols, int k);
     void* upload(const SafetensorsStore& store, const TensorView& t, void* dest = nullptr);
     void block(const Weights& dev, void* x, void* modulation, void* rope,
                bool precomputed = false, const Weights* next = nullptr, bool staged = false);

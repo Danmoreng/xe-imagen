@@ -19,6 +19,8 @@ import {
   flux,
   activeModel,
   modelChoices,
+  canLayout,
+  canEdit,
   modelDefaults,
   modelProfile,
   chooseModel,
@@ -78,7 +80,11 @@ const routes = [
   ['/layout', 'layout', 'Layout'],
   ['/gallery', 'gallery', 'Gallery'],
 ] as const
+const visibleRoutes = computed(() => routes.filter(([path]) => path !== '/layout' || canLayout.value))
 const tab = ref(location.pathname)
+watch(canLayout, (allowed) => {
+  if (!allowed && tab.value === '/layout') go('/')
+})
 const viewer = ref<ImageItem | null>(null),
   viewerImages = ref<ImageItem[]>([])
 const count = ref(0),
@@ -149,6 +155,10 @@ function random() {
   draft.seed = String(crypto.getRandomValues(new BigUint64Array(1))[0])
 }
 function go(path: string) {
+  if (path === '/layout' && !canLayout.value) {
+    history.replaceState(null, '', '/')
+    path = '/'
+  }
   if (path !== location.pathname) history.pushState(null, '', path)
   tab.value = path
   viewer.value = null
@@ -212,6 +222,11 @@ function drag(e: PointerEvent) {
   }
 }
 const examples = [
+  {
+    label: 'Watercolor · Island train',
+    size: [1152, 768],
+    prompt: 'A red local train crosses a stone bridge over a turquoise sea. White houses climb a sunlit island, tiny fishing boats below, billowing summer clouds, hand-painted watercolor illustration, fine ink lines, textured paper.',
+  },
   {
     label: 'Alpine landscape',
     size: [1344, 768],
@@ -339,7 +354,7 @@ onUnmounted(() => {
       </div>
       <nav>
         <a
-          v-for="[path, icon, label] in routes"
+          v-for="[path, icon, label] in visibleRoutes"
           :key="path"
           :href="path"
           :aria-current="tab === path ? 'page' : undefined"
@@ -451,7 +466,7 @@ onUnmounted(() => {
         {{ error
         }}<button class="desk-icon-button" @click="error = ''"><Icon name="close" /></button>
       </div>
-      <Layout v-if="tab === '/layout'" @apply="go('/')" />
+      <Layout v-if="canLayout && tab === '/layout'" @apply="go('/')" />
       <template v-else-if="tab === '/gallery'">
         <div class="gallery-title">
           <strong>Gallery · {{ count }}</strong>
@@ -492,12 +507,12 @@ onUnmounted(() => {
               <div class="desk-prompt-toolbar">
                 <label for="prompt">{{ draft.structured ? 'Layout' : 'Prompt' }}</label>
                 <div class="desk-toolbar-actions">
-                  <button type="button" class="desk-enhance-button" @click="designPrompt">
+                  <button v-if="canLayout" type="button" class="desk-enhance-button" @click="designPrompt">
                     <Icon name="layout" />{{ draft.structured ? 'Edit layout' : 'Design layout' }}
                   </button>
                   <template v-if="!draft.structured">
                     <button
-                      v-if="options.magic_prompt || activeModel.caption === 'description'"
+                      v-if="activeModel.caption !== 'none' && (options.magic_prompt || activeModel.caption === 'description')"
                       type="button"
                       class="desk-enhance-button"
                       :disabled="
@@ -587,7 +602,7 @@ onUnmounted(() => {
                   </button>
                 </div>
               </template>
-              <ReferencePanel @insert="insertPicture" />
+              <ReferencePanel v-if="canEdit" @insert="insertPicture" />
               <small v-if="flux && editingLayout">FLUX uses the original and the source and target boxes. No cutouts are pasted.</small>
               <div v-if="!flux && editingLayout && draft.layoutEdit" class="edit-group">
                 <template v-if="layout.elements.some(moved)">
@@ -677,7 +692,9 @@ onUnmounted(() => {
                   </select>
                 </label>
                 <small v-if="flux">Up to 4096 × 4096 · Use Edit for reference-guided changes.</small>
-                <div class="modes">
+                <small v-if="!canEdit">Text to image · Up to {{ activeModel.max_side }} px per side</small>
+                <small v-if="activeModel.speed_precision === 'BF16'">BF16 · Euler · Simple · CFG 1</small>
+                <div class="modes" v-else>
                   <button
                     v-for="m in ['quality', 'speed']"
                     type="button"
@@ -778,7 +795,7 @@ onUnmounted(() => {
                   :height="canvas.height"
                   @resize="(width, height) => Object.assign(canvas, { width, height })"
                 />
-                <div class="desk-param-row noise-row">
+                <div v-if="canEdit || activeModel.guidance" class="desk-param-row noise-row">
                   <label class="desk-inline-field"
                     ><span>Sampler</span
                     ><select id="sampler" v-model="draft.sampler">
@@ -893,7 +910,7 @@ onUnmounted(() => {
                 <img id="image" :src="media(current)" :alt="current.prompt" />
               </button>
               <div v-else class="welcome">
-                <button @click="go('/layout')" aria-label="Open layout editor" class="sample">
+                <button v-if="canLayout" @click="go('/layout')" aria-label="Open layout editor" class="sample">
                   <div class="poster">
                     <strong>NACHTZUG</strong><span>BERLIN 22:15</span><Train />
                   </div>
@@ -907,7 +924,7 @@ onUnmounted(() => {
                         : 'Your preview will appear here'
                   }}
                 </h2>
-                <button v-if="!busy" class="desk-text-button" @click="go('/layout')">
+                <button v-if="canLayout && !busy" class="desk-text-button" @click="go('/layout')">
                   Open layout editor ↗
                 </button>
               </div>
@@ -1002,7 +1019,7 @@ onUnmounted(() => {
                   </span>
                 </button>
                 <button class="desk-text-button" @click="viewResult(result, true)">View</button>
-                <button class="desk-text-button" @click="openJobLayout(result)">Layout</button>
+                <button v-if="canLayout && modelProfile(result.recipe.model).layout !== 'none'" class="desk-text-button" @click="openJobLayout(result)">Layout</button>
               </template>
               <template v-else-if="job">
                 <span class="desk-job-status" :class="job.state">{{ job.state }}</span>

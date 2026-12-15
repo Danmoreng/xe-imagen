@@ -33,6 +33,17 @@ int main() try {
     for (auto extra : {R"("reference":["x"])", R"("init":"x")", R"("cfg":2)", R"("denoise":0.5)",
                        R"("steps":8)", R"("sampler":"heun")", R"("scheduler":"simple")", R"("cache_threshold":0.081)"})
         require(!Ideogram::staged_qk(parse(std::string(R"({"prompt":"test","mode":"speed",)") + extra + "}"), 0.5f));
+    const auto anima=parse(R"({"prompt":"light","model":"anima"})");
+    require(anima.sampling.steps==10 && anima.sampling.scheduler=="simple" && anima.sampling.sampler=="euler");
+    require(anima.schedule.sigmas.size()==11 && anima.schedule.sigmas[0]==1 &&
+            anima.schedule.sigmas[5]==0.75f && anima.schedule.sigmas[9]==0.25f && anima.schedule.sigmas.back()==0);
+    require(parse(R"({"prompt":"x","model":"anima","steps":8,"width":1536,"height":1024})").schedule.eval_sigmas.size()==8);
+    require(parse(R"({"prompt":"x","model":"anima","scheduler":"custom","sigmas":[1,0.3,0]})").schedule.sigmas.size()==3);
+    reject(R"({"model":"anima","structured":{"high_level_description":"clouds","elements":[]}})");
+    for (auto extra : {R"("reference":["x"])", R"("init":"x")", R"("cfg":2)", R"("denoise":0.5)",
+                       R"("width":1936)", R"("height":301)", R"("sampler":"heun")", R"("scheduler":"ideogram4")",
+                       R"("cache_threshold":0.081)", R"("negative":"test")"})
+        reject(std::string(R"({"prompt":"x","model":"anima",)") + extra + "}");
     const auto flux=parse(R"({"prompt":"light","model":"flux3"})");
     require(flux.sampling.steps==16 && flux.sampling.scheduler=="simple" && flux.schedule.sigmas.size()==17);
     require(flux.schedule.sigmas[0]==1 && flux.schedule.sigmas[8]==0.873896598815918f &&

@@ -17,6 +17,50 @@ void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+// Exercise uneven tails, grouped causal text heads, adapter cross attention
+// and image attention against FP32 logits from the same BF16 inputs.
+void anima_attention(Device& gpu, const std::string& dir) {
+    auto& rt = gpu.l0_;
+    auto kernel = rt.get_kernel(rt.load_module(dir,"anima"),"an_attention");
+    std::mt19937 rng(1701);
+    std::uniform_real_distribution<float> sample(-1,1);
+    for (auto [n,m,d,causal] : {std::array{29,29,128,1}, {23,37,64,0}, {17,512,128,0}, {48,48,128,0}}) {
+        const int pitch=16*d, kv=causal ? pitch/2 : pitch;
+        std::vector<uint16_t> q(n*pitch),k(m*kv),v(m*kv),out(q.size());
+        for(auto* buffer : {&q,&k,&v})
+            for(auto& x:*buffer) x=f32_to_bf16_rn(sample(rng));
+        L0Runtime::DmaUnwindGuard drain(rt);
+        auto* keys=gpu.qkv;
+        auto* values=keys+((k.size()+63)/64*64);
+        rt.h2d(gpu.a,q.data(),q.size()*2);
+        rt.h2d(keys,k.data(),k.size()*2);
+        rt.h2d(values,v.data(),v.size()*2);
+        rt.launch(kernel,16,(n+7)/8,1,16,1,1,gpu.a,keys,values,gpu.h,n,m,d,causal);
+        rt.d2h(out.data(),gpu.h,out.size()*2);
+        rt.sync();
+        double error=0, energy=0;
+        for(int i=0;i<n;++i) for(int h=0;h<16;++h) {
+            int qi=i*pitch+h*d, ki=(causal ? h/2 : h)*d;
+            std::vector<float> logits(causal ? i+1 : m);
+            float total=0;
+            for(size_t j=0;j<logits.size();++j) {
+                float dot=0;
+                for(int l=0;l<d;++l) dot+=from_bf16(q[qi+l])*from_bf16(k[j*kv+ki+l]);
+                total+=logits[j]=std::exp(dot/std::sqrt(float(d)));
+            }
+            for(int l=0;l<d;++l) {
+                float expected=0;
+                for(size_t j=0;j<logits.size();++j) expected+=logits[j]*from_bf16(v[j*kv+ki+l]);
+                expected/=total;
+                double diff=from_bf16(out[qi+l])-expected;
+                error+=diff*diff;
+                energy+=expected*expected;
+            }
+        }
+        require(std::sqrt(error/energy)<0.004,"Anima XMX attention differs from dense reference");
+    }
+}
+
 // The first eight queries must omit the second key panel for edits,
 // while the other eight require it. Dense attention retains both panels.
 void flux_paired_mask(Device& gpu) {
@@ -1019,6 +1063,8 @@ int main(int argc, char** argv) try {
     static_assert(!Device::staged_range(8191) && Device::staged_range(8192));
     static_assert(Device::staged_range(16383) && !Device::staged_range(16384));
     Device gpu(5400,argv[1]);
+    anima_attention(gpu,argv[1]);
+    std::cout << "PASS Anima grouped causal, adapter, cross and image attention\n";
     vae_normalization(gpu);
     vae_convolution(gpu);
     std::cout << "PASS 3 VAE normalization widths and 5 direct VAE convolutions against explicit BF16 projections\n";

@@ -14,8 +14,9 @@ struct Components;
 
 // Stable identifiers are used in recipes. The enum is private to this binary
 // and its isolated GPU worker. Checkpoints and adapters are not model families.
-enum class Family : uint64_t { ideogram, flux3 };
-enum class Caption { layout, description };
+enum class Family : uint64_t { ideogram, flux3, anima };
+enum class Caption { layout, description, none };
+enum class LayoutSupport { native, prompt, none };
 struct ModelProfile {
     Family family;
     const char *id, *label, *type, *manifest;
@@ -26,12 +27,15 @@ struct ModelProfile {
     std::span<const std::string_view> samplers, schedulers;
     Caption caption;
     bool guidance, adaptive_cache, reference_probe;
+    LayoutSupport layout;
+    const char* extra_tokenizer = nullptr;
+    const char* speed_precision = "INT8";
 };
 
 struct Ideogram {
     static constexpr ModelProfile profile{
         Family::ideogram, "ideogram", "Ideogram 4.6 Dev", "ideogram-4.6-dev", "",
-        12, 1, "ideogram4", 8192, 16, sampler_names, scheduler_names, Caption::layout, true, true, false};
+        12, 1, "ideogram4", 8192, 16, sampler_names, scheduler_names, Caption::layout, true, true, false, LayoutSupport::native};
     static bool staged_qk(const Request&, float sigma);
     static void configure(Request&, const JsonVal&);
     static void validate_manifest(const JsonVal&);
@@ -45,7 +49,20 @@ struct Flux3 {
     static constexpr std::string_view schedulers[]{"simple", "custom"};
     static constexpr ModelProfile profile{
         Family::flux3, "flux3", "FLUX.3 Image Klein", "flux-3-image-klein", "flux3-int8.json",
-        16, 1, "simple", 4096, 10, samplers, schedulers, Caption::description, false, false, true};
+        16, 1, "simple", 4096, 10, samplers, schedulers, Caption::description, false, false, true, LayoutSupport::prompt};
+    static void configure(Request&, const JsonVal&);
+    static void validate_manifest(const JsonVal&);
+    static JsonVal memory_plan(const JsonVal&, const Components&);
+    static int render(Generation&);
+};
+
+struct Anima {
+    static constexpr std::string_view samplers[]{"euler"};
+    static constexpr std::string_view schedulers[]{"simple", "custom"};
+    static constexpr ModelProfile profile{
+        Family::anima, "anima", "Anima Turbo 1.2b", "anima-turbo-1.2b", "anima-turbo.json",
+        10, 1, "simple", 1920, 0, samplers, schedulers, Caption::none, false, false, false,
+        LayoutSupport::none, "t5.json", "BF16"};
     static void configure(Request&, const JsonVal&);
     static void validate_manifest(const JsonVal&);
     static JsonVal memory_plan(const JsonVal&, const Components&);
@@ -61,7 +78,7 @@ struct Registry {
         return std::array{select(Backend{})...};
     }
 };
-using ImageModels = Registry<Ideogram, Flux3>;
+using ImageModels = Registry<Ideogram, Flux3, Anima>;
 inline constexpr auto& models = ImageModels::profiles;
 inline constexpr auto& default_model = models.front();
 

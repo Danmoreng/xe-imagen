@@ -61,6 +61,35 @@ try {
   }
   const input = { prompt:'A ceramic vase on a wooden table', mode:'speed', seed:'42',
     width:768, height:768, steps:2 }
+  if (process.argv.includes('--anima')) {
+    const { models, model_profiles } = await call('/v1/options')
+    assert(models.includes('anima'))
+    assert.equal(model_profiles.anima.layout, 'none')
+    const request = { ...input, model:'anima', width:768, height:512, steps:8,
+      prompt:'A red train over blue water, (sunset:1.1), watercolor, ink outlines.' }
+    await call('/v1/images', { ...request, reference_png:speed.toString('base64') }, 400)
+    const runAnima = async (mode, reused) => {
+      const job = await call('/v1/images', { ...request, mode }, 202)
+      const row = await waitFor(job.id, j => j.state === 'complete')
+      assert.equal(row.image_weights_reused, reused)
+      assert.equal(row.conditioning_reused, reused)
+      assert.equal(row.denoiser_calls, request.steps)
+      assert.equal((await call('/health')).model, 'anima')
+      const item = (await call('/v1/gallery')).images.find(i => i.id === job.id)
+      assert.equal(item.recipe.model, 'anima')
+      return Buffer.from(await (await fetch(base + row.image)).arrayBuffer())
+    }
+    const original = await runAnima('quality', false)
+    assert(original.equals(await runAnima('speed', true)))
+    await call('/v1/unload', {})
+    const ready = await call('/v1/load', {model:'anima', mode:'speed'})
+    assert.equal(ready.model, 'anima')
+    assert(ready.encoder_resident_bytes > 0)
+    const back = await call('/v1/images', input, 202)
+    const row = await waitFor(back.id, j => j.state === 'complete')
+    assert(speed.equals(Buffer.from(await (await fetch(base + row.image)).arrayBuffer())))
+    console.log('Anima text to image, mode reuse, preload and Ideogram round trip passed.')
+  }
   if (process.argv.includes('--flux3')) {
     const { models, model_profiles } = await call('/v1/options')
     assert(models.includes('flux3'))

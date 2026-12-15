@@ -1,0 +1,20 @@
+[
+  {
+    "name": "island",
+    "model": "anima",
+    "prompt": "A red local train crosses a stone bridge over a turquoise sea. White houses climb a sunlit island, tiny fishing boats below, billowing summer clouds, hand-painted watercolor illustration, fine ink lines, textured paper.",
+    "width": 1152, "height": 768, "seed": 42, "steps": 10, "sampler": "euler", "scheduler": "simple", "cfg": 1
+  },
+  {
+    "name": "botanist",
+    "model": "anima",
+    "prompt": "A botanical illustrator in her thirties with round gold spectacles and a dark green shirt, short copper curls, holding a sketchbook in a luminous Victorian greenhouse, ferns, (orchids:1.15), dappled sun, anime illustration, clean line art, warm colors.",
+    "width": 768, "height": 1152, "seed": 913, "steps": 8, "sampler": "euler", "scheduler": "simple", "cfg": 1
+  },
+  {
+    "name": "observatory",
+    "model": "anima",
+    "prompt": "An old observatory in a meadow, blue hour, white wildflowers, gold stars. A fox sits on a low stone wall looking up at the telescope. Screen print, indigo and gold, ink texture, layered silhouettes.",
+    "width": 1152, "height": 768, "seed": 76253, "steps": 12, "sampler": "euler", "scheduler": "simple", "cfg": 1
+  }
+]

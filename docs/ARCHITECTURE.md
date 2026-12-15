@@ -1,10 +1,10 @@
 # Image model backends
 
-XE Imagen builds one native executable. Ideogram 4.6 Dev and FLUX.3 Image Klein are the two supported families. The CLI and Studio use the same registry, request rules and renderer. The registry works without a GPU, including in the HTTP options endpoint and CPU tests.
+XE Imagen builds one native executable. The registry contains Ideogram 4.6 Dev, FLUX.3 Image Klein and experimental Anima Turbo. The CLI and Studio use the same registry, request rules and renderer. The registry works without a GPU, including in the HTTP options endpoint and CPU tests.
 
 ## How a request reaches the GPU
 
-1. [Studio](../web/src/studio/desk.ts) reads `GET /v1/options`. The ordered `models` array lists available IDs. Each entry in `model_profiles` provides the label, sampling defaults, supported samplers and schedulers, side and reference limits, guidance, adaptive cache support and caption style. Older clients can still use the top-level lists. The primary model uses the configured manifest. Optional families are discovered from sibling manifests and their component files. Discovery is a presence check. Full validation runs before inference.
+1. [Studio](../web/src/studio/desk.ts) reads `GET /v1/options`. The ordered `models` array lists available IDs. Each entry in `model_profiles` provides the label, sampling defaults, supported samplers and schedulers, side and reference limits, guidance, adaptive cache support and caption and layout capabilities. Older clients can still use the top-level lists. The primary model uses the configured manifest. Optional families are discovered from sibling manifests and their component files. Discovery is a presence check. Full validation runs before inference.
 2. [Request parsing](../src/imagegen/request.cpp) checks common fields and applies the selected profile. The backend interprets layout data, validates model-specific combinations and creates its sampling plan. The native HTTP server owns uploads, queueing, cancellation, progress and the gallery.
 3. [Generation dispatch](../src/imagegen/generate.cpp) checks batch consistency, output safety and sampling probes. Each backend receives a borrowed [Generation](../src/imagegen/generation.hpp) for one call. A preview must finish without touching the GPU. A preload prepares persistent state without writing an image.
 4. [Manifest verification](../src/imagegen/plan.cpp) resolves local components, checks file identities, verifies digests and reads tensor metadata. The backend checks the checkpoint pins and computes its memory plan. The renderer rechecks file identities before publishing results.
@@ -31,20 +31,12 @@ The [Ideogram backend](../src/imagegen/backends/ideogram/) owns the 34-block tra
 - Reuse the common kernel launchers where the weight layout, dimensions and arithmetic agree. A different latent codec or tokenizer can bypass the existing helpers. The current manifest format assumes encoder, DiT and VAE roles.
 - Add request, plan, discovery and model-switch tests. Test both a fresh process and the persistent server. Check seeded outputs against the prior build and the same model in ComfyUI. Extend Studio explicitly for any new editing semantics.
 
-Run the [test suite](../README.md#native-cli-and-tests) and, with both models installed on an idle B70, run `node tests/residency.mjs build/xe-imagen "$M" --flux3` to exercise the isolated worker.
+Run the [test suite](../README.md#native-cli-and-tests) and, with Ideogram and FLUX.3 installed on an idle B70, run `node tests/residency.mjs build/xe-imagen "$M" --flux3` to exercise the isolated worker.
 
-## Proposed third family · Anima
+## Anima Turbo
 
-Anima is a planned integration. It is absent from the registry and cannot generate images in this build. No Anima files or adapters are bundled.
+The [Anima backend](../src/imagegen/backends/anima/) shares the Qwen BPE tokenizer, XMX BF16 matrix multiplication, tiled VAE attention, convolution helpers, noise generator and Euler integrator. Its [OpenCL module](../kernels/anima.cl) handles the model's normalization, rotary positions, grouped causal and bidirectional attention, activation functions, residual gates and QKV split. The single-frame Qwen Image VAE has its own channel statistics and spatial upsampling path.
 
-The [CircleStone Labs model card](https://huggingface.co/circlestone-labs/Anima) describes Base, Aesthetic and Turbo variants. Start with one reproducible Turbo text-to-image job using Euler, CFG 1 and a fixed step count within the recommended 8–12 range. Establish a separate guided baseline for Base and Aesthetic. Keep the checkpoint choice independent of the engine's Quality and Speed modes.
+The [two token streams](https://github.com/Comfy-Org/ComfyUI/blob/35415aed11de69d5aee991790e29648e3dabfacd/comfy/text_encoders/anima.py) feed Qwen3-0.6B and the [built-in conditioning adapter](https://github.com/Comfy-Org/ComfyUI/blob/35415aed11de69d5aee991790e29648e3dabfacd/comfy/ldm/anima/model.py). Prompt weights apply to the adapted T5 positions. The session caches conditioning for the last matching token and weight vectors. A model change discards the session.
 
-| Item | Implementation work |
-| --- | --- |
-| Conditioning | Use Qwen3-0.6B Base and the [two token streams in ComfyUI](https://github.com/Comfy-Org/ComfyUI/blob/dc9ffe6adde25671bf535e99556ca9f8085c7d0f/comfy/text_encoders/anima.py). T5 token IDs and prompt weights feed the [built-in text adapter](https://github.com/Comfy-Org/ComfyUI/blob/dc9ffe6adde25671bf535e99556ca9f8085c7d0f/comfy/ldm/anima/model.py). This path does not require a separate T5 encoder checkpoint. Compare IDs and intermediate embeddings first. |
-| Transformer and VAE | Validate the [Cosmos-derived transformer and adapter tensors](https://github.com/Comfy-Org/ComfyUI/blob/dc9ffe6adde25671bf535e99556ca9f8085c7d0f/comfy/model_detection.py#L877-L901). Implement the Qwen-Image VAE path. Check latent packing, normalization, time mapping and position encoding against a pinned reference before any quantization. |
-| Fine-tunes | Treat a compatible full checkpoint as a variant of the family. Resolve a local ID to a trusted manifest, verify hashes and tensor shapes, and record the exact revision in the gallery recipe. Preserve the existing Ideogram and FLUX.3 pins. |
-| LoRAs | Begin with standard low-rank updates to supported transformer linear layers. Validate tensor names, ranks, shapes and scaling. Reject unsupported targets explicitly. Keep these separate from the Ideogram Magic Prompt adapter. Validate a zero-strength run, a nonzero run against ComfyUI and a clean return to the base model. |
-| Reuse | Include the checkpoint digest, ordered adapter digests, strengths and precision in the identity of affected resident and prepared weights. Invalidate affected conditioning when the text path changes. Verify repeated switches without loading two image backends at once. |
-
-Checkpoint and adapter selection require additional API, gallery and Studio work. A profile alone does not provide inference support. Review the terms for each model and derivative before obtaining weights.
+The `layout` capability distinguishes native structured conditioning (`native`, Ideogram), a textual description of the layout (`prompt`, FLUX.3) and text alone (`none`, Anima). Studio filters navigation and image actions accordingly. The native request validator enforces each backend's input contract for direct API and CLI clients. See the [Anima guide](ANIMA.md) for the scope, reference workflow and validation status.

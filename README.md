@@ -1,6 +1,6 @@
 # XE Imagen
 
-Run **Ideogram 4.6 Dev** and **FLUX.3 Image Klein** locally on the **Intel Arc Pro B70**. One C++20 executable includes a Vue web studio, an HTTP API and a command-line renderer. The engine runs OpenCL kernels through Level Zero and uses Intel XMX for the image transformer and text encoder.
+Run **Ideogram 4.6 Dev** and **FLUX.3 Image Klein** locally on the **Intel Arc Pro B70**. An experimental [Anima Turbo backend](docs/ANIMA.md) is available for testing. One C++20 executable includes a Vue web studio, an HTTP API and a command-line renderer. The engine runs OpenCL kernels through Level Zero and uses Intel XMX for the image transformer and text encoder.
 
 [Quick start](docs/QUICKSTART.md) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Architecture](docs/ARCHITECTURE.md) · [Build](#build-from-source) · [HTTP API](#http-example)
 
@@ -23,7 +23,9 @@ Open **Generate → Parameters → Model**. Studio remembers the sampling settin
 | Speed optimizations | INT8 projections, staged Q/K and optional adaptive transformer cache | INT8 attention with BF16 values and automatic reuse in eligible edits |
 | CLI and HTTP model ID | `ideogram` (default) | `flux3` |
 
-Both models support **Quality** and **Speed**, image editing and generation up to **4096 × 4096**. Both profiles use the same INT8 ConvRot checkpoint for the selected model. Quality uses BF16 diffusion projections. You can switch profiles without downloading another set of weights.
+Ideogram and FLUX.3 support **Quality** and **Speed**, image editing and generation up to **4096 × 4096**. Both profiles use the same INT8 ConvRot checkpoint for the selected model. Quality uses BF16 diffusion projections. You can switch profiles without downloading another set of weights.
+
+**[Anima Turbo 1.2b](docs/ANIMA.md)** uses positive text prompts, BF16, 10 Euler steps and the Simple scheduler by default. Studio hides editing and layout tools for this family. Validation with the published weights is pending.
 
 ## Performance on the B70
 
@@ -270,7 +272,7 @@ curl -sS http://127.0.0.1:8147/v1/images \
   -d '{"prompt":"A navy book cover with the title ORBIT 42","mode":"speed","seed":"42","width":768,"height":1024}'
 ```
 
-Use `"model":"flux3"` to select FLUX.3 Image Klein. Omitting `model` selects Ideogram. A successful submission returns HTTP 202 and a job ID. Add `"batch": 3` to an image request for three consecutive seeds. Batches larger than one return a `jobs` array with one ID per image. The server accepts or rejects the whole batch. If the queue is full, HTTP 429 indicates that no jobs were added.
+Use `"model":"flux3"` to select FLUX.3 Image Klein. Use `"model":"anima"` for Anima Turbo text to image. Omitting `model` selects Ideogram. A successful submission returns HTTP 202 and a job ID. Add `"batch": 3` to an image request for three consecutive seeds. Batches larger than one return a `jobs` array with one ID per image. The server accepts or rejects the whole batch. If the queue is full, HTTP 429 indicates that no jobs were added.
 
 | Method | Path | Result |
 | --- | --- | --- |

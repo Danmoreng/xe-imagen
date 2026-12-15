@@ -21,10 +21,9 @@ class Decoder {
     Weights weights;
     Word *h, *a, *b, *tile;
     void *sums, *stats;
-    ze_kernel_handle_t columns, spatial, statistics, normalize, bias, transpose, softmax;
+    ze_kernel_handle_t columns, spatial, statistics, normalize, bias, transpose;
 
     void* weight(const std::string& name, const Shape& dims);
-    void gemm(Word* x, void* w, Word* y, int rows, int cols, int k);
     void conv(const std::string& name, Word* x, Word* y, Grid grid, int in, int out,
               int kernel, int mode = 0, Word* residual = nullptr);
     void norm(const std::string& name, Word* src, Word* dst, Grid grid, int channels, int silu = 1);

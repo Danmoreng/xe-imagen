@@ -124,9 +124,10 @@ watch(
         <option v-for="c in categories" :key="c" :value="c">{{ studioLabel(c) }}</option>
       </select>
       <select v-model="quantization" class="form-select" :aria-label="st('Render mode')">
-        <option value="all">{{ st('Both modes') }}</option>
+        <option value="all">{{ st('All modes') }}</option>
         <option>Quality</option>
         <option>Speed</option>
+        <option v-if="images.some(i => i.quantization === 'BF16')">BF16</option>
       </select>
       <select v-if="!intent" v-model="sort" class="form-select" :aria-label="st('Sort images')">
         <option value="newest">{{ st('Newest first') }}</option>

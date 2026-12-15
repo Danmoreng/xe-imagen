@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -58,6 +58,27 @@ try {
   assert.equal(baseModel.steps, 12)
   assert.equal(baseModel.max_references, 16)
   assert.equal(baseModel.caption, 'layout')
+  assert.equal(baseModel.layout, 'native')
+  for (const body of [{ structured: {} }, { prompt: 'x', reference_png: 'x' }, { prompt: 'x', init_png: 'x' }])
+    await call('/v1/images', 400, { ...body, model: 'anima' })
+  await call('/v1/expand', 400, { model: 'anima', prompt: 'x' })
+  // Optional discovery requires all roles and the additional tokenizer.
+  const optional = { model_type: 'anima-turbo-1.2b', components: {} }
+  for (const role of ['encoder', 'dit', 'vae']) {
+    optional.components[role] = [{ path: role }]
+    writeFileSync(join(cwd, role), '')
+  }
+  writeFileSync(join(cwd, 'anima-turbo.json'), JSON.stringify(optional))
+  assert.deepEqual(JSON.parse(await call('/v1/options',200)).models, ['ideogram'])
+  mkdirSync(join(cwd, 'tokenizer'), {recursive:true})
+  writeFileSync(join(cwd, 'tokenizer', 't5.json'), '')
+  const profile = JSON.parse(await call('/v1/options',200)).model_profiles.anima
+  assert.equal(profile.layout, 'none')
+  assert.equal(profile.caption, 'none')
+  assert.equal(profile.max_references, 0)
+  assert.equal(profile.speed_precision, 'BF16')
+  assert.equal(profile.steps, 10)
+  rmSync(join(cwd, 'anima-turbo.json'))
   assert(baseModel.guidance && baseModel.adaptive_cache)
   for (const model of ['missing', null, 2, 'flux3\0other']) {
     await call('/v1/load',400,{mode:'speed',model})

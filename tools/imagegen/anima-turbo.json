@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "model_type": "anima-turbo-1.2b",
+  "layout": "comfy",
+  "precision": "bf16",
+  "components": {
+    "encoder": [
+      {
+        "path": "text_encoders/qwen_3_06b_base.safetensors",
+        "bytes": 1192135096,
+        "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"
+      }
+    ],
+    "dit": [
+      {
+        "path": "diffusion_models/anima-turbo-v1.2b.safetensors",
+        "bytes": 4182230656,
+        "sha256": "15e47432107d9786008f9f0e0825b84db65f5b1a83f9cb6bdae08bd612abc25e"
+      }
+    ],
+    "vae": [
+      {
+        "path": "vae/qwen_image_vae.safetensors",
+        "bytes": 253806246,
+        "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+      }
+    ]
+  },
+  "request": {
+    "width": 1024,
+    "height": 1024,
+    "text_rows": 512
+  },
+  "profile": {
+    "device_bytes": 34242297856,
+    "reserve_bytes": 3221225472,
+    "max_alloc_bytes": 2147483648
+  }
+}

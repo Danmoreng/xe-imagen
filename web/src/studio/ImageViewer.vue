@@ -7,6 +7,7 @@ import ImageActions from './ImageActions.vue';
 import RatingInput from './shared/RatingInput.vue';
 import {
   annotate,
+  canEdit,
   duration,
   media,
   referenceMedia,
@@ -176,7 +177,7 @@ onUnmounted(() => {
             @reuse="emit('reuse', $event)"
             @edit="emit('edit', $event)"
           />
-          <div class="desk-edit-actions">
+          <div v-if="canEdit" class="desk-edit-actions">
             <button
               class="btn btn-secondary"
               :disabled="uploading"

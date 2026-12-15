@@ -15,9 +15,11 @@ target_compile_options(test_imagegen_layout_gpu PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(test_imagegen_layout_gpu PRIVATE ze_loader Threads::Threads)
 
 set(BACKEND_PLANS
+    src/imagegen/backends/anima/plan.cpp
     src/imagegen/backends/ideogram/plan.cpp
     src/imagegen/backends/flux3/plan.cpp)
 set(BACKEND_REQUESTS
+    src/imagegen/backends/anima/request.cpp
     src/imagegen/backends/ideogram/request.cpp
     src/imagegen/backends/flux3/request.cpp)
 
@@ -33,6 +35,10 @@ add_executable(xe-imagen
     src/imagegen/rendering.cpp
     src/imagegen/backends/ideogram/render.cpp
     src/imagegen/backends/flux3/render.cpp
+    src/imagegen/backends/anima/render.cpp
+    src/imagegen/backends/anima/tokenizer.cpp
+    src/imagegen/backends/anima/network.cpp
+    src/imagegen/backends/anima/vae.cpp
     ${BACKEND_REQUESTS}
     src/imagegen/magic.cpp
     src/imagegen/magic_vision.cpp

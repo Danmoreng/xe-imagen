@@ -44,7 +44,6 @@ Decoder::Decoder(Device& device, const SafetensorsStore& vae, int max_pixels)
     normalize = l0_.get_kernel(gpu.image, "id46_group_norm8");
     bias = l0_.get_kernel(gpu.image, "id46_bias");
     transpose = l0_.get_kernel(gpu.image, "id46_transpose_v");
-    softmax = l0_.get_kernel(gpu.image, "id46_vae_softmax");
     auto alloc = [&](size_t bytes) { return static_cast<Word*>(l0_.alloc_device(bytes)); };
     h = alloc(frame_bytes);
     a = alloc(frame_bytes);
@@ -82,15 +81,6 @@ void* Decoder::weight(const std::string& suffix, const Shape& dims) {
     return weights[name] = dst;
 }
 
-void Decoder::gemm(Word* x, void* w, Word* y, int rows, int cols, int k) {
-    if ((cols != 128 && cols%256 != 0) || !gpu.use_wide)
-        l0_.launch(gpu.mm, (cols+63)/64, (rows+63)/64,1, 128,1,1, x,w,y,rows,cols,k);
-    else {
-        const int n = cols == 128 ? 4 : 8;
-        l0_.launch(gpu.wide, cols/(n*32),(rows+255)/256,1, n*64,1,1, x,w,y,rows,cols,k,n);
-    }
-}
-
 void Decoder::conv(const std::string& name, Word* x, Word* y, Grid grid, int in, int out,
                    int kernel, int mode, Word* residual) {
     auto* w = weight(name+".weight", {out,in,kernel,kernel});
@@ -117,7 +107,7 @@ void Decoder::conv(const std::string& name, Word* x, Word* y, Grid grid, int in,
             l0_.launch(columns, (work+255)/256,1,1, 256,1,1, x,tile,start,grid.w,grid.h,in,mode,count);
             src = tile;
         } else src += start*in;
-        gemm(src, w, y + start*out, count, out, k);
+        gpu.gemm(src, w, y + start*out, count, out, k);
     }
     l0_.launch(bias, (n*out+255)/256,1,1, 256,1,1, y,offset,residual ? residual : y,out,
                int(residual != nullptr),n*out);
@@ -155,12 +145,7 @@ void Decoder::attention(Grid grid) {
     conv("mid.attn_1.k", a, k, grid, width, width, 1);
     conv("mid.attn_1.v", a, v, grid, width, width, 1);
     l0_.launch(transpose, width/64,stride,1, 64,1,1, v,vt,count,stride);
-    for (int i = 0; i < count; i += batch) {
-        const int rows = std::min(count-i, batch);
-        gemm(q+i*width, k, tile, rows, stride, width);
-        l0_.launch(softmax, rows,1,1, 256,1,1, tile,count,stride);
-        gemm(tile, vt, a+i*width, rows, width, stride);
-    }
+    gpu.vae_attention(q, k, vt, a, tile, count, width, stride, batch);
     conv("mid.attn_1.proj_out", a, b, grid, width, width, 1, 0, h);
     std::swap(h,b);
 }

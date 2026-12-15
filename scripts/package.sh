@@ -20,8 +20,8 @@ strip --strip-debug "$dest/xe-imagen"
 install -m 644 LICENSE NOTICE CHANGELOG.md SECURITY.md "$dest"
 install -m 644 web/src/studio/Bootstrap-LICENSE.txt third_party/*-LICENSE.txt "$dest/licenses"
 install -m 644 web/dist/.vite/license.md "$dest/licenses/vue.md"
-install -m 644 tools/imagegen/{ideogram46-int8,flux3-int8,poster,workloads}.json "$dest/tools/imagegen"
-install -m 644 docs/QUICKSTART.md "$dest"
+install -m 644 tools/imagegen/{anima-turbo,ideogram46-int8,flux3-int8,poster,workloads}.json "$dest/tools/imagegen"
+install -m 644 docs/QUICKSTART.md docs/ANIMA.md "$dest"
 
 "$dest/xe-imagen" options >/dev/null
 tar -C "$tmp" --owner=0 --group=0 -czf "dist/$name.tar.gz" "$name"

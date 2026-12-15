@@ -276,6 +276,10 @@ struct Job {
         for (auto& [k, v] : body.items())
             require(common.contains(k) || (op == Operation::image && image.contains(k)), "Unsupported field");
         const auto& model = model_profile(body.value("model", std::string(default_model.id)));
+        require(op == Operation::image || model.caption != Caption::none, "Prompt tools unavailable for this model");
+        require(model.layout != LayoutSupport::none || !body.contains("structured"), "Layouts unavailable for this model");
+        require(model.studio_references || (!body.contains("reference_png") && !body.contains("init_png") &&
+                !body.contains("mask_png") && !body.contains("noise_mask_png")), "This model only supports text to image");
         require(op != Operation::enhance || model.caption == Caption::description || !cfg.lora.empty(),
                 "Magic Prompt is disabled");
         require(body.contains("prompt") != body.contains("structured"), "Supply a prompt or a layout");
@@ -1122,7 +1126,11 @@ class Engine {
                         {"sampler", model.samplers.front()}, {"max_side", model.max_side},
                         {"max_references", model.studio_references}, {"guidance", model.guidance},
                         {"adaptive_cache", model.adaptive_cache},
-                        {"caption", model.caption == Caption::description ? "description" : "layout"}};
+                        {"speed_precision", model.speed_precision},
+                        {"layout", model.layout == LayoutSupport::native ? "native" :
+                                   model.layout == LayoutSupport::prompt ? "prompt" : "none"},
+                        {"caption", model.caption == Caption::none ? "none" :
+                                    model.caption == Caption::description ? "description" : "layout"}};
                 for (auto v : model.samplers) spec["samplers"].push_back(v);
                 for (auto v : model.schedulers) spec["schedulers"].push_back(v);
             }

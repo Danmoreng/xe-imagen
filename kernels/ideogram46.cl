@@ -659,7 +659,7 @@ kernel void id46_transpose_v(global const ushort* src, global ushort* dst, int c
 }
 
 // One group per query. One attention head of width 512 on the /8 grid.
-SG16 kernel void id46_vae_softmax(global ushort* scores, int count, int stride) {
+SG16 kernel void xe_vae_softmax(global ushort* scores, int count, int stride, float scale) {
     global ushort* row = scores + get_group_id(0) * stride;
     int tid = get_local_id(0);
     local float tmp[16], maximum, inv;
@@ -675,7 +675,7 @@ SG16 kernel void id46_vae_softmax(global ushort* scores, int count, int stride) 
     barrier(CLK_LOCAL_MEM_FENCE);
     float sum = 0;
     for (int j = tid; j < count; j += 256)
-        sum += exp((expand_bf(row[j]) - maximum) * 0.04419417382415922f);
+        sum += exp((expand_bf(row[j]) - maximum) * scale);
     sum = sub_group_reduce_add(sum);
     if (!(tid & 15)) tmp[tid/16] = sum;
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -685,7 +685,7 @@ SG16 kernel void id46_vae_softmax(global ushort* scores, int count, int stride) 
     }
     barrier(CLK_LOCAL_MEM_FENCE);
     for (int j = tid; j < stride; j += 256)
-        row[j] = j < count ? bf(exp((expand_bf(row[j])-maximum)*0.04419417382415922f)*inv) : 0;
+        row[j] = j < count ? bf(exp((expand_bf(row[j])-maximum)*scale)*inv) : 0;
 }
 
 // Time is 1 - sigma for ComfyUI's flow sampler. Split sin and cos halves.

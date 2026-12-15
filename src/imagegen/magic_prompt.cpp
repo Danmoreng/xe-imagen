@@ -266,6 +266,7 @@ MagicOptions magic_options(int count, char** args) {
         require(key == "--image" || seen.insert(key).second, "duplicate " + key);
         if (key == "--prompt") options.prompt = value;
         else if (key == "--model") {
+            require(model_profile(value).caption != Caption::none, "Prompt enhancement is unavailable for this model");
             options.flux_caption = model_profile(value).caption == Caption::description;
         }
         else if (key == "--text-precision") options.text_precision = value;

@@ -169,6 +169,8 @@ bool installed(const ModelProfile& model, const fs::path& manifest) {
         if (!input.read(text.data(), text.size()) || input.peek() != std::char_traits<char>::eof()) return false;
         const auto doc = JsonParser::parse_document(text, true);
         if (doc.at("model_type").as_str() != model.type) return false;
+        if (model.extra_tokenizer && !fs::is_regular_file(root / "tokenizer" / model.extra_tokenizer))
+            return false;
         for (auto role : {"dit", "encoder", "vae"}) {
             const auto& files = doc.at("components").at(role).arr;
             if (files.empty()) return false;

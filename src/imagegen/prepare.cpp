@@ -99,6 +99,8 @@ int prepare_assets(const fs::path& manifest, const fs::path& comfy) {
         std::string file, bytes, digest;
     };
     const Asset assets[]{
+        {"t5.json", read_asset(comfy / "comfy/text_encoders/t5_tokenizer/tokenizer.json"),
+         "6cd1badb7467cdab971403bbeb1945070ca385652385a2b6549f672b08089dfc"},
         {"ideogram46-format.f32", data, "8630d5371e6931f94f21b8ca9f5e5b248fa00571354ae04f6408bfc1e32cd2fb"},
         {"ideogram46-magic.json", prompts.dump(),
          "67143fee2a4cf7bbd2936c00887ebe9d6857af0941cf5da1a7f012e8be23c334"},

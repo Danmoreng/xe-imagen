@@ -4,6 +4,7 @@ import { imageScene, targetsFor, type Detection } from './cutouts'
 import { editInputs, moved, preferDetails } from './layoutEdit'
 import { applyLink, linkInput, type Link, type LinkRequest, type Additions } from './relationships'
 import { api, gallery, pixels, legacyAvailable, legacyData } from './storage'
+import { resolutionScale } from './geometry.js'
 import { captionLayout } from './composition.js'
 import { readLayout, encodeLayout, sizeCheck } from './schema.js'
 import poster from '../../../tools/imagegen/poster.json'
@@ -77,13 +78,20 @@ export interface ModelProfile {
   max_references: number
   guidance: boolean
   adaptive_cache: boolean
-  caption: 'description' | 'layout'
+  caption: 'description' | 'layout' | 'none'
+  layout?: 'native' | 'prompt' | 'none'
+  speed_precision?: string
 }
 
 // Older servers and archived recipes may not include a profile.
 export function modelProfile(id: string): ModelProfile {
   const spec = options.value.model_profiles?.[id]
   if (spec) return spec
+  if (id === 'anima') return {
+    label: 'Anima Turbo 1.2b', sampler: 'euler', scheduler: 'simple', steps: 10, cfg: 1,
+    samplers: ['euler'], schedulers: ['simple', 'custom'], max_side: 1920, max_references: 0,
+    guidance: false, adaptive_cache: false, caption: 'none', layout: 'none', speed_precision: 'BF16',
+  }
   const klein = id === 'flux3'
   return {
     label: klein ? 'FLUX.3 Image Klein' : id === 'ideogram' ? 'Ideogram 4.6 Dev' : id,
@@ -95,6 +103,8 @@ export function modelProfile(id: string): ModelProfile {
   }
 }
 export const activeModel = computed(() => modelProfile(draft.model))
+export const canLayout = computed(() => activeModel.value.layout !== 'none')
+export const canEdit = computed(() => activeModel.value.max_references > 0)
 export const modelChoices = computed(() => {
   const available = options.value.models ?? ['ideogram']
   return available.includes(draft.model) ? available : [...available, draft.model]
@@ -116,6 +126,25 @@ export function chooseModel(model: string) {
   if (draft.model === model) return
   presets.set(draft.model, samplerSettings(draft))
   const initial = { ...samplerSettings(defaults()), ...modelDefaults(model) }
+  const profile = modelProfile(model)
+  if (profile.layout === 'none' && draft.structured) {
+    draft.prompt = layout.value.high_level_description || draft.prompt
+    draft.width = layout.value.width
+    draft.height = layout.value.height
+    draft.structured = false
+  }
+  if (!profile.max_references) createMode()
+  const longest = Math.max(draft.width, draft.height)
+  if (!draft.structured && longest > profile.max_side) {
+    const grid = resolutionScale(draft.width, draft.height)
+    if (grid) {
+      // Preserve the exact ratio when it fits. Otherwise round to the nearest 16 px.
+      const factor = Math.floor(profile.max_side / Math.max(grid.x, grid.y))
+      const fit = (side: number) => 16 * Math.round(side * profile.max_side / (16 * longest))
+      draft.width = factor >= grid.min ? grid.x * factor : fit(draft.width)
+      draft.height = factor >= grid.min ? grid.y * factor : fit(draft.height)
+    }
+  }
   if (draft.layoutEdit) draft.init = model !== 'flux3'
   Object.assign(draft, presets.get(model) ?? initial, { model })
 }
@@ -313,7 +342,8 @@ function asItem(row: ImageItem, refs: ReferenceImage[]): ImageItem {
     scheduler,
     cfg,
     mode,
-    quantization: recipe.precision === 'quality' ? 'Quality' : 'Speed',
+    quantization: modelProfile(recipe.model).speed_precision === 'BF16'
+      ? 'BF16' : recipe.precision === 'quality' ? 'Quality' : 'Speed',
     category:
       recipe.layout || prompt !== recipe.prompt
         ? 'Layouts'
@@ -450,6 +480,7 @@ export function setGuide(src: string) {
   guide.value = src
 }
 export function useLayout(fresh = false) {
+  if (!canLayout.value) throw new Error('Layouts are unavailable for this model.')
   sizeCheck(layout.value.width, layout.value.height)
   checkModelSize(layout.value.width, layout.value.height)
   if (fresh) createMode()
@@ -1078,7 +1109,7 @@ export async function cancelJob(job: Job | 'pending') {
 }
 
 export async function expand() {
-  if (gpuBlocked.value || busy.value || !draft.prompt.trim() || draft.structured) return
+  if (activeModel.value.caption === 'none' || gpuBlocked.value || busy.value || !draft.prompt.trim() || draft.structured) return
   error.value = ''
   submitting.value = true
   try {
@@ -1110,6 +1141,8 @@ export async function generate(batch: number) {
   submitting.value = true
   try {
     if (!hasStart.value || draft.scheduler === 'custom') draft.denoise = 1
+    if (!canEdit.value && (draft.mode === 'edit' || draft.referenceIds.length))
+      throw new Error('This model only supports text to image.')
     if (draft.structured) useLayout()
     if (options.value.models && !options.value.models.includes(draft.model))
       throw new Error('This model is unavailable on the server.')

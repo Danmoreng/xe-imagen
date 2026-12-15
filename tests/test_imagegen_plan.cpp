@@ -175,7 +175,12 @@ void test_manifest() {
     };
     const std::string valid = R"({"x":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]}})";
     doc.obj["precision"] = jv_str("int8_convrot");
-    rejects(run, "official INT8");
+    rejects(run, "official model component encoder");
+    doc.obj["model_type"] = jv_str("anima-turbo-1.2b");
+    rejects(run, "expected Anima BF16");
+    doc.obj["precision"] = jv_str("bf16");
+    rejects(run, "official model component encoder");
+    doc.obj["model_type"] = jv_str("ideogram-4.6-dev");
     doc.obj["precision"] = jv_str("bf16");
     for (auto name : {"encoder", "dit", "vae"}) shard(name, valid, "data");
     const auto cache = tmp.path/"verified";

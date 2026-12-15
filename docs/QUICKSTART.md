@@ -55,6 +55,10 @@ git -C "$C" checkout -q --detach FETCH_HEAD
 
 Use a new directory for the reference checkout. The manifest contains the expected component sizes and SHA-256 digests. Supply regular files inside the model directory. Links pointing outside the directory fail validation. Memory depends on prompt length, resolution, references and live allocations. The planner uses the profile in the manifest. Check available VRAM separately.
 
+### Optional Anima Turbo
+
+See the [Anima guide](ANIMA.md) for the three model files, separate license, tokenizer update and reproducible ComfyUI workflow. This experimental backend supports text to image.
+
 ### Optional FLUX.3 Image Klein
 
 Review the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) and obtain the [Comfy checkpoints](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy). Add `diffusion_models/flux3-image-klein-int8-convrot.safetensors` and `text_encoders/qwen3vl_4b_int8_convrot.safetensors` next to the corresponding Ideogram weights. The VAE and prepared tokenizer are shared. Use a build that includes the FLUX manifest.

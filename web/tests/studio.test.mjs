@@ -1216,3 +1216,36 @@ test('server profiles drive selection, limits and submissions for a third backen
   assert.equal(jobs[0].cfg, 4)
   assert.deepEqual(errors, [])
 })
+
+test('Anima accepts text only and never submits the previous image or layout', async (t) => {
+  const { p, jobs, errors } = await fixture(t, {
+    anima: {
+      label: 'Anima Turbo 1.2b', sampler: 'euler', scheduler: 'simple', steps: 10, cfg: 1,
+      samplers: ['euler'], schedulers: ['simple', 'custom'], max_side: 1920, max_references: 0,
+      guidance: false, adaptive_cache: false, caption: 'none', layout: 'none', speed_precision: 'BF16',
+    },
+  })
+  await p.setInputFiles('input[type=file]', { name: 'scene.png', mimeType: 'image/png', buffer: png })
+  await p.waitForSelector('.desk-reference-picture img')
+  await p.locator('.dimensions-row input').first().fill('3072')
+  await p.locator('.dimensions-row input').last().fill('2048')
+  await p.selectOption('#image-model', 'anima')
+  assert.equal(await p.locator('a[href="/layout"],.desk-references,.modes').count(), 0)
+  assert.equal(await p.getByRole('button', { name: /layout|enhance/i }).count(), 0)
+  assert.equal(await p.locator('.dimensions-row input').first().inputValue(), '1920')
+  assert.equal(await p.locator('.dimensions-row input').last().inputValue(), '1280')
+  assert.equal(await p.getAttribute('#resolution','max'), '40')
+  await p.fill('#prompt', 'A red train over the sea in watercolor')
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal(jobs[0].model, 'anima')
+  assert.equal(jobs[0].steps, 10)
+  assert.equal(jobs[0].denoise, 1)
+  for (const key of ['init_png','reference_png','structured','cache_threshold']) assert.equal(jobs[0][key], undefined)
+  assert.equal(await p.locator('[data-image-action="layout"],[data-image-action="edit"]').count(), 0)
+  await p.selectOption('#image-model', 'ideogram')
+  assert.equal(await p.locator('a[href="/layout"]').count(), 1)
+  await p.selectOption('#image-model', 'flux3')
+  assert.equal(await p.locator('.desk-references').count(), 1)
+  assert.deepEqual(errors, [])
+})
