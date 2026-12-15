@@ -80,13 +80,45 @@ Word* Network::weight(const std::string& name, const Shape& dims) {
     return it->second.data;
 }
 void Network::linear(const std::string& name, Word* in, Word* out, int rows, int k, int n, bool bias) {
-    gpu.gemm(in, weight(name + ".weight", {n, k}), out, rows, n, k);
-    if (bias)
-        rt.launch(rt.get_kernel(gpu.image, "id46_bias"), (rows * n + 255) / 256, 1, 1, 256, 1, 1, out,
-                  weight(name + ".bias", {n}), out, n, 0, rows * n);
+    auto* weights = weight(name + ".weight", {n, k});
+    auto* offset = bias ? weight(name + ".bias", {n}) : nullptr;
+    // Match the B70 XPU reference's contraction order by matrix shape.
+    // Unpartitioned, unbiased projections use the shared XMX kernel.
+    int parts = 1, stride = 0, tiles = 0, span = 0;
+    if (rows == 1 && k == hidden) {
+        parts = n == 256 ? 16 : 8;
+        stride = n == 256 ? 32 : 0;
+    } else if (n == 1024 && (k == 1024 || k == 4096) && rows <= 32) {
+        parts = k == 4096 ? 8 : 4;
+    } else if ((rows > 64 && rows <= 128 && n == 1024) ||
+               (rows == 512 && k == 1024 && n == hidden) || (k == hidden && n == 64)) {
+        parts = 2;
+    } else if (k == 4 * hidden && n == hidden) {
+        // The large MLP uses 256-square tiles with 32 groups per wave.
+        // On this device the ten-row-tile shape uses an unsplit kernel.
+        const int row_tiles = (rows + 255) / 256;
+        constexpr int wave = 32, alignment = 32;
+        const int tail = (row_tiles * (hidden / 256)) % wave;
+        if (tail && row_tiles >= 6 && row_tiles != 10) {
+            parts = 2;
+            tiles = wave + tail;
+            const int work = tiles * (k + alignment);
+            span = ((work + wave * alignment - 1) / (wave * alignment)) * alignment;
+        }
+    }
+    if (parts == 1 && !bias)
+        gpu.gemm(in, weights, out, rows, n, k);
+    else
+        rt.launch(kernel("an_project"), n / 16, (rows + 7) / 8, 1, 16, 1, 1, in, weights, offset, out,
+                  rows, n, k, parts, stride, tiles, span);
 }
 void Network::norm(Word* in, Word* out, Word* gain, int rows, int width, int mode) {
-    rt.launch(kernel("an_norm"), rows, 1, 1, 256, 1, 1, in, out, gain, width, mode);
+    if (mode == 0)
+        rt.launch(kernel("an_rms"), rows, 1, 1, 256, 1, 1, in, out, gain, width);
+    else if (mode == 1)
+        rt.launch(kernel("an_layer"), rows, 1, 1, 128, 1, 1, in, out, gain, width);
+    else
+        rt.launch(kernel("an_vae_norm"), rows, 1, 1, 256, 1, 1, in, out, gain, width, mode);
 }
 void Network::act(Word* data, Word* other, int count, int op) {
     rt.launch(kernel("an_act"), (count + 255) / 256, 1, 1, 256, 1, 1, data, other, count, op);
@@ -94,34 +126,37 @@ void Network::act(Word* data, Word* other, int count, int op) {
 void Network::positions(int rows, int dim, float theta, int width) {
     // Cosmos reserves 22 pairs for time (zero for a still image), then
     // 21 pairs each for vertical and horizontal coordinates.
+    if (dim == 128) {
+        rt.launch(kernel("an_positions"), rows, 1, 1, 64, 1, 1, rotary, width, theta);
+        return;
+    }
+    // The adapter derives its frequency vector on the host.
     std::vector<float> table(rows * dim);
     for (int j = 0; j < dim / 2; ++j) {
-        int f = width ? (j - 22 + 21 * 2) % 21 : j;
-        float freq = 1.f / std::pow(theta, float(f) / (width ? 21 : dim / 2));
+        float freq = 1.f / std::pow(theta, float(j) / (dim / 2));
         for (int i = 0; i < rows; ++i) {
-            int pos = !width ? i : j < 22 ? 0 : j < 43 ? i / width : i % width;
-            table[i * dim + 2 * j] = std::cos(pos * freq);
-            table[i * dim + 2 * j + 1] = std::sin(pos * freq);
+            table[i * dim + 2 * j] = std::cos(i * freq);
+            table[i * dim + 2 * j + 1] = std::sin(i * freq);
         }
     }
     upload(rotary, table.data(), table.size() * sizeof(float));
 }
 
 void Network::attention(const std::string& path, Word* input, Word* kv, Word* out, int n, int m, int width,
-                        bool causal, int rope) {
-    const int dim = width == 1024 && !causal ? 64 : 128;
-    const int qdim = dim * 16, kdim = causal ? 1024 : qdim;
-    Word *q = b, *k = q + n * qdim, *v = k + m * kdim;
+                        int rope) {
+    const int dim = width == 1024 ? 64 : 128;
+    const int qdim = dim * 16;
+    Word *q = b, *k = q + n * qdim, *v = k + m * qdim;
     linear(path + "q_proj", input, q, n, width, qdim);
-    linear(path + "k_proj", kv, k, m, input == kv ? width : 1024, kdim);
-    linear(path + "v_proj", kv, v, m, input == kv ? width : 1024, kdim);
+    linear(path + "k_proj", kv, k, m, input == kv ? width : 1024, qdim);
+    linear(path + "v_proj", kv, v, m, input == kv ? width : 1024, qdim);
     auto heads = [&](Word* data, int count, int nh, const char* key) {
-        rt.launch(kernel("an_heads"), count * nh, 1, 1, 16, 1, 1, data, weight(path + key, {dim}), rotary, dim, nh,
+        rt.launch(kernel("an_heads"), count * nh, 1, 1, 32, 1, 1, data, weight(path + key, {dim}), rotary, dim, nh,
                   rope);
     };
     heads(q, n, 16, "q_norm.weight");
-    heads(k, m, causal ? 8 : 16, "k_norm.weight");
-    rt.launch(kernel("an_attention"), 16, (n + 7) / 8, 1, 16, 1, 1, q, k, v, scratch, n, m, dim, int(causal));
+    heads(k, m, 16, "k_norm.weight");
+    rt.launch(kernel("an_attention"), 16, (n + 7) / 8, 1, 16, 1, 1, q, k, v, scratch, n, m, dim);
     linear(path + (width == 1024 ? "o_proj" : "output_proj"), scratch, out, n, qdim, width);
 }
 
@@ -131,36 +166,63 @@ bool Network::encode(const Conditioning& input) {
     cached = {};
     const int n = int(input.qwen.size()), m = int(input.t5.size());
     check(n > 0 && n <= max_text && m > 0 && m <= max_text && int(input.weights.size()) == m, "Invalid Anima tokens");
-    auto embed = [&](const Tokens& ids, const std::string& name, int count) {
+    auto embed = [&](const Tokens& ids, const std::string& name, int count, Word* dst) {
         auto* table = weight(name, {count, 1024});
         for (size_t i = 0; i < ids.size(); ++i) {
             check(ids[i] >= 0 && ids[i] < count, "Invalid token index");
-            rt.d2d(x + i * 1024, table + ids[i] * 1024, 2048);
+            rt.d2d(dst + i * 1024, table + ids[i] * 1024, 2048);
         }
     };
-    embed(input.qwen, "qwen.embed_tokens.weight", 151936);
+    // Reuse frame storage while the image network is idle. Qwen computes
+    // in FP32, even with BF16 checkpoint tensors. Only the adapter input
+    // crosses the precision boundary.
+    auto* residual = reinterpret_cast<float*>(x);
+    auto* temp = reinterpret_cast<float*>(a);
+    auto* q = reinterpret_cast<float*>(b);
+    auto* k = q + n * 2048;
+    auto* v = k + n * 1024;
+    auto* work = reinterpret_cast<float*>(scratch);
+    auto text_act = [&](float* dst, float* src, int width, int op) {
+        rt.launch(kernel("an_text_act"), n * width / 256, 1, 1, 256, 1, 1, dst, src, source, op);
+    };
+    auto project = [&](const std::string& path, float* src, float* dst, int width, int cols) {
+        rt.launch(kernel("an_text_linear"), cols / 16, (n + 7) / 8, 1, 16, 1, 1, src,
+                  weight(path + ".weight", {cols, width}), dst, n, cols, width);
+    };
+    auto rms = [&](const std::string& path, float* src, float* dst, int heads) {
+        rt.launch(kernel("an_text_norm"), n * std::max(heads, 1), 1, 1, 256, 1, 1, src, dst,
+                  weight(path + ".weight", {heads > 1 ? 128 : 1024}), rotary, source, heads);
+    };
+    embed(input.qwen, "qwen.embed_tokens.weight", 151936, source);
+    text_act(residual, temp, 1024, 0);
     positions(n, 128, 1000000.f);
     for (int i = 0; i < 28; ++i) {
         auto path = "qwen.layers." + std::to_string(i) + ".";
-        norm(x, a, weight(path + "input_layernorm.weight", {1024}), n, 1024);
-        attention(path + "self_attn.", a, a, a, n, n, 1024, true, 1);
-        act(x, a, n * 1024, 3);
-        norm(x, a, weight(path + "post_attention_layernorm.weight", {1024}), n, 1024);
-        linear(path + "mlp.gate_proj", a, b, n, 1024, 3072);
-        linear(path + "mlp.up_proj", a, scratch, n, 1024, 3072);
-        act(b, scratch, n * 3072, 1);
-        linear(path + "mlp.down_proj", b, a, n, 3072, 1024);
-        act(x, a, n * 1024, 3);
+        rms(path + "input_layernorm", residual, temp, 1);
+        project(path + "self_attn.q_proj", temp, q, 1024, 2048);
+        project(path + "self_attn.k_proj", temp, k, 1024, 1024);
+        project(path + "self_attn.v_proj", temp, v, 1024, 1024);
+        rms(path + "self_attn.q_norm", q, q, 16);
+        rms(path + "self_attn.k_norm", k, k, 8);
+        rt.launch(kernel("an_text_attention"), 16, n, 1, 16, 1, 1, q, k, v, work);
+        project(path + "self_attn.o_proj", work, temp, 2048, 1024);
+        text_act(residual, temp, 1024, 2);
+        rms(path + "post_attention_layernorm", residual, temp, 1);
+        project(path + "mlp.gate_proj", temp, q, 1024, 3072);
+        project(path + "mlp.up_proj", temp, work, 1024, 3072);
+        text_act(q, work, 3072, 1);
+        project(path + "mlp.down_proj", q, temp, 3072, 1024);
+        text_act(residual, temp, 1024, 2);
     }
-    norm(x, source, weight("qwen.norm.weight", {1024}), n, 1024);
-    embed(input.t5, "llm_adapter.embed.weight", 32128);
+    rms("qwen.norm", residual, temp, 0);
+    embed(input.t5, "llm_adapter.embed.weight", 32128, x);
     positions(std::max(n, m), 64, 10000.f);
     for (int i = 0; i < 6; ++i) {
         auto path = "llm_adapter.blocks." + std::to_string(i) + ".";
         for (bool cross : {false, true}) {
             std::string kind = cross ? "cross_attn" : "self_attn";
             norm(x, a, weight(path + "norm_" + kind + ".weight", {1024}), m, 1024);
-            attention(path + kind + ".", a, cross ? source : a, a, m, cross ? n : m, 1024, false, 2);
+            attention(path + kind + ".", a, cross ? source : a, a, m, cross ? n : m, 1024, 2);
             act(x, a, m * 1024, 3);
         }
         norm(x, a, weight(path + "norm_mlp.weight", {1024}), m, 1024);
@@ -223,10 +285,10 @@ void Network::velocity(int w, int h, float sigma, std::span<const float> input, 
     for (int i = 0; i < blocks; ++i) {
         auto path = "blocks." + std::to_string(i) + ".";
         normalize(path + "adaln_modulation_self_attn");
-        attention(path + "self_attn.", a, a, a, n, n, hidden, false, 1);
+        attention(path + "self_attn.", a, a, a, n, n, hidden, 1);
         skip();
         normalize(path + "adaln_modulation_cross_attn");
-        attention(path + "cross_attn.", a, context, a, n, context_rows, hidden, false, 0);
+        attention(path + "cross_attn.", a, context, a, n, context_rows, hidden, 0);
         skip();
         normalize(path + "adaln_modulation_mlp");
         linear(path + "mlp.layer1", a, b, n, hidden, 4 * hidden);

@@ -94,6 +94,21 @@ async function capture(dir, port = '8188') {
   }
 }
 
+// Check both reference captures before reporting a deterministic score.
+// A matching graph alone cannot establish that the pixels were reproduced.
+function verify(metric, ref, repeat, native) {
+  const a = compare(metric, ref, native)
+  const b = compare(metric, repeat, native)
+  const record = JSON.parse(file('anima-b70.json'))
+  for (const [i, row] of a.entries()) {
+    assert.equal(row.reference_rgb_sha256, b[i].reference_rgb_sha256,
+      row.name + ' reference changed between ComfyUI runs')
+    assert.equal(row.reference_rgb_sha256, record.scenes[i].comfy_rgb_sha256[0],
+      row.name + ' differs from the pinned B70 capture. Use compare for other environments.')
+  }
+  return { scenes: a, mean_rgb_ssim: a.reduce((s, row) => s + row.ssim, 0) / a.length }
+}
+
 function compare(metric, ref, native) {
   const report = JSON.parse(readFileSync(join(native, 'report.json')))
   assert.equal(report.complete, true)
@@ -123,6 +138,7 @@ function compare(metric, ref, native) {
 const [command, ...args] = process.argv.slice(2)
 if (command === 'capture' && args.length >= 1 && args.length <= 2) await capture(...args)
 else if (command === 'compare' && args.length === 3) console.log(JSON.stringify(compare(...args), null, 2))
+else if (command === 'verify' && args.length === 4) console.log(JSON.stringify(verify(...args), null, 2))
 else if (command === 'inspect' && args.length === 2) {
   const [binary, manifestPath] = args
   const lines = execFileSync(binary, ['inspect', manifestPath, '--jobs', fileURLToPath(new URL('anima.json', import.meta.url))],
@@ -130,4 +146,4 @@ else if (command === 'inspect' && args.length === 2) {
   assert.equal(lines.length, jobs.length)
   jobs.forEach((job, index) => checkInputs(JSON.parse(lines[index]), job))
   console.log('All three scenes match the ComfyUI input digests.')
-} else throw Error('Use capture NEW_DIR [PORT], inspect BINARY MANIFEST or compare SSIM COMFY_DIR NATIVE_DIR')
+} else throw Error('Use capture NEW_DIR [PORT], inspect BINARY MANIFEST compare SSIM COMFY_DIR NATIVE_DIR or verify SSIM REF1 REF2 NATIVE_DIR')

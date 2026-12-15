@@ -3,7 +3,7 @@
 import { readFileSync, copyFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
-const targets = { anima: 6, ideogram46: 95, qwen4_vision: 7, qwen4_ops: 2, qwen4_i8_tiers: 1 }
+const targets = { anima: 14, ideogram46: 95, qwen4_vision: 7, qwen4_ops: 2, qwen4_i8_tiers: 1 }
 const selected = (process.env.ONLY_STEMS || '').split(',').map(s => s.trim()).filter(Boolean)
 for (const name of selected) if (!Object.hasOwn(targets, name)) throw Error('Unknown module ' + name)
 

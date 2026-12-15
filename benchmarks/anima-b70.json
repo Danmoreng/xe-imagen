@@ -24,92 +24,322 @@
     "--bf16-vae",
     "--use-pytorch-cross-attention",
     "--reserve-vram",
-    "2"
+    "2",
+    "--deterministic"
   ],
   "manifest_sha256": "6017c216373c5336e5f22ea7988a14a7f9fd03a0ba5de7d800af7dafd29932fc",
   "jobs_sha256": "ca468dd04c37b0de5f4e190d1cb64d357ddc1d6b92ff8780fc2d5f613beedc3b",
   "runs": [
     {
-      "session_s": 11.9255,
-      "preflight_ms": 70.1007
+      "session_s": 15.327,
+      "preflight_ms": 68.264
     },
     {
-      "session_s": 11.9925,
-      "preflight_ms": 69.7994
+      "session_s": 15.3649,
+      "preflight_ms": 69.2653
     }
   ],
   "scenes": [
     {
       "name": "island",
       "ssim": [
-        0.90479101268,
-        0.914356186863
+        0.997958567686,
+        0.997958567686
       ],
       "mae": [
-        8.56957065912,
-        8.04453418873
+        0.605036229263,
+        0.605036229263
       ],
-      "comfy_repeat_ssim": 0.973053937361,
-      "native_rgb_sha256": "6c12ddbb15cdecdb3345ea2465fbcfdefead686ca0eb06cc787087091ba15694",
+      "comfy_repeat_ssim": 1,
+      "native_rgb_sha256": "533a5670e01b98975e8abde28b68db35963ce079f9c1633883fe22e404bd27f6",
       "comfy_rgb_sha256": [
-        "0bfb83a3779a11231e8fc6456a00a32bf2990884b4ddfd987befb73a2bcdfc6d",
-        "f340b2d92d27f8a9d84835418d2ec821eb72860bac9370488ae1c66124a22f18"
+        "1c59d24cf987298a907e62d2c5ce4741044b3d7402d7e7f519759f4fd2c8de00",
+        "1c59d24cf987298a907e62d2c5ce4741044b3d7402d7e7f519759f4fd2c8de00"
       ],
       "native_through_png_s": [
-        4.27295,
-        4.28269
+        5.41114,
+        5.42376
       ],
       "native_peak_device_bytes": 8506747782,
-      "shared_latent_vae_ssim": 0.997927573871,
-      "shared_latent_vae_mae": 0.614263840664
+      "previous_native_rgb_sha256": "8d31c37d5ada3d867e016558c92f824e8b247715a32955b0c132e92e28929b39",
+      "previous_native_ssim": 0.963091234564,
+      "original_references": {
+        "comfy_rgb_sha256": [
+          "0bfb83a3779a11231e8fc6456a00a32bf2990884b4ddfd987befb73a2bcdfc6d",
+          "f340b2d92d27f8a9d84835418d2ec821eb72860bac9370488ae1c66124a22f18"
+        ],
+        "comfy_repeat_ssim": 0.973053937361,
+        "previous_native_ssim": [
+          0.959970751264,
+          0.956565294006
+        ],
+        "new_native_ssim": [
+          0.972547111662,
+          0.964377122679
+        ]
+      },
+      "shared_latent_vae_ssim": 0.997958567686
     },
     {
       "name": "botanist",
       "ssim": [
-        0.933332391266,
-        0.932201429954
+        0.998401378696,
+        0.998401378696
       ],
       "mae": [
-        5.61622412411,
-        5.57747282805
+        0.432138702016,
+        0.432138702016
       ],
-      "comfy_repeat_ssim": 0.952194480429,
-      "native_rgb_sha256": "08e32517ad88b00bb447a963c04c0eecd833a389c5eb25cda7b66c0a9223ae1d",
+      "comfy_repeat_ssim": 1,
+      "native_rgb_sha256": "0f11afebe355cc28840012b7ca75c32098a5db2773111e5c062891490d7345d5",
       "comfy_rgb_sha256": [
-        "029d3731e8dd8cb682f272316aa0f6f370cb1d2e2a9a48d025194026c43ae295",
-        "993f6c1d399d16acaf5208afd25d506a6101d0fc3eab7d0040c6c5ca7f177467"
+        "ffd04bab477ebeb462cc31781c5745e9a0ae0b4c4a3a6a54e50f230b3acc4753",
+        "ffd04bab477ebeb462cc31781c5745e9a0ae0b4c4a3a6a54e50f230b3acc4753"
       ],
       "native_through_png_s": [
-        3.09516,
-        3.11144
+        3.98727,
+        4.00929
       ],
       "native_peak_device_bytes": 8506747782,
-      "shared_latent_vae_ssim": 0.998425902178,
-      "shared_latent_vae_mae": 0.432359106747
+      "previous_native_rgb_sha256": "2354f3cca3b486ceef310a4dafaf3e4e65367b959f74d8296a2215b3c5ce5428",
+      "previous_native_ssim": 0.97626010972,
+      "original_references": {
+        "comfy_rgb_sha256": [
+          "029d3731e8dd8cb682f272316aa0f6f370cb1d2e2a9a48d025194026c43ae295",
+          "993f6c1d399d16acaf5208afd25d506a6101d0fc3eab7d0040c6c5ca7f177467"
+        ],
+        "comfy_repeat_ssim": 0.952194480429,
+        "previous_native_ssim": [
+          0.968027286218,
+          0.969761620478
+        ],
+        "new_native_ssim": [
+          0.963043421441,
+          0.96473629799
+        ]
+      },
+      "shared_latent_vae_ssim": 0.998401378696
     },
     {
       "name": "observatory",
       "ssim": [
-        0.725125631775,
-        0.780994844035
+        0.998022001155,
+        0.998022001155
       ],
       "mae": [
-        21.1154389558,
-        17.5943724079
+        0.34683039159,
+        0.34683039159
       ],
-      "comfy_repeat_ssim": 0.838332578098,
-      "native_rgb_sha256": "8b726fe497a1ae94a0207e8527fd5d6ddac07138586a3b212a53bc960b9f8c48",
+      "comfy_repeat_ssim": 1,
+      "native_rgb_sha256": "a3517136f85ece324c4f9b06a6a33df1fe1b92628a77756246cb512a065ffa02",
       "comfy_rgb_sha256": [
-        "21d91ab76fa3f9b0f98dff577503b2fc1011aecfb3570c6b24d9a477faaddcfb",
-        "cf17afb8ed553b4b388949b9746826e969a19c1b9af42c107a7bb137579feadf"
+        "b96a1d4b1246ad08b89550209fd1d6ad9f4e4a13c8da13e533362d610236ca15",
+        "b96a1d4b1246ad08b89550209fd1d6ad9f4e4a13c8da13e533362d610236ca15"
       ],
       "native_through_png_s": [
-        4.46724,
-        4.50829
+        5.84011,
+        5.84258
       ],
       "native_peak_device_bytes": 8506747782,
-      "shared_latent_vae_ssim": 0.997966563416,
-      "shared_latent_vae_mae": 0.367095193745
+      "previous_native_rgb_sha256": "c450c65414bb12464a51f85ddeaecc4a2ef5df9b863b0259778ed1cd659ec832",
+      "previous_native_ssim": 0.787050470762,
+      "original_references": {
+        "comfy_rgb_sha256": [
+          "21d91ab76fa3f9b0f98dff577503b2fc1011aecfb3570c6b24d9a477faaddcfb",
+          "cf17afb8ed553b4b388949b9746826e969a19c1b9af42c107a7bb137579feadf"
+        ],
+        "comfy_repeat_ssim": 0.838332578098,
+        "previous_native_ssim": [
+          0.855697142952,
+          0.898054241571
+        ],
+        "new_native_ssim": [
+          0.743707179284,
+          0.811341003083
+        ]
+      },
+      "shared_latent_vae_ssim": 0.998022001155
+    }
+  ],
+  "qwen_activations": "FP32",
+  "additional_scenes": [
+    {
+      "job": {
+        "name": "harbor",
+        "model": "anima",
+        "prompt": "A quiet harbor in winter, fishing boats with blue hulls, a red lighthouse on a rocky coast. Delicate watercolor and pen on textured paper, morning light.",
+        "width": 960,
+        "height": 640,
+        "steps": 10,
+        "seed": 3771,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.933527292153,
+      "previous_native_rgb_sha256": "2017ab12f35d387f3385711a6c76fa9a909d6296622e7fc3c3c7e158ea4934cc",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.997203960536,
+      "mae": 0.375124782986,
+      "reference_rgb_sha256": "997e3d0b20d02b8220636d25800562d01f0e1f91d0d0991f85ea3b25702d0150",
+      "candidate_rgb_sha256": "ecb7c0dd0e087569a307f14ad79822c770f4ff3ed80ecb00ed7a47beb5afd40c"
+    },
+    {
+      "job": {
+        "name": "portrait",
+        "model": "anima",
+        "prompt": "Portrait of an adult astronomer wearing gold wire spectacles and a navy wool coat, starlight reflecting in the lenses, short black hair, (warm rim light:1.2), anime key art.",
+        "width": 640,
+        "height": 960,
+        "steps": 8,
+        "seed": 93338,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.98956242177,
+      "previous_native_rgb_sha256": "b5c7e329e427b77e4b6ec677f42e57bcefd8d50c6345b10d1669e0a55ab2fdc4",
+      "width": 640,
+      "height": 960,
+      "ssim": 0.99811933841,
+      "mae": 0.161163736979,
+      "reference_rgb_sha256": "3cff76ccb3f2be8eb7a969228fe516fd2dcc1a4b8e1057213d07f9d6a135e9b0",
+      "candidate_rgb_sha256": "a09ce2a982d4f9c3e93acc679f13025471d0c0b030c11d54b1106842cb8b450e"
+    },
+    {
+      "job": {
+        "name": "radio",
+        "model": "anima",
+        "prompt": "A retro orange portable radio with an ivory tuning dial and braided strap on a walnut side table, potted fern, evening light, 3D product illustration.",
+        "width": 960,
+        "height": 640,
+        "steps": 12,
+        "seed": 810,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.970859142366,
+      "previous_native_rgb_sha256": "20bbe30d897af3d2a6c5e573240ff1146c88cc64f442e14b0033be15935eb915",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.998125413521,
+      "mae": 0.243614366319,
+      "reference_rgb_sha256": "7168050a3c560bad38219fb0639b7c7fcbf7d28ca2c66a972a49629948d19104",
+      "candidate_rgb_sha256": "518a4325817ddd42ddb7405e0950775377295b79c5ba9cfdfa5c274c2e74bf2d"
+    },
+    {
+      "job": {
+        "name": "night",
+        "model": "anima",
+        "prompt": "Two young foxes on a mossy stone wall beneath a cerulean night sky filled with shooting stars, mountains, a copper telescope, observatory on a hill, golden woodblock print, detailed engraved lines, art nouveau, long sweeping clouds and a crescent moon above a lake surrounded by pines.",
+        "width": 960,
+        "height": 640,
+        "steps": 12,
+        "seed": 11142,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.963831713389,
+      "previous_native_rgb_sha256": "79012eb10f556accddc5842ede49196aa78fe610762bcd94c1d6f4f659b3b26d",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.996867047303,
+      "mae": 0.820271809896,
+      "reference_rgb_sha256": "20f80b2ea853f3962ec342dbcd1f27d1a27230d86e3bad9cc1fb39ac72e328b4",
+      "candidate_rgb_sha256": "0a444bab3349555554a692a7d150ee02f6e104248933edd49521e6b8460cc083"
+    }
+  ],
+  "additional_prompt_checks": [
+    {
+      "job": {
+        "name": "dunes",
+        "model": "anima",
+        "prompt": "Wind blowing across red dunes, an ivory sail in the distance. Watercolor on cold press paper.",
+        "width": 960,
+        "height": 640,
+        "steps": 10,
+        "seed": 91274,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.994667941215,
+      "previous_native_rgb_sha256": "2d5271f5d1e299b453ea72a56e7bed9601f9103ae2ea31953d9602e40988af0c",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.99737356348,
+      "mae": 0.235566948785,
+      "reference_rgb_sha256": "f4e981f8f9b11b52f44cf986a442b67a1ce1921e13e4e5c1ad306f5d12a28d75",
+      "candidate_rgb_sha256": "9e404fa0ffe45e2167ed64e174565797eb3177d5f9bab68db1cdae9a2cb77110"
+    },
+    {
+      "job": {
+        "name": "falcon",
+        "model": "anima",
+        "prompt": "An adult falconer in a dark green velvet jacket, wearing a leather glove, holding a peregrine falcon. An autumn valley fades into mist, copper sunlight along the feathers. Detailed anime portrait, restrained color palette.",
+        "width": 768,
+        "height": 1152,
+        "steps": 8,
+        "seed": 859355,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.946208330877,
+      "previous_native_rgb_sha256": "d25d56103e0a2f2d7ab0f2a14043b208e3dd9fc242c4b62417921670cd7729d9",
+      "width": 768,
+      "height": 1152,
+      "ssim": 0.997514617352,
+      "mae": 0.243945086444,
+      "reference_rgb_sha256": "8f208845857f1e473e68e4ae02c42da1a90bd9a43a515582b81f07e3ded2f5c3",
+      "candidate_rgb_sha256": "f0c5678bfe05828c9beb6026d3f1c1d5c1348f71ac404b282d52aa69e62b8bdd"
+    },
+    {
+      "job": {
+        "name": "reef",
+        "model": "anima",
+        "prompt": "A tiny brass submarine drifts above an underwater forest of seaweed, a school of bright orange fish darts across the foreground, a single white ray soars through turquoise water. Dappled sunlight, seafoam and gold, gouache illustration, softly textured paper.",
+        "width": 1152,
+        "height": 768,
+        "steps": 12,
+        "seed": 8136,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.914167337142,
+      "previous_native_rgb_sha256": "ec6ba20e5ddde284e5bfe3399d0270f3ace5a01e4519a3fea01fc2ba86693a44",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.99780004105,
+      "mae": 0.286717544367,
+      "reference_rgb_sha256": "b215bf1e928021fc7b49008c05037719b2d785ca2795ad82c072fe1520f22627",
+      "candidate_rgb_sha256": "19bb12efce2c5d913f71a4850baf172b9b98cf0700a37be79c5e756b6b3cb0bc"
+    },
+    {
+      "job": {
+        "name": "cafe",
+        "model": "anima",
+        "prompt": "A rainy cafe window in Tokyo. A cat curled up beside a cup of coffee, tiny reflections, steam, and a passing tram. (Warm lanterns:1.2), blue shadows, ink drawing with loose brush strokes.",
+        "width": 960,
+        "height": 640,
+        "steps": 10,
+        "seed": 88148,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "cfg": 1
+      },
+      "previous_native_ssim": 0.907054729051,
+      "previous_native_rgb_sha256": "f891d45e0e4351789b569c3df2d6acd26d082f37c983cd567ffe08d5617fb6cf",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.997508967119,
+      "mae": 0.516671006944,
+      "reference_rgb_sha256": "7429c6c2035e0bc4f3efbb3c297c673905f71191edc3c9d497ff5d959c28fa3e",
+      "candidate_rgb_sha256": "03dbb173c5b0b48e95ba8995a51fd1b4039506f8cb6fe2e3cad903b59492cfc6"
     }
   ]
 }

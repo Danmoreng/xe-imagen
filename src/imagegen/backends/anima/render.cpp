@@ -25,13 +25,14 @@ int Anima::render(Generation& request) {
     };
     std::vector<anima::Conditioning> tokens;
     auto describe_prompt = [](const Request& job, const anima::Conditioning& ids, const Latent& draw) {
-        return describe(job, ids.qwen, {}, draw) + ",\"t5_token_ids\":" + array(ids.t5) +
+        return describe(job, ids.qwen, {}, draw) + ",\"encoder_activations\":\"fp32\"" +
+               ",\"t5_token_ids\":" + array(ids.t5) +
                ",\"t5_weights\":" + array(ids.weights);
     };
     for (auto& job : jobs) {
         if (preload)
             break;
-        job.encoder_mode = "xmx";
+        job.encoder_mode = "tiled";
         tokens.push_back(anima::tokenize(tokenizer, t5, job.prompt));
         if (preview && !quiet)
             std::cout << '{'

@@ -67,4 +67,10 @@ JSON support
 ------------
 XE Imagen uses nlohmann/json under MIT. See third_party/json-LICENSE.txt.
 
+Anima normalization
+-------------------
+The Welford reduction in kernels/anima.cl adapts the xe-serve vision
+kernel derived from vllm.cpp and torch-xpu-ops. Copyright 2020-2024
+Intel Corporation. See third_party/torch-xpu-layer-norm-LICENSE.txt.
+
 Binary archives include third-party license files in the licenses/ directory.

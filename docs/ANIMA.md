@@ -4,19 +4,38 @@ The experimental `anima` backend generates one still image per job. It uses Qwen
 
 ## B70 validation
 
-Two independent runs of the [three-scene suite](../benchmarks/anima.json) used the published BF16 files, with separate ComfyUI and XE Imagen processes on the same Intel Arc Pro B70. Native PNGs were byte-identical across repeats. ComfyUI produced different pixels in its two runs with the same prompts, seeds and schedules. The [measurement record](../benchmarks/anima-b70.json) includes RGB hashes and unrounded results.
+On the Intel Arc Pro B70, the unweighted mean RGB SSIM against deterministic ComfyUI was **0.997718 across eleven scenes**. The previous native build scored 0.940571 against those same images. The lowest new score was 0.996867. Mean absolute error averaged 0.388 levels per 8-bit RGB channel. All comparisons use original PNG dimensions, identical prompts, seeds, token streams, initial noise and schedules.
 
-| Scene | Pixels | Steps | Native seconds | SSIM vs ComfyUI A | SSIM vs ComfyUI B | ComfyUI A vs B | Mean RGB error |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Island train | 1152 × 768 | 10 | 4.28 | 0.905 | 0.914 | 0.973 | 8.31 |
-| Botanical illustrator | 768 × 1152 | 8 | 3.10 | 0.933 | 0.932 | 0.952 | 5.60 |
-| Observatory | 1152 × 768 | 12 | 4.49 | 0.725 | 0.781 | 0.838 | 19.35 |
+The [three-scene suite](../benchmarks/anima.json) used two fresh ComfyUI processes with `--deterministic` and two independent XE Imagen runs. The two captures from each engine were pixel-identical to one another. The mean RGB SSIM between engines rose from 0.908801 to **0.998127**.
 
-Native seconds average two runs through PNG output. The first job includes loading onto the GPU. Later jobs reuse the model. The mean session time including preflight was 11.96 seconds. Peak engine allocations were 7.92 GiB, excluding driver and other process memory. A separate 1920 × 1280 island render at 10 steps took 17.00 seconds including loading, outside the table.
+| Scene | Pixels | Steps | Native seconds | Previous RGB SSIM | Current RGB SSIM | Mean RGB error |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Island train | 1152 × 768 | 10 | 5.42 | 0.96309 | 0.997959 | 0.605 |
+| Botanical illustrator | 768 × 1152 | 8 | 4.00 | 0.97626 | 0.998401 | 0.432 |
+| Observatory | 1152 × 768 | 12 | 5.84 | 0.78705 | 0.998022 | 0.347 |
 
-RGB SSIM averaged **0.865** across all six native-to-reference comparisons. ComfyUI repeat SSIM averaged 0.921. Mean RGB error is the average absolute channel difference in 8-bit values against both references. The observatory showed the largest differences in the dome, telescope and fox. The sample is too small to establish general quality or speed parity.
+Native seconds include PNG output and average the two runs. Only the first job includes model loading. This change prioritizes numerical fidelity. The previous build took 4.84, 3.55 and 5.15 seconds respectively.
 
-To isolate decoding, a separate ComfyUI run exported the final one-frame sampler tensors before VAE decoding. We reversed the Wan21 output scaling once before passing the data to the native decoder, which applies that scaling internally. With the same latents, decoder SSIM was 0.9979, 0.9984 and 0.9980 respectively. Most of the end-to-end difference arose upstream of decoding.
+### Additional prompts and intermediate checks
+
+Eight more prompts used the same deterministic ComfyUI nodes directly on the B70. The first four bring the seven-scene mean to 0.997814. The last four check additional prompts and seeds, including a short prompt that exposed a different matrix reduction order. These examples informed development. They do not predict similarity for all prompt lengths, resolutions, drivers or devices.
+
+| Scene | Pixels | Steps | Previous RGB SSIM | Current RGB SSIM |
+| --- | --- | ---: | ---: | ---: |
+| Winter harbor | 960 × 640 | 10 | 0.93353 | 0.997204 |
+| Astronomer portrait | 640 × 960 | 8 | 0.98956 | 0.998119 |
+| Orange radio | 960 × 640 | 12 | 0.97086 | 0.998125 |
+| Foxes at night | 960 × 640 | 12 | 0.96383 | 0.996867 |
+| Desert dunes | 960 × 640 | 10 | 0.99467 | 0.997374 |
+| Falconer | 768 × 1152 | 8 | 0.94621 | 0.997515 |
+| Submarine | 1152 × 768 | 12 | 0.91417 | 0.997800 |
+| Rainy café | 960 × 640 | 10 | 0.90705 | 0.997509 |
+
+A separate diagnostic run compared the full conditioning tensor and the inputs and predictions at all 112 denoiser calls. They matched the deterministic ComfyUI captures byte for byte. The diagnostic renderer also produced the same PNGs as the CLI. The remaining RGB differences occur downstream of the denoiser. On the three primary scenes, decoding the reference latents with the native VAE yielded the same SSIM scores.
+
+Qwen3 uses BF16 weights with FP32 activations through the final normalization. The adapter and image transformer use BF16 with FP32 accumulation. The OpenCL kernels reproduce shape-dependent partial sums, normalization reductions, rotary frequencies, attention panels and rounding boundaries. The native executable uses Level Zero and has no LibTorch or Python dependency.
+
+The [measurement record](../benchmarks/anima-b70.json) includes raw scores, RGB hashes, reference flags and extra jobs. Keep the older nondeterministic captures separate. With the same seeds but without `--deterministic`, the two original ComfyUI runs scored 0.9731, 0.9522 and 0.8383 against one another. Against those six original comparisons, the native mean changed from 0.9347 to 0.9033. These values are retained under `original_references`.
 
 ## Install
 
@@ -45,7 +64,7 @@ Keep the original manifest as the Studio entry point. Reload Studio and choose *
 
 - The default is 10 Euler steps with the Simple scheduler and CFG 1. The [model card](https://huggingface.co/circlestone-labs/Anima) recommends 8–12 steps for Turbo. The API also supports an explicit sigma sequence.
 - Each side must be a multiple of 16 between 256 and 1920 pixels, within a 6:1 aspect ratio. This is the current backend limit. Each token stream can contain up to 2048 tokens.
-- Studio displays BF16. API modes `quality` and `speed` use the same BF16 weights and computation. Repeated prompts can reuse the previous conditioning within the resident session.
+- Studio displays BF16. API modes `quality` and `speed` use the same BF16 weights and precision settings. Repeated prompts can reuse the previous conditioning within the resident session.
 - The backend accepts positive text prompts, including weighted groups such as `(orchids:1.15)`. It rejects layout boxes, reference images, edits, negative prompts and adaptive transformer caching. Other Anima variants, regional prompting and LoRA loading are outside this release.
 
 ## Reproduce the comparison
@@ -64,7 +83,7 @@ The [input digests](../benchmarks/anima-inputs.json) come from the pinned ComfyU
 Start the pinned ComfyUI server with the same model files on loopback. Verify the checkpoint hashes and checkout revision locally. The HTTP API reports the graph and filenames, but cannot establish which weight bytes the server loaded. The B70 reference uses the following flags in addition to the local path settings.
 
 ```sh
---offline --disable-all-custom-nodes --disable-metadata --cache-none \
+--deterministic --offline --disable-all-custom-nodes --disable-metadata --cache-none \
 --disable-async-offload --disable-pinned-memory --disable-dynamic-vram \
 --bf16-text-enc --bf16-unet --bf16-vae --use-pytorch-cross-attention --reserve-vram 2
 ```
@@ -86,5 +105,13 @@ node benchmarks/anima.mjs compare "$ROOT/ssim" "$REF" "$OUT"
 ```
 
 The comparison checks the model manifest, job list, native inputs, full block count, ComfyUI graph and image hashes. It reports RGB SSIM and mean absolute error per scene at original resolution. The first native job includes weight loading. Subsequent jobs reuse the model. Keep cold and warm timings separate.
+
+To check repeatability, restart ComfyUI with the same flags and capture into a second directory. The following command checks both RGB hashes against the pinned B70 reference before reporting mean SSIM. Use `compare` for other hardware or software configurations.
+
+```sh
+REF2="$ROOT/outputs/anima-comfy-2"
+node benchmarks/anima.mjs capture "$REF2" 8188
+node benchmarks/anima.mjs verify "$ROOT/ssim" "$REF" "$REF2" "$OUT"
+```
 
 The optional `node tests/residency.mjs "$XE" "$M" --anima` integration test requires both Ideogram and Anima. It checks repeatability, a model round trip, gallery metadata and explicit unloading.

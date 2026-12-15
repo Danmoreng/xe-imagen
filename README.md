@@ -25,7 +25,7 @@ Open **Generate → Parameters → Model**. Studio remembers the sampling settin
 
 Ideogram and FLUX.3 support **Quality** and **Speed**, image editing and generation up to **4096 × 4096**. Both profiles use the same INT8 ConvRot checkpoint for the selected model. Quality uses BF16 diffusion projections. You can switch profiles without downloading another set of weights.
 
-**[Anima Turbo 1.2b](docs/ANIMA.md)** uses positive text prompts, BF16, 10 Euler steps and the Simple scheduler by default. Studio hides editing and layout tools for this family. The [B70 comparison](docs/ANIMA.md#b70-validation) covers three prompts with the published weights and two independent ComfyUI reference runs.
+**[Anima Turbo 1.2b](docs/ANIMA.md)** uses positive text prompts, BF16 weights, 10 Euler steps and the Simple scheduler by default. Studio hides editing and layout tools for this family. The [B70 comparison](docs/ANIMA.md#b70-validation) measured **0.99772 mean RGB SSIM** across eleven scenes against deterministic ComfyUI. The three primary scenes averaged 0.99813 across two independent runs.
 
 ## Performance on the B70
 

@@ -16,6 +16,7 @@ struct Network final : ResidentModel {
     static constexpr int hidden = 2048;
     static constexpr size_t frame = size_t(side) * side * 128;
     static_assert(frame >= (side / 16) * (side / 16) * hidden * 4);
+    static_assert(frame * sizeof(Word) >= size_t(max_text) * 4096 * sizeof(float));
     Device gpu;
     L0Runtime& rt;
     ze_module_handle_t module;
@@ -42,7 +43,7 @@ struct Network final : ResidentModel {
     void linear(const std::string&, Word*, Word*, int, int, int, bool bias = false);
     void norm(Word*, Word*, Word*, int, int, int mode = 0);
     void act(Word*, Word*, int, int);
-    void attention(const std::string&, Word*, Word*, Word*, int, int, int, bool, int);
+    void attention(const std::string&, Word*, Word*, Word*, int, int, int, int);
     void positions(int rows, int dim, float theta, int width = 0);
     bool encode(const Conditioning&);
     void velocity(int w, int h, float sigma, std::span<const float>, std::span<float>);

@@ -6,6 +6,7 @@
 #include "host_util.hpp"
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <iostream>
 #include <random>
 
@@ -23,9 +24,95 @@ void anima_attention(Device& gpu, const std::string& dir) {
     auto& rt = gpu.l0_;
     auto module = rt.load_module(dir,"anima");
     auto kernel = rt.get_kernel(module,"an_attention");
+    // Qwen activations stay in FP32 across projections. The two
+    // nearly equal inputs would cancel completely if rounded to BF16.
+    {
+        constexpr int n=9, k=32, cols=16;
+        std::vector<float> x(n*k), y(n*cols);
+        std::vector<uint16_t> w(cols*k);
+        for (int i=0;i<n;++i) {
+            x[i*k]=1.f+float(i+1)/8192.f;
+            x[i*k+1]=-1.f;
+        }
+        for (int j=0;j<cols;++j)
+            w[j*k]=w[j*k+1]=f32_to_bf16_rn(float(j+1));
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,x.data(),x.size()*4);
+        rt.h2d(gpu.qkv,w.data(),w.size()*2);
+        rt.launch(rt.get_kernel(module,"an_text_linear"),1,2,1,16,1,1,gpu.a,gpu.qkv,gpu.h,n,cols,k);
+        rt.d2h(y.data(),gpu.h,y.size()*4);
+        rt.sync();
+        for (int i=0;i<n;++i) for (int j=0;j<cols;++j)
+            require(y[i*cols+j]==float((i+1)*(j+1))/8192.f,"Lost FP32 Qwen residual");
+    }
+    // The small projections sum independent FP32 slices before casting.
+    // The first product in the second slice would erase the low bits of
+    // the first slice if the whole dot product used a single accumulator.
+    {
+        constexpr int k=64, cols=16, n=5;
+        std::vector<uint16_t> x(n*k), w(cols*k), y(n*cols);
+        for(int i=0;i<n;++i) {
+            x[i*k]=f32_to_bf16_rn(float(i+1));
+            x[i*k+32]=f32_to_bf16_rn(0x1p35f);
+            x[i*k+48]=f32_to_bf16_rn(-0x1p35f);
+        }
+        for(int j=0;j<cols;++j)
+            w[j*k]=w[j*k+32]=w[j*k+48]=f32_to_bf16_rn(1.f);
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,x.data(),x.size()*2);
+        rt.h2d(gpu.qkv,w.data(),w.size()*2);
+        rt.launch(rt.get_kernel(module,"an_project"),1,1,1,16,1,1,
+                  gpu.a,gpu.qkv,static_cast<uint16_t*>(nullptr),gpu.h,n,cols,k,2,0,0,0);
+        rt.d2h(y.data(),gpu.h,y.size()*2);
+        rt.sync();
+        for(int i=0;i<n;++i) for(int j=0;j<cols;++j)
+            require(y[i*cols+j]==x[i*k],"Anima split reduction order changed");
+    }
+    // A sub-ulp term must survive until the adapter bias cancels the leading one.
+    {
+        constexpr int n=9, k=32, cols=16;
+        std::vector<uint16_t> x(n*k), w(cols*k), bias(cols,f32_to_bf16_rn(-1.f)), y(n*cols);
+        for (int i=0;i<n;++i) {
+            x[i*k]=f32_to_bf16_rn(1.f);
+            x[i*k+1]=f32_to_bf16_rn(float(i+1)/4096.f);
+        }
+        for (int j=0;j<cols;++j)
+            w[j*k]=w[j*k+1]=f32_to_bf16_rn(1.f);
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,x.data(),x.size()*2);
+        rt.h2d(gpu.qkv,w.data(),w.size()*2);
+        rt.h2d(gpu.qkv+w.size(),bias.data(),bias.size()*2);
+        rt.launch(rt.get_kernel(module,"an_project"),1,2,1,16,1,1,
+                  gpu.a,gpu.qkv,gpu.qkv+w.size(),gpu.h,n,cols,k,1,0,0,0);
+        rt.d2h(y.data(),gpu.h,y.size()*2);
+        rt.sync();
+        for (int i=0;i<n;++i) for (int j=0;j<cols;++j)
+            require(y[i*cols+j]==x[i*k+1],"Adapter GEMM rounded before bias");
+    }
+    {
+        constexpr int n=11;
+        std::vector<float> q(n*2048),k(n*1024),v(n*1024),out(q.size());
+        for (int i=0;i<n;++i) for (int h=0;h<8;++h)
+            std::fill_n(v.data()+1024*i+128*h,128,float(2*i+32*h));
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,q.data(),q.size()*4);
+        rt.h2d(gpu.qkv,k.data(),k.size()*4);
+        rt.h2d(gpu.qkv+2*k.size(),v.data(),v.size()*4);
+        rt.launch(rt.get_kernel(module,"an_text_attention"),16,n,1,16,1,1,
+                  gpu.a,gpu.qkv,gpu.qkv+2*k.size(),gpu.h);
+        rt.d2h(out.data(),gpu.h,out.size()*4);
+        rt.sync();
+        // Softmax rounds each probability to FP32 before the V reduction.
+        for (int i=0;i<n;++i) for (int j=0;j<2048;++j) {
+            float expected=0;
+            for (int t=0;t<=i;++t)
+                expected=std::fma(1.f/(i+1),float(2*t+32*(j/256)),expected);
+            require(out[i*2048+j]==expected,"Qwen grouped causal attention differs");
+        }
+    }
     std::mt19937 rng(1701);
     std::uniform_real_distribution<float> sample(-1,1);
-    // The Qwen and Cosmos paths normalize into BF16 before the FP32
+    // The Cosmos path normalizes into BF16 before the FP32
     // rotation. A fused implementation must preserve that rounding point.
     {
         constexpr int heads = 8, rows = 7, dim = 128;
@@ -41,7 +128,7 @@ void anima_attention(Device& gpu, const std::string& dir) {
         rt.h2d(gpu.a, x.data(), x.size()*2);
         rt.h2d(gpu.h, gain.data(), gain.size()*2);
         rt.h2d(gpu.qkv, rope.data(), rope.size()*4);
-        rt.launch(rt.get_kernel(module, "an_heads"), rows*heads,1,1,16,1,1,
+        rt.launch(rt.get_kernel(module, "an_heads"), rows*heads,1,1,32,1,1,
                   gpu.a, gpu.h, gpu.qkv, dim, heads, 1);
         rt.d2h(out.data(), gpu.a, out.size()*2);
         rt.sync();
@@ -66,8 +153,8 @@ void anima_attention(Device& gpu, const std::string& dir) {
         // Allow a few ties from the different reduction order.
         require(mismatches < 16, "Anima RMSNorm to RoPE BF16 rounding differs");
     }
-    for (auto [n,m,d,causal] : {std::array{29,29,128,1}, {23,37,64,0}, {17,512,128,0}, {48,48,128,0}}) {
-        const int pitch=16*d, kv=causal ? pitch/2 : pitch;
+    for (auto [n,m,d] : {std::array{23,37,64}, {17,512,128}, {48,48,128}, {9,273,64}}) {
+        const int pitch=16*d, kv=pitch;
         std::vector<uint16_t> q(n*pitch),k(m*kv),v(m*kv),out(q.size());
         for(auto* buffer : {&q,&k,&v})
             for(auto& x:*buffer) x=f32_to_bf16_rn(sample(rng));
@@ -77,13 +164,13 @@ void anima_attention(Device& gpu, const std::string& dir) {
         rt.h2d(gpu.a,q.data(),q.size()*2);
         rt.h2d(keys,k.data(),k.size()*2);
         rt.h2d(values,v.data(),v.size()*2);
-        rt.launch(kernel,16,(n+7)/8,1,16,1,1,gpu.a,keys,values,gpu.h,n,m,d,causal);
+        rt.launch(kernel,16,(n+7)/8,1,16,1,1,gpu.a,keys,values,gpu.h,n,m,d);
         rt.d2h(out.data(),gpu.h,out.size()*2);
         rt.sync();
         double error=0, energy=0;
         for(int i=0;i<n;++i) for(int h=0;h<16;++h) {
-            int qi=i*pitch+h*d, ki=(causal ? h/2 : h)*d;
-            std::vector<float> logits(causal ? i+1 : m);
+            int qi=i*pitch+h*d, ki=h*d;
+            std::vector<float> logits(m);
             float total=0;
             for(size_t j=0;j<logits.size();++j) {
                 float dot=0;
