@@ -4,6 +4,38 @@ The experimental `anima` backend generates one still image per job. It uses Qwen
 
 ## B70 validation
 
+**Quality** is the default profile. Both profiles use the original BF16 checkpoint. On the B70, loading prepares packed BF16 weights and rotated INT8 projections so switching profiles does not reload the model. The two profiles share BF16 attention with packed query and value panels, fused residual addition and normalization, and a BF16 GELU table. The packed MLP expansion applies this table directly to the rounded projection results in both BF16 and INT8 kernels, eliminating a separate pass over 8,192 channels per token. In attention, each subgroup reads the maxima and BF16 probabilities for its own 16 queries in contiguous blocks. The denominator keeps the original addition order. Only the final wave and its tail split the MLP projection. Two workgroups accumulate separate FP32 sums in the attention workspace. Their sum is rounded to BF16 once. The VAE normalizes each 96- or 192-channel pixel within one subgroup. The measured peak device allocation was 9.49 GiB for both profiles.
+
+The B70 keeps the self-attention Q, K and V weights in row order. For both BF16 and INT8 projections, a lane computes one complete 128-channel head per token. This lets the kernel apply RMSNorm and rotary embeddings to Q and K and store Q and V in their final attention panels without another pass over memory.
+
+On the B70, self-attention processes groups of 16, 8, 4 or 2 heads depending on the image token count. This limits the working set of keys and values. For captions of up to 128 T5 tokens, one subgroup handles 16 queries in cross-attention. The softmax denominator still includes all 512 keys in the original order, including zero padding.
+
+**Speed** uses two additional optimizations on Simple Euler jobs with 8–12 evaluations.
+
+- On the B70, large image transformer projections use INT8 weights and activations at sigma ≤ 0.75. Self-attention reuses the query activation codes for the key and value projections. The text encoder, adapter, attention calculation and VAE retain Quality precision.
+- On the final evaluation only, Speed estimates the combined residual of blocks 13–15 (one-based). Given the previous two measured updates `a` and `b`, it uses `b + 0.4 × (b − a)`. The two measurements use spare frame storage and never cross job boundaries.
+
+Other step counts and custom schedules retain the full BF16 path. The report includes `int8_steps`, `transformer_blocks` and `predicted_blocks`. Both modes retain the selected sampler, scheduler, step count, seed and output size.
+
+The resident model caches the adaptive normalization parameters for up to 32 exact sigma values in FIFO order (31.875 MiB for 28 blocks). A different prompt, resolution, seed or profile can reuse them. Only the checkpoint and sigma determine these parameters. Unloading the model clears the table. The CLI and job API report the number of hits per image in `modulation_hits`.
+
+### Profile timings
+
+The [eleven-scene benchmark](../benchmarks/anima-profiles-b70.json) covers 960 × 640 and 1152 × 768 in both orientations, with 8, 10 or 12 steps. Each engine ran the same ordered jobs twice in fresh processes. Times include PNG output and exclude process startup, queueing and HTTP transfer. ComfyUI times use execution start and success events. XE Imagen uses `through_png_s`, which excludes manifest preflight. The first job in each process includes model loading. Subsequent ComfyUI jobs still execute loader nodes with `--cache-none`.
+
+| Profile | Mean seconds | First job | Remaining ten | Mean RGB SSIM | Lowest RGB SSIM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ComfyUI deterministic, default node cache | 2.300 | 5.130 | 2.017 | 1 | 1 |
+| ComfyUI deterministic, node cache off | 3.578 | 5.448 | 3.391 | 1 | 1 |
+| Quality | 1.723 | 2.533 | 1.642 | 0.997718 | 0.996867 |
+| Speed | 1.521 | 2.307 | 1.442 | 0.976125 | 0.954143 |
+
+**Warm throughput** uses the total time for the ten jobs after the first image, summed over two runs. With the default ComfyUI node cache, Quality achieved **1.23×** and Speed **1.40×** ComfyUI throughput. Both profiles were faster on each of the ten scenes averaged over both runs. Speed needs to reach 1.00845 s per image to meet the 2× target. The ten warm jobs reused 88 of 102 modulation entries in each run. Sampling alone averaged 1.324 s. Disabling ComfyUI node caching gave a separate ratio of 2.35× for Speed. All reference images were pixel-identical across cache settings.
+
+Quality reproduced the RGB hashes of `53f1a45` across all eleven scenes. Both profiles were individually repeatable. SSIM measures agreement with the reference on these specific inputs. It does not guarantee a minimum for arbitrary prompts. Enabling INT8 projections from the first evaluation reduced warm time to 1.472 s in a separate trial but dropped the lowest SSIM to 0.675. That variant is excluded.
+
+### Fidelity baseline (53f1a45)
+
 On the Intel Arc Pro B70, the unweighted mean RGB SSIM against deterministic ComfyUI was **0.997718 across eleven scenes**. The previous native build scored 0.940571 against those same images. The lowest new score was 0.996867. Mean absolute error averaged 0.388 levels per 8-bit RGB channel. All comparisons use original PNG dimensions, identical prompts, seeds, token streams, initial noise and schedules.
 
 The [three-scene suite](../benchmarks/anima.json) used two fresh ComfyUI processes with `--deterministic` and two independent XE Imagen runs. The two captures from each engine were pixel-identical to one another. The mean RGB SSIM between engines rose from 0.908801 to **0.998127**.
@@ -64,7 +96,7 @@ Keep the original manifest as the Studio entry point. Reload Studio and choose *
 
 - The default is 10 Euler steps with the Simple scheduler and CFG 1. The [model card](https://huggingface.co/circlestone-labs/Anima) recommends 8–12 steps for Turbo. The API also supports an explicit sigma sequence.
 - Each side must be a multiple of 16 between 256 and 1920 pixels, within a 6:1 aspect ratio. This is the current backend limit. Each token stream can contain up to 2048 tokens.
-- Studio displays BF16. API modes `quality` and `speed` use the same BF16 weights and precision settings. Repeated prompts can reuse the previous conditioning within the resident session.
+- Select Quality or Speed in Studio. Switching profiles reuses the loaded weights. Repeated prompts can reuse the previous conditioning within the resident session.
 - The backend accepts positive text prompts, including weighted groups such as `(orchids:1.15)`. It rejects layout boxes, reference images, edits, negative prompts and adaptive transformer caching. Other Anima variants, regional prompting and LoRA loading are outside this release.
 
 ## Reproduce the comparison
@@ -104,7 +136,7 @@ c++ -O3 -std=c++20 benchmarks/ssim.cpp -lpng -o "$ROOT/ssim"
 node benchmarks/anima.mjs compare "$ROOT/ssim" "$REF" "$OUT"
 ```
 
-The comparison checks the model manifest, job list, native inputs, full block count, ComfyUI graph and image hashes. It reports RGB SSIM and mean absolute error per scene at original resolution. The first native job includes weight loading. Subsequent jobs reuse the model. Keep cold and warm timings separate.
+The comparison checks the model manifest, job list, native inputs, evaluated and predicted block counts, ComfyUI graph and image hashes. It reports RGB SSIM and mean absolute error per scene at original resolution. The first native job includes weight loading. Subsequent jobs reuse the model. Keep cold and warm timings separate.
 
 To check repeatability, restart ComfyUI with the same flags and capture into a second directory. The following command checks both RGB hashes against the pinned B70 reference before reporting mean SSIM. Use `compare` for other hardware or software configurations.
 
@@ -113,5 +145,29 @@ REF2="$ROOT/outputs/anima-comfy-2"
 node benchmarks/anima.mjs capture "$REF2" 8188
 node benchmarks/anima.mjs verify "$ROOT/ssim" "$REF" "$REF2" "$OUT"
 ```
+
+### Reproduce the eleven-scene benchmark
+
+For the primary warm comparison, omit `--cache-none` from the ComfyUI command above in both runs. To measure the effect of disabling node caching, repeat with that flag and separate capture paths. Run the capture commands in separate sessions, then release the GPU before running the native jobs.
+
+```sh
+REF="$ROOT/outputs/anima-extended-comfy-1"
+REF2="$ROOT/outputs/anima-extended-comfy-2"
+node benchmarks/anima.mjs --extended jobs > "$ROOT/anima-suite.json"
+node benchmarks/anima.mjs --extended inspect "$XE" "$M"
+node benchmarks/anima.mjs --extended capture "$REF" 8188
+# Restart ComfyUI with the same flags.
+node benchmarks/anima.mjs --extended capture "$REF2" 8188
+# Stop ComfyUI.
+for mode in quality speed; do
+  dir="$ROOT/outputs/anima-extended-$mode"
+  for run in 1 2; do
+    "$XE" generate "$M" @embedded "$dir-$run" --jobs "$ROOT/anima-suite.json" --mode "$mode"
+  done
+  node benchmarks/anima.mjs --extended verify "$ROOT/ssim" "$REF" "$REF2" "$dir-1" "$dir-2"
+done
+```
+
+With two native directories, verification also checks repeatability and reports the warm throughput ratio and whether it meets the target. Timing assumes the declared reference launch flags. The images alone cannot identify the cache setting. The extended jobs come from the same three primary prompts plus the eight recorded checks. Verification enforces RGB SSIM of at least 0.99 for each Quality image and 0.95 for each Speed image.
 
 The optional `node tests/residency.mjs "$XE" "$M" --anima` integration test requires both Ideogram and Anima. It checks repeatability, a model round trip, gallery metadata and explicit unloading.

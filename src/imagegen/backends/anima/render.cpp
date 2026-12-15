@@ -60,7 +60,7 @@ int Anima::render(Generation& request) {
         check(!retain_magic(0), "Release Magic Prompt before Anima");
     if (!reused)
         net = store.replace<anima::Network>(base, doc, kernels, key, speed);
-    // Both Studio modes use the same BF16 checkpoint and arithmetic.
+    // Mode switches retain the original BF16 and packed INT8 layouts.
     net->speed = speed;
     check(versions() == key, "Anima files changed during loading");
     if (preload)
@@ -89,6 +89,14 @@ int Anima::render(Generation& request) {
             v *= schedule.sigmas.front();
         const auto count = sample_count ? sample_count : schedule.eval_sigmas.size();
         net->positions((w / 16) * (h / 16), 128, 10000.f * std::pow(4.f, 42.f / 40.f), w / 16);
+        // Use the two preceding evaluations to predict one residual at
+        // the final Euler evaluation. Never shorten a custom schedule or
+        // move the prediction earlier for a partial sampling benchmark.
+        const auto evaluations = schedule.eval_sigmas.size();
+        const bool predict = speed && job.sampling.scheduler == "simple" && job.sampling.sampler == "euler" &&
+                             evaluations >= 8 && evaluations <= 12 && net->blocks == 28;
+        net->modulation_hits = 0;
+        int predicted = 0, int8_steps = 0;
         auto sampling = Clock::now();
         std::vector<double> times;
         struct EndProbe {};
@@ -97,7 +105,22 @@ int Anima::render(Generation& request) {
                 if (i == count)
                     throw EndProbe{};
                 auto step = Clock::now();
-                net->velocity(w, h, schedule.eval_sigmas.at(i), in, out);
+                using Action = anima::Network::ResidualAction;
+                auto action = Action::none;
+                if (predict) {
+                    if (i + 3 == evaluations)
+                        action = Action::first;
+                    else if (i + 2 == evaluations)
+                        action = Action::second;
+                    else if (i + 1 == evaluations) {
+                        action = Action::predict;
+                        predicted = anima::Network::residual_length;
+                    }
+                }
+                const float sigma = schedule.eval_sigmas.at(i);
+                const bool mixed = predict && net->prefill && sigma <= 0.75f;
+                int8_steps += mixed;
+                net->velocity(w, h, sigma, in, out, action, mixed);
                 times.push_back(elapsed_ms(step));
                 ObserveJob::report(Phase::sampling, i + 1, count);
             });
@@ -127,7 +150,9 @@ int Anima::render(Generation& request) {
             << ",\"decode_ms\":" << decode_ms << ",\"h2d_bytes\":" << rt.image_h2d_bytes_ - up
             << ",\"encoder_cached_bytes\":" << net->encoder_bytes
             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1,\"vae_workspace_pixels\":" << net->side * net->side
-            << ",\"peak_device_bytes\":" << rt.image_peak_bytes_ << ",\"transformer_blocks\":" << net->blocks * count
+            << ",\"peak_device_bytes\":" << rt.image_peak_bytes_ << ",\"transformer_blocks\":" << net->blocks * count - predicted
+            << ",\"predicted_blocks\":" << predicted << ",\"modulation_hits\":" << net->modulation_hits
+            << ",\"int8_steps\":" << int8_steps
             << ",\"denoiser_calls\":" << count << '}';
         write(output / (stem + ".json"), row.str());
         if (!quiet)

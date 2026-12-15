@@ -230,7 +230,7 @@ struct FluxState final : ResidentModel {
         L0Runtime::DmaUnwindGuard guard(rt);
         auto kernel = [&](const char *n) { return rt.get_kernel(gpu.image, n); };
         euler = kernel("flux3_euler");
-        quant = kernel("flux3_quant");
+        quant = kernel("h256_quant3");
         conv = kernel("id46_convrot");
         pack = kernel("id46_qkv_pack16");
         norm = kernel("flux3_norm");
@@ -312,7 +312,7 @@ struct FluxState final : ResidentModel {
     }
 
     void quantize(const Word *in, int m, int k) {
-        rt.launch(quant, m, 1, 1, k == d ? 192 : 288, 1, 1, in, codes, scales, k);
+        projection::quantize_h256x3(rt, quant, in, codes, scales, m, k);
     }
     void project(Linear w, const Word *in, Word *out, int m, bool ready = false) {
         if (w.scales) {

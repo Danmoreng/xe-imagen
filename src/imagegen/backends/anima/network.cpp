@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "network.hpp"
+#include "imagegen/projection.hpp"
 #include "imagegen/progress.hpp"
 #include "host_util.hpp"
 
@@ -26,6 +27,7 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
     open(encoder, "encoder");
     open(dit, "dit");
     open(vae, "vae");
+    ze_kernel_handle_t pack = nullptr;
     auto load = [&](const SafetensorsStore& store, const std::string& prefix, bool text) {
         for (const auto& [key, t] : store.tensors()) {
             if (!key.starts_with(prefix))
@@ -46,12 +48,53 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
             } else {
                 if (t.dtype != "BF16")
                     throw std::invalid_argument("Expected BF16 for " + name);
-                parameters[name] = {static_cast<Word*>(gpu.upload(store, t)), t.shape};
+                if (!text && gpu.packed_gemm && name.starts_with("blocks.") && t.shape.size() == 2 &&
+                    ((t.shape[1] == hidden && (t.shape[0] == hidden || t.shape[0] == 4 * hidden)) ||
+                     (t.shape[1] == 4 * hidden && t.shape[0] == hidden))) {
+                    const int cols = t.shape[0], k = t.shape[1];
+                    auto* dst = allocate(size_t(cols) * k);
+                    // Head projections consume row-major weights in both precisions.
+                    // Quantize directly into their final allocation, without a VNNI copy.
+                    const bool head = name.ends_with(".self_attn.q_proj.weight") ||
+                                      name.ends_with(".self_attn.k_proj.weight") ||
+                                      name.ends_with(".self_attn.v_proj.weight");
+                    auto* wi = allocate(size_t(cols) * k / 2);
+                    auto* ws = static_cast<float*>(rt.alloc_device(cols * sizeof(float)));
+                    auto* src = head ? dst : x;
+                    gpu.upload(store, t, src);
+                    rt.launch(quant, cols, 1, 1, k == hidden ? 128 : 256, 1, 1, src, head ? wi : codes, ws, k);
+                    if (!head) {
+                        rt.launch(kernel("an_pack"), k / 256, cols / 16, 1, 256, 1, 1, x, dst, cols, k);
+                        rt.launch(pack, k / 256, cols / 16, 1, 128, 1, 1, codes, wi, k);
+                    }
+                    parameters[name] = {dst, t.shape, head ? Layout::head : Layout::packed, wi, ws};
+                } else {
+                    parameters[name] = {static_cast<Word*>(gpu.upload(store, t)), t.shape};
+                }
             }
         }
     };
     load(encoder, encoder.tensors().contains("model.embed_tokens.weight") ? "model." : "", true);
     encoder_bytes = rt.alloc_device_bytes_.load();
+    // Reuse a frame as the upload destination until all block weights
+    // are packed. The in-order stream completes each read before reuse.
+    x = allocate(frame);
+    a = allocate(frame);
+    if (gpu.packed_gemm) {
+        pack = rt.get_kernel(gpu.image, "id46_qkv_pack16");
+        quant = rt.get_kernel(gpu.image, "flux3_quant");
+        const auto tiers = rt.load_module(kernels, "qwen4_i8_tiers");
+        prefill = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_prefill");
+        expand_int8 = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_gelu");
+        expand_bf16 = rt.get_kernel(gpu.image, "id46_packed_gelu");
+        constexpr int max_rows = (side / 16) * (side / 16);
+        static_assert(max_rows >= 4 * hidden);
+        // Share the last part of the VAE frame with the projection scratch.
+        // During diffusion, the front holds at most two padded Q/V tensors.
+        static_assert(frame >= size_t(max_rows + 63) * hidden * 4);
+        codes = a + frame - size_t(max_rows) * hidden * 2;
+        scales = static_cast<float*>(rt.alloc_device(max_rows * sizeof(float)));
+    }
     load(dit,
          dit.tensors().contains("model.diffusion_model.x_embedder.proj.1.weight") ? "model.diffusion_model." : "",
          false);
@@ -59,17 +102,22 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
         ++blocks;
     check(blocks > 0 && blocks <= 48, "Invalid Anima transformer depth");
     load_vae(vae);
-    x = allocate(frame);
-    a = allocate(frame);
     b = allocate(frame);
-    scratch = allocate(size_t(16384) * 512 * 9);
+    scratch = allocate(scratch_words);
     source = allocate(max_text * 1024);
     context = allocate(max_text * 1024);
     temb = allocate(hidden);
     shared = allocate(3 * hidden);
-    mod = allocate(3 * hidden);
+    modulation = allocate(size_t(time_slots) * (3 * blocks + 1) * time_stride);
     low = allocate(hidden);
     rotary = static_cast<float*>(rt.alloc_device(size_t(side / 16) * (side / 16) * 128 * sizeof(float)));
+    // Tabulate the exact activation for all 65536 BF16 bit patterns.
+    gelu = allocate(65536);
+    std::vector<Word> inputs(65536);
+    for (int i = 0; i < 65536; ++i)
+        inputs[i] = Word(i);
+    upload(gelu, inputs.data(), inputs.size() * sizeof(Word));
+    act(gelu, gelu, 65536, 2);
     rt.sync();
 }
 
@@ -79,11 +127,14 @@ Word* Network::weight(const std::string& name, const Shape& dims) {
         throw std::runtime_error("Unexpected Anima tensor " + name);
     return it->second.data;
 }
-void Network::linear(const std::string& name, Word* in, Word* out, int rows, int k, int n, bool bias) {
+void Network::linear(const std::string& name, Word* in, Word* out, int rows, int k, int n, LinearOp op) {
+    const bool bias = op == LinearOp::bias;
+    const bool activate = op == LinearOp::gelu;
     auto* weights = weight(name + ".weight", {n, k});
     auto* offset = bias ? weight(name + ".bias", {n}) : nullptr;
     // Match the B70 XPU reference's contraction order by matrix shape.
     // Unpartitioned, unbiased projections use the shared XMX kernel.
+    constexpr int wave = 32;
     int parts = 1, stride = 0, tiles = 0, span = 0;
     if (rows == 1 && k == hidden) {
         parts = n == 256 ? 16 : 8;
@@ -91,13 +142,13 @@ void Network::linear(const std::string& name, Word* in, Word* out, int rows, int
     } else if (n == 1024 && (k == 1024 || k == 4096) && rows <= 32) {
         parts = k == 4096 ? 8 : 4;
     } else if ((rows > 64 && rows <= 128 && n == 1024) ||
-               (rows == 512 && k == 1024 && n == hidden) || (k == hidden && n == 64)) {
+               (rows <= 512 && k == 1024 && n == hidden) || (k == hidden && n == 64)) {
         parts = 2;
     } else if (k == 4 * hidden && n == hidden) {
         // The large MLP uses 256-square tiles with 32 groups per wave.
         // On this device the ten-row-tile shape uses an unsplit kernel.
         const int row_tiles = (rows + 255) / 256;
-        constexpr int wave = 32, alignment = 32;
+        constexpr int alignment = 32;
         const int tail = (row_tiles * (hidden / 256)) % wave;
         if (tail && row_tiles >= 6 && row_tiles != 10) {
             parts = 2;
@@ -106,11 +157,43 @@ void Network::linear(const std::string& name, Word* in, Word* out, int rows, int
             span = ((work + wave * alignment - 1) / (wave * alignment)) * alignment;
         }
     }
+    const auto& param = parameters.at(name + ".weight");
+    check(param.layout != Layout::head, "Head projection passed to linear");
+    if (param.layout == Layout::packed) {
+        check(!bias && (span || parts == 1), "Unsupported packed projection");
+        if (param.i8 && use_int8) {
+            rt.launch(quant, rows, 1, 1, k == hidden ? 128 : 256, 1, 1, in, codes, scales, k);
+            projection::w8a8(rt, activate ? expand_int8 : prefill, codes, scales, param.i8, param.scale,
+                             out, rows, n, k, activate ? gelu : nullptr);
+            return;
+        }
+        if (activate) {
+            // The MLP expansion always uses the wide 128 x 512 tile.
+            rt.launch(expand_bf16, n / 512, (rows + 127) / 128, 1, 512, 1, 1, in, weights, out, rows, n, k, gelu);
+        } else if (span) {
+            // Only the final wave and its tail need reference-ordered partial sums.
+            const int main_rows = ((rows + 255) / 256 - tiles / 8) * 256;
+            if (main_rows)
+                rt.launch(gpu.packed_tall, 8, main_rows / 256, 1, 512, 1, 1, in, weights, out, main_rows, n, k);
+            const int tail = rows - main_rows;
+            // The tail has fewer than two waves of eight-column tiles.
+            // Reuse attention scratch for two FP32 planes, padded to 64 rows.
+            constexpr size_t max_tail_rows = 2 * wave * 256 / (hidden / 256);
+            static_assert(2 * max_tail_rows * hidden * sizeof(float) <= scratch_words * sizeof(Word));
+            rt.launch(kernel("an_down_partial"), 8, (tail + 255) / 256, 2, 512, 1, 1,
+                      in + main_rows * k, weights, scratch, tail, span);
+            rt.launch(kernel("an_down_merge"), tail * 2, 1, 1, 256, 1, 1, scratch, out + main_rows * n, tail);
+        } else
+            projection::packed_bf16(rt, gpu.packed_gemm, gpu.packed_tall, in, weights, out, rows, n, k, hidden);
+        return;
+    }
     if (parts == 1 && !bias)
         gpu.gemm(in, weights, out, rows, n, k);
     else
-        rt.launch(kernel("an_project"), n / 16, (rows + 7) / 8, 1, 16, 1, 1, in, weights, offset, out,
-                  rows, n, k, parts, stride, tiles, span);
+        rt.launch(kernel("an_project"), n / 16, (rows + 7) / 8, 1, 16, 1, 1, in, weights, offset, out, rows, n, k,
+                  parts, stride, tiles, span);
+    if (activate)
+        rt.launch(kernel("an_gelu"), rows * n / 1024, 1, 1, 256, 1, 1, out, gelu);
 }
 void Network::norm(Word* in, Word* out, Word* gain, int rows, int width, int mode) {
     if (mode == 0)
@@ -142,21 +225,68 @@ void Network::positions(int rows, int dim, float theta, int width) {
     upload(rotary, table.data(), table.size() * sizeof(float));
 }
 
+// Each subgroup projects 16 tokens into a complete head. Write Q and V
+// in 64-token panels and K in row order, all within the MLP workspace.
+void Network::project_heads(const std::string& path, Word* input, int rows, int span) {
+    constexpr int max_rows = (side / 16) * (side / 16);
+    static_assert(3 * ((max_rows + 63) / 64) * 64 * hidden <= 4 * max_rows * hidden);
+    if (use_int8)
+        rt.launch(quant, rows, 1, 1, 128, 1, 1, input, codes, scales, hidden);
+    auto project = [&](const char* name, int part, Word* gain) {
+        const auto& p = parameters.at(path + name);
+        check(p.layout == Layout::head && p.shape == Shape{hidden, hidden}, "Invalid Anima head projection");
+        Word* dest = b + part * span;
+        if (use_int8)
+            rt.launch(kernel("an_project_head_i8"), 8, (rows + 255) / 256, 1, 512, 1, 1, codes, p.i8, dest,
+                      gain, rotary, rows, part, scales, p.scale);
+        else
+            rt.launch(kernel("an_project_head"), 8, (rows + 255) / 256, 1, 512, 1, 1, input, p.data, dest,
+                      gain, rotary, rows, part);
+    };
+    project("q_proj.weight", 0, weight(path + "q_norm.weight", {128}));
+    project("k_proj.weight", 1, weight(path + "k_norm.weight", {128}));
+    project("v_proj.weight", 2, nullptr);
+}
+
 void Network::attention(const std::string& path, Word* input, Word* kv, Word* out, int n, int m, int width,
                         int rope) {
     const int dim = width == 1024 ? 64 : 128;
     const int qdim = dim * 16;
-    Word *q = b, *k = q + n * qdim, *v = k + m * qdim;
-    linear(path + "q_proj", input, q, n, width, qdim);
-    linear(path + "k_proj", kv, k, m, input == kv ? width : 1024, qdim);
-    linear(path + "v_proj", kv, v, m, input == kv ? width : 1024, qdim);
-    auto heads = [&](Word* data, int count, int nh, const char* key) {
-        rt.launch(kernel("an_heads"), count * nh, 1, 1, 32, 1, 1, data, weight(path + key, {dim}), rotary, dim, nh,
-                  rope);
-    };
-    heads(q, n, 16, "q_norm.weight");
-    heads(k, m, 16, "k_norm.weight");
-    rt.launch(kernel("an_attention"), 16, (n + 7) / 8, 1, 16, 1, 1, q, k, v, scratch, n, m, dim);
+    const bool direct = dim == 128 && input == kv && gpu.packed_gemm;
+    const int tiles = (n + 63) / 64, span = tiles * 64 * hidden;
+    Word *q = b, *k = q + (direct ? span : n * qdim), *v = k + (direct ? span : m * qdim);
+    // The bias-free cross-attention projections and RMS normalization
+    // preserve zero padding. Only materialize populated 16-key tiles.
+    const int live = kv == context && width == hidden && m == 512 ? (int(cached.t5.size()) + 15) / 16 * 16 : m;
+    if (direct) {
+        project_heads(path, input, n, span);
+    } else {
+        linear(path + "q_proj", input, q, n, width, qdim);
+        linear(path + "k_proj", kv, k, live, input == kv ? width : 1024, qdim);
+        linear(path + "v_proj", kv, v, live, input == kv ? width : 1024, qdim);
+        auto heads = [&](Word* data, int count, const char* key) {
+            rt.launch(kernel("an_heads"), count * 16, 1, 1, 32, 1, 1, data, weight(path + key, {dim}), rotary, dim, 16,
+                      rope);
+        };
+        heads(q, n, "q_norm.weight");
+        heads(k, live, "k_norm.weight");
+    }
+    if (direct || (dim == 128 && input == kv && n >= 1024)) {
+        auto* qp = direct ? q : a;
+        auto* vp = direct ? v : a + span;
+        if (!direct)
+            rt.launch(kernel("an_qv_pack"), 16, tiles, 1, 512, 1, 1, q, v, qp, vp, n);
+        // Keep the active K/V working set near 16 MiB on the B70. Splitting
+        // the heads across Z lets consecutive query tiles reuse their data.
+        const int group = n <= 2048 ? 16 : n <= 4096 ? 8 : n <= 8192 ? 4 : 2;
+        rt.launch(kernel("an_flash"), group, tiles, 16 / group, 256, 1, 1, qp, k, vp, scratch, n, m, live);
+    } else if (dim == 128 && m == 512 && live <= 128) {
+        rt.launch(kernel(live <= 64 ? "an_cross_64" : "an_cross_128"), (n + 63) / 64, 16, 1, 64, 1, 1,
+                  q, k, v, scratch, n, live);
+    } else if (dim == 128)
+        rt.launch(kernel("an_panel"), 16, (n + 63) / 64, 1, 256, 1, 1, q, k, v, scratch, n, m, live);
+    else
+        rt.launch(kernel("an_attention"), 16, (n + 7) / 8, 1, 16, 1, 1, q, k, v, scratch, n, m, dim);
     linear(path + (width == 1024 ? "o_proj" : "output_proj"), scratch, out, n, qdim, width);
 }
 
@@ -226,9 +356,9 @@ bool Network::encode(const Conditioning& input) {
             act(x, a, m * 1024, 3);
         }
         norm(x, a, weight(path + "norm_mlp.weight", {1024}), m, 1024);
-        linear(path + "mlp.0", a, b, m, 1024, 4096, true);
+        linear(path + "mlp.0", a, b, m, 1024, 4096, LinearOp::bias);
         act(b, b, m * 4096, 2);
-        linear(path + "mlp.2", b, a, m, 4096, 1024, true);
+        linear(path + "mlp.2", b, a, m, 4096, 1024, LinearOp::bias);
         act(x, a, m * 1024, 3);
     }
     context_rows = std::max(512, m);
@@ -240,7 +370,7 @@ bool Network::encode(const Conditioning& input) {
         std::vector<Word> zeros((context_rows - m) * 1024);
         upload(context + m * 1024, zeros.data(), zeros.size() * 2);
     }
-    linear("llm_adapter.out_proj", x, a, m, 1024, 1024, true);
+    linear("llm_adapter.out_proj", x, a, m, 1024, 1024, LinearOp::bias);
     norm(a, context, weight("llm_adapter.norm.weight", {1024}), m, 1024);
     act(context, low, m * 1024, 4);
     rt.sync();
@@ -248,7 +378,52 @@ bool Network::encode(const Conditioning& input) {
     return false;
 }
 
-void Network::velocity(int w, int h, float sigma, std::span<const float> input, std::span<float> out) {
+// Adaptive layer normalization depends on the loaded checkpoint and sigma alone.
+Word* Network::time_parameters(float sigma) {
+    const size_t words = (3 * blocks + 1) * time_stride;
+    for (int i = 0; i < time_slots; ++i)
+        if (times[i] == sigma) {
+            ++modulation_hits;
+            return modulation + i * words;
+        }
+    const int slot = next_slot;
+    // Invalidate before overwriting. Publish only after all dispatches have completed.
+    times[slot].reset();
+    auto* entry = modulation + slot * words;
+    std::array<Word, hidden> time{};
+    for (int i = 0; i < hidden / 2; ++i) {
+        float angle = sigma * std::exp(-std::log(10000.f) * i / (hidden / 2));
+        time[i] = f32_to_bf16_rn(std::cos(angle));
+        time[i + hidden / 2] = f32_to_bf16_rn(std::sin(angle));
+    }
+    upload(temb, time.data(), time.size() * 2);
+    linear("t_embedder.1.linear_1", temb, low, 1, hidden, hidden);
+    act(low, low, hidden, 0);
+    linear("t_embedder.1.linear_2", low, shared, 1, hidden, 3 * hidden);
+    norm(temb, temb, weight("t_embedding_norm.weight", {hidden}), 1, hidden);
+    act(temb, temb, hidden, 0);
+    auto prepare = [&](int index, const std::string& path, int parts = 3) {
+        auto* mod = entry + index * time_stride;
+        linear(path + ".1", temb, low, 1, hidden, 256);
+        linear(path + ".2", low, mod, 1, 256, parts * hidden);
+        act(mod, shared, parts * hidden, 3);
+    };
+    for (int i = 0; i < blocks; ++i) {
+        const auto path = "blocks." + std::to_string(i) + ".adaln_modulation_";
+        prepare(3 * i, path + "self_attn");
+        prepare(3 * i + 1, path + "cross_attn");
+        prepare(3 * i + 2, path + "mlp");
+    }
+    prepare(3 * blocks, "final_layer.adaln_modulation", 2);
+    rt.sync();
+    times[slot] = sigma;
+    next_slot = (slot + 1) % time_slots;
+    return entry;
+}
+
+void Network::velocity(int w, int h, float sigma, std::span<const float> input, std::span<float> out,
+                       ResidualAction action, bool quantized) {
+    use_int8 = quantized;
     const int n = (w / 16) * (h / 16);
     check(input.size() == size_t(n) * 64 && input.size() == out.size(), "Invalid Anima latent");
     // Input order is C,Y,X within each patch. The output projection
@@ -263,40 +438,54 @@ void Network::velocity(int w, int h, float sigma, std::span<const float> input, 
                 patch[i * 64 + c * 4 + p] = f32_to_bf16_rn(input[index(i, c, p)]);
     upload(a, patch.data(), patch.size() * 2);
     linear("x_embedder.proj.1", a, x, n, 64, hidden);
-    std::array<Word, hidden> time{};
-    for (int i = 0; i < hidden / 2; ++i) {
-        float angle = sigma * std::exp(-std::log(10000.f) * i / (hidden / 2));
-        time[i] = f32_to_bf16_rn(std::cos(angle));
-        time[i + hidden / 2] = f32_to_bf16_rn(std::sin(angle));
-    }
-    upload(temb, time.data(), time.size() * 2);
-    linear("t_embedder.1.linear_1", temb, low, 1, hidden, hidden);
-    act(low, low, hidden, 0);
-    linear("t_embedder.1.linear_2", low, shared, 1, hidden, 3 * hidden);
-    norm(temb, temb, weight("t_embedding_norm.weight", {hidden}), 1, hidden);
-    act(temb, temb, hidden, 0);
-    auto normalize = [&](const std::string& path, int parts = 3) {
-        linear(path + ".1", temb, low, 1, hidden, 256);
-        linear(path + ".2", low, mod, 1, 256, parts * hidden);
-        act(mod, shared, parts * hidden, 3);
-        norm(x, a, mod, n, hidden, 1);
+    auto* entry = time_parameters(sigma);
+    Word* mod = nullptr;
+    auto normalize = [&](int index, bool residual) {
+        auto* previous = mod;
+        mod = entry + index * time_stride;
+        if (residual)
+            rt.launch(kernel("an_resnorm"), n, 1, 1, 128, 1, 1, x, a, mod, hidden, previous);
+        else
+            norm(x, a, mod, n, hidden, 1);
     };
     auto skip = [&] { rt.launch(kernel("an_skip"), n * hidden / 256, 1, 1, 256, 1, 1, x, a, mod, n * hidden); };
+    // The MLP uses the first four hidden widths of buffer b.
+    // The following three frames are free until VAE decode. A job always
+    // writes both residuals before predicting, even in a resident session.
+    constexpr int max_rows = (side / 16) * (side / 16);
+    static_assert(size_t(max_rows) * hidden * 7 <= frame);
+    Word* saved = b + max_rows * hidden * 4;
+    Word* older = saved + n * hidden;
+    Word* latest = older + n * hidden;
+    // Keep the preceding gate alive until the next norm consumes it.
+    bool pending = false;
     for (int i = 0; i < blocks; ++i) {
+        if (i == residual_begin && action != ResidualAction::none) {
+            if (action == ResidualAction::predict) {
+                rt.launch(kernel("an_predict"), n * hidden / 256, 1, 1, 256, 1, 1, x, older, latest);
+                i += residual_length - 1;
+                continue;
+            }
+            rt.d2d(saved, x, size_t(n) * hidden * sizeof(Word));
+        }
         auto path = "blocks." + std::to_string(i) + ".";
-        normalize(path + "adaln_modulation_self_attn");
+        normalize(3 * i, pending);
         attention(path + "self_attn.", a, a, a, n, n, hidden, 1);
-        skip();
-        normalize(path + "adaln_modulation_cross_attn");
+        normalize(3 * i + 1, true);
         attention(path + "cross_attn.", a, context, a, n, context_rows, hidden, 0);
-        skip();
-        normalize(path + "adaln_modulation_mlp");
-        linear(path + "mlp.layer1", a, b, n, hidden, 4 * hidden);
-        act(b, b, n * 4 * hidden, 2);
+        normalize(3 * i + 2, true);
+        linear(path + "mlp.layer1", a, b, n, hidden, 4 * hidden, LinearOp::gelu);
         linear(path + "mlp.layer2", b, a, n, 4 * hidden, hidden);
-        skip();
+        // Materialize x only at the two boundaries observed by the predictor.
+        pending = action == ResidualAction::none ||
+                  (i + 1 != residual_begin && i + 1 != residual_begin + residual_length);
+        if (!pending)
+            skip();
+        if (i + 1 == residual_begin + residual_length && action != ResidualAction::none)
+            rt.launch(kernel("an_delta"), n * hidden / 256, 1, 1, 256, 1, 1, x, saved,
+                      action == ResidualAction::first ? older : latest);
     }
-    normalize("final_layer.adaln_modulation", 2);
+    normalize(3 * blocks, pending);
     linear("final_layer.linear", a, b, n, hidden, 64);
     L0Runtime::DmaUnwindGuard guard(rt);
     rt.d2h(patch.data(), b, patch.size() * 2);

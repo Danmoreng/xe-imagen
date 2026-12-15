@@ -693,8 +693,8 @@ onUnmounted(() => {
                 </label>
                 <small v-if="flux">Up to 4096 × 4096 · Use Edit for reference-guided changes.</small>
                 <small v-if="!canEdit">Text to image · Up to {{ activeModel.max_side }} px per side</small>
-                <small v-if="activeModel.speed_precision === 'BF16'">BF16 · Euler · Simple · CFG 1</small>
-                <div class="modes" v-else>
+                <small v-if="draft.model === 'anima'">Euler · Simple · CFG 1</small>
+                <div class="modes">
                   <button
                     v-for="m in ['quality', 'speed']"
                     type="button"
@@ -703,7 +703,7 @@ onUnmounted(() => {
                     @click="draft.precision = m"
                   >
                     <span>{{ m === 'quality' ? 'Quality' : 'Speed' }}</span>
-                    {{ m === 'quality' ? 'BF16' : 'INT8' }}
+                    {{ m === 'quality' || (draft.model === 'anima' && (draft.scheduler !== 'simple' || draft.steps < 8 || draft.steps > 12)) ? 'BF16' : activeModel.speed_precision ?? 'INT8' }}
                   </button>
                 </div>
                 <div class="desk-param-row first-row">

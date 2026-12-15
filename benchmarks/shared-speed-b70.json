@@ -1,0 +1,482 @@
+{
+  "date": "2026-12-15",
+  "device": "Intel Arc Pro B70",
+  "profile": "speed",
+  "sampler": "euler",
+  "cfg": 1,
+  "denoise": 1,
+  "binary_sha256": {
+    "previous": "52990e77162163c7cad6624efd99ed9b4f643810a83fa23ce29d7fdb0347260f",
+    "grouped": "5b2ce23f148403b0bed1825eecb63a059ae3101f24650f0e0037597b49ee3303",
+    "flux_update": "fbbf9c9c65d6a66684a41be644bf85c203ec65324c270ce88fe8d866cc80b9e1",
+    "candidate": "7353963d59c39e79732aa41d4a11e5f8740b219029772c96ecbbf99bae055b55"
+  },
+  "reference_sha256": "289aa83fd983154f65639b81dc8ca1169bea86eba635c50482fed90f1d84e753",
+  "description": "Times through PNG in seconds. Text runs use one process per suite. Cliffs is excluded from the warm mean. Each edit starts a new process. Each case has identical RGB digests across builds and repeats.",
+  "suites": [
+    {
+      "name": "ideogram",
+      "mean_s": {
+        "previous": 11.896062473833334,
+        "grouped": 11.8322289655,
+        "flux_update": 11.867819436,
+        "candidate": 11.771554263666667
+      },
+      "time_saved_percent": 1.0466337953464522,
+      "cases": [
+        {
+          "name": "cliffs",
+          "model": "ideogram",
+          "seed": 702988,
+          "width": 768,
+          "height": 512,
+          "steps": 12,
+          "scheduler": "ideogram4",
+          "reference_rows": 0,
+          "noise_sha256": "774ca5e0a00c7ebef5a0fba11f05b0cb67e041284936168a423e17f7b7904655",
+          "rgb_sha256": "31581812235098d5bf045d02ab2cebc4236ce48b0f7198fcbdd3f065ff2803e3",
+          "through_png_s": {
+            "previous": [
+              7.771630296,
+              7.766238056
+            ],
+            "grouped": [
+              7.327922158,
+              7.880261896
+            ],
+            "flux_update": [
+              7.362284553,
+              7.521002217
+            ],
+            "candidate": [
+              7.136088452,
+              7.136352918
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              2496.662962,
+              2514.343602
+            ],
+            "grouped": [
+              2478.385434,
+              2491.490631
+            ],
+            "flux_update": [
+              2490.511618,
+              2499.67365
+            ],
+            "candidate": [
+              2460.733874,
+              2459.726011
+            ]
+          }
+        },
+        {
+          "name": "radio",
+          "model": "ideogram",
+          "seed": 140703,
+          "width": 1152,
+          "height": 768,
+          "steps": 12,
+          "scheduler": "ideogram4",
+          "reference_rows": 0,
+          "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+          "rgb_sha256": "cdfb3d54e9a8b3de2ac771fe8f4d260b970e6a6755a9a1c2326ed14032206ce3",
+          "through_png_s": {
+            "previous": [
+              7.113482479,
+              7.065830528
+            ],
+            "grouped": [
+              7.00924233,
+              7.06232747
+            ],
+            "flux_update": [
+              7.019793101,
+              7.032632963
+            ],
+            "candidate": [
+              6.983316425,
+              6.988980797
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              6165.464122,
+              6205.565145
+            ],
+            "grouped": [
+              6141.47781,
+              6146.968959
+            ],
+            "flux_update": [
+              6151.850465,
+              6162.500284
+            ],
+            "candidate": [
+              6112.481031,
+              6118.635604
+            ]
+          }
+        },
+        {
+          "name": "summit",
+          "model": "ideogram",
+          "seed": 781923,
+          "width": 768,
+          "height": 1152,
+          "steps": 12,
+          "scheduler": "ideogram4",
+          "reference_rows": 0,
+          "noise_sha256": "b5be5615f9140f07ee953ca1dbb44523d329ebac3aadaf88b662ecbd318299ae",
+          "rgb_sha256": "1829edb3a7ffd67346f2c616dfbe01881be20b37aa44db550b1d173875c0fed1",
+          "through_png_s": {
+            "previous": [
+              6.836241552,
+              6.875568674
+            ],
+            "grouped": [
+              6.802253572,
+              6.845637401
+            ],
+            "flux_update": [
+              6.85268956,
+              6.863987052
+            ],
+            "candidate": [
+              6.779914841,
+              6.781431509
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              6145.434013,
+              6201.931365
+            ],
+            "grouped": [
+              6130.610968,
+              6165.578993
+            ],
+            "flux_update": [
+              6174.641561,
+              6183.043212
+            ],
+            "candidate": [
+              6098.487511,
+              6099.123866
+            ]
+          }
+        },
+        {
+          "name": "canal",
+          "model": "ideogram",
+          "seed": 25167,
+          "width": 1920,
+          "height": 1280,
+          "steps": 12,
+          "scheduler": "ideogram4",
+          "reference_rows": 0,
+          "noise_sha256": "1db7c7f71daf568ff59dae1808c0551d17459d4e12af75b5aa77098b2047ea73",
+          "rgb_sha256": "0acb3f006f875f4d38d00fcf16f96375daa07acf07f0e3a904d9427439923055",
+          "through_png_s": {
+            "previous": [
+              21.69687861,
+              21.788373
+            ],
+            "grouped": [
+              21.61022286,
+              21.66369016
+            ],
+            "flux_update": [
+              21.69367137,
+              21.74414257
+            ],
+            "candidate": [
+              21.54736806,
+              21.54831395
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              20425.6112,
+              20521.96629
+            ],
+            "grouped": [
+              20346.14765,
+              20405.64887
+            ],
+            "flux_update": [
+              20428.06707,
+              20434.62456
+            ],
+            "candidate": [
+              20274.38452,
+              20275.96334
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "flux3",
+      "mean_s": {
+        "previous": 8.227538333333333,
+        "grouped": 8.168741666666667,
+        "flux_update": 7.953876666666667,
+        "candidate": 7.990271666666666
+      },
+      "time_saved_percent": 2.883811135894654,
+      "cases": [
+        {
+          "name": "cliffs",
+          "model": "flux3",
+          "seed": 702988,
+          "width": 768,
+          "height": 512,
+          "steps": 16,
+          "scheduler": "simple",
+          "reference_rows": 0,
+          "reference_cache_hits": 0,
+          "noise_sha256": "774ca5e0a00c7ebef5a0fba11f05b0cb67e041284936168a423e17f7b7904655",
+          "rgb_sha256": "c19d8e6f15a2aae52ede4596a34ce651be241ee55180182e122a176ee031611e",
+          "through_png_s": {
+            "previous": [
+              5.82837,
+              5.7985
+            ],
+            "grouped": [
+              5.75084,
+              5.77285
+            ],
+            "flux_update": [
+              5.69531,
+              5.71122
+            ],
+            "candidate": [
+              5.72524,
+              5.7294
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              1799.5,
+              1817.23
+            ],
+            "grouped": [
+              1766.02,
+              1783.27
+            ],
+            "flux_update": [
+              1700.35,
+              1713.39
+            ],
+            "candidate": [
+              1716.19,
+              1719.01
+            ]
+          }
+        },
+        {
+          "name": "radio",
+          "model": "flux3",
+          "seed": 140703,
+          "width": 1152,
+          "height": 768,
+          "steps": 16,
+          "scheduler": "simple",
+          "reference_rows": 0,
+          "reference_cache_hits": 0,
+          "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+          "rgb_sha256": "0344964dc1075f6fdadde31c8aac762e1b0b4c51974a707b56c45dddd8fe8fad",
+          "through_png_s": {
+            "previous": [
+              4.80848,
+              4.82917
+            ],
+            "grouped": [
+              4.74284,
+              4.78662
+            ],
+            "flux_update": [
+              4.61983,
+              4.64529
+            ],
+            "candidate": [
+              4.66215,
+              4.66406
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              4480.11,
+              4526.12
+            ],
+            "grouped": [
+              4438.76,
+              4480.07
+            ],
+            "flux_update": [
+              4312.85,
+              4336.18
+            ],
+            "candidate": [
+              4353.51,
+              4354.62
+            ]
+          }
+        },
+        {
+          "name": "summit",
+          "model": "flux3",
+          "seed": 781923,
+          "width": 768,
+          "height": 1152,
+          "steps": 16,
+          "scheduler": "simple",
+          "reference_rows": 0,
+          "reference_cache_hits": 0,
+          "noise_sha256": "b5be5615f9140f07ee953ca1dbb44523d329ebac3aadaf88b662ecbd318299ae",
+          "rgb_sha256": "06acfc027905c96a39b2eabd750e727fdbb84f6638f9b067e25b5e7610777e63",
+          "through_png_s": {
+            "previous": [
+              4.81023,
+              4.85875
+            ],
+            "grouped": [
+              4.7777,
+              4.79999
+            ],
+            "flux_update": [
+              4.65654,
+              4.6666
+            ],
+            "candidate": [
+              4.66521,
+              4.67891
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              4492.04,
+              4554.07
+            ],
+            "grouped": [
+              4472.7,
+              4493.1
+            ],
+            "flux_update": [
+              4347.5,
+              4358
+            ],
+            "candidate": [
+              4356.16,
+              4369.24
+            ]
+          }
+        },
+        {
+          "name": "canal",
+          "model": "flux3",
+          "seed": 25167,
+          "width": 1920,
+          "height": 1280,
+          "steps": 16,
+          "scheduler": "simple",
+          "reference_rows": 0,
+          "reference_cache_hits": 0,
+          "noise_sha256": "1db7c7f71daf568ff59dae1808c0551d17459d4e12af75b5aa77098b2047ea73",
+          "rgb_sha256": "c9595ac1a80f4a935381c1459a418e9268b1badc05db68512f7f9e4099349ee0",
+          "through_png_s": {
+            "previous": [
+              14.9489,
+              15.1097
+            ],
+            "grouped": [
+              14.9294,
+              14.9759
+            ],
+            "flux_update": [
+              14.5149,
+              14.6201
+            ],
+            "candidate": [
+              14.6157,
+              14.6556
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              14255.3,
+              14409.5
+            ],
+            "grouped": [
+              14231,
+              14272.8
+            ],
+            "flux_update": [
+              13810.7,
+              13913.2
+            ],
+            "candidate": [
+              13908.6,
+              13948.2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "edit",
+      "mean_s": {
+        "previous": 17.853650000000002,
+        "flux_update": 17.47535,
+        "candidate": 17.4756
+      },
+      "time_saved_percent": 2.1174941818619786,
+      "cases": [
+        {
+          "name": "fullcoat",
+          "model": "flux3",
+          "seed": 952881,
+          "width": 1280,
+          "height": 1920,
+          "steps": 16,
+          "scheduler": "simple",
+          "reference_rows": 9600,
+          "reference_cache_hits": 11,
+          "noise_sha256": "95a6ebfcd27e0dea2065645394d2accb660beeac4ac9d454a3cb71d6ef5e058b",
+          "rgb_sha256": "38f4c4a1104fd057379ca5fd60b794794dc369a1ec6b877a4659777072164c19",
+          "through_png_s": {
+            "previous": [
+              17.8636,
+              17.8437
+            ],
+            "flux_update": [
+              17.4784,
+              17.4723
+            ],
+            "candidate": [
+              17.4786,
+              17.4726
+            ]
+          },
+          "denoise_ms": {
+            "previous": [
+              13031,
+              13038
+            ],
+            "flux_update": [
+              12660.8,
+              12653.5
+            ],
+            "candidate": [
+              12664.6,
+              12657.5
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

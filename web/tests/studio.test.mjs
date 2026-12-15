@@ -1222,15 +1222,23 @@ test('Anima accepts text only and never submits the previous image or layout', a
     anima: {
       label: 'Anima Turbo 1.2b', sampler: 'euler', scheduler: 'simple', steps: 10, cfg: 1,
       samplers: ['euler'], schedulers: ['simple', 'custom'], max_side: 1920, max_references: 0,
-      guidance: false, adaptive_cache: false, caption: 'none', layout: 'none', speed_precision: 'BF16',
+      guidance: false, adaptive_cache: false, caption: 'none', layout: 'none', speed_precision: 'BF16 + INT8',
     },
   })
   await p.setInputFiles('input[type=file]', { name: 'scene.png', mimeType: 'image/png', buffer: png })
   await p.waitForSelector('.desk-reference-picture img')
   await p.locator('.dimensions-row input').first().fill('3072')
   await p.locator('.dimensions-row input').last().fill('2048')
+  await p.click('.modes button:last-child')
   await p.selectOption('#image-model', 'anima')
-  assert.equal(await p.locator('a[href="/layout"],.desk-references,.modes').count(), 0)
+  assert.equal(await p.locator('a[href="/layout"],.desk-references').count(), 0)
+  assert.equal(await p.getAttribute('.modes button:first-child', 'aria-pressed'), 'true')
+  assert.equal(await p.locator('.modes button').filter({ hasText: 'BF16' }).count(), 2)
+  assert.match(await p.locator('.modes button:last-child').innerText(), /BF16 [+] INT8/)
+  await p.locator('.first-row input').first().fill('6')
+  assert.doesNotMatch(await p.locator('.modes button:last-child').innerText(), /INT8/)
+  await p.locator('.first-row input').first().fill('10')
+  await p.click('.modes button:last-child')
   assert.equal(await p.getByRole('button', { name: /layout|enhance/i }).count(), 0)
   assert.equal(await p.locator('.dimensions-row input').first().inputValue(), '1920')
   assert.equal(await p.locator('.dimensions-row input').last().inputValue(), '1280')
@@ -1239,6 +1247,7 @@ test('Anima accepts text only and never submits the previous image or layout', a
   await p.click('#run')
   await p.waitForSelector('#image')
   assert.equal(jobs[0].model, 'anima')
+  assert.equal(jobs[0].mode, 'speed')
   assert.equal(jobs[0].steps, 10)
   assert.equal(jobs[0].denoise, 1)
   for (const key of ['init_png','reference_png','structured','cache_threshold']) assert.equal(jobs[0][key], undefined)

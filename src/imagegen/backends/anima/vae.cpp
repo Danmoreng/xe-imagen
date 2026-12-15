@@ -62,10 +62,10 @@ std::vector<Word> Network::decode(int w, int h, std::span<const float> z) {
         auto* matrix = weight("vae." + path + ".weight", {out, in, edge, edge});
         auto* offset = weight("vae." + path + ".bias", {out});
         check(size_t(rows) * out <= frame && in % 32 == 0, "Invalid VAE workspace");
-        if (edge == 3 && (out % 128 == 0 || out == 3)) {
+        if (edge == 3 && (out % 32 == 0 || out == 3)) {
             const auto* name = out == 3 ? "id46_rgb_xmx" : up ? "id46_expand_xmx" : "id46_conv3_xmx";
             const int strip = out == 3 ? 1024 : 256;
-            rt.launch(rt.get_kernel(gpu.image, name), out == 3 ? 1 : out / 128, (width + strip - 1) / strip, height,
+            rt.launch(rt.get_kernel(gpu.image, name), out == 3 ? 1 : (out + 127) / 128, (width + strip - 1) / strip, height,
                       256, 1, 1, src, matrix, dst, offset, skip, width, height, in, out);
             return;
         }
@@ -84,6 +84,11 @@ std::vector<Word> Network::decode(int w, int h, std::span<const float> z) {
                   skip ? skip : dst, out, int(skip != nullptr), rows * out);
     };
     auto normalize = [&](const std::string& path, Word* src, int dim, bool silu = true) {
+        if ((dim == 96 || dim == 192) && rows % 8 == 0) {
+            rt.launch(kernel("an_pixel_norm"), rows / 8, 1, 1, 128, 1, 1, src, a,
+                      weight("vae.decoder." + path + ".gamma", {dim}), dim, silu ? 3 : 2);
+            return;
+        }
         norm(src, a, weight("vae.decoder." + path + ".gamma", {dim}), rows, dim, silu ? 3 : 2);
     };
     auto residual = [&](const std::string& path, int in, int out) {

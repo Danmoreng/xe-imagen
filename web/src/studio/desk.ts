@@ -90,7 +90,7 @@ export function modelProfile(id: string): ModelProfile {
   if (id === 'anima') return {
     label: 'Anima Turbo 1.2b', sampler: 'euler', scheduler: 'simple', steps: 10, cfg: 1,
     samplers: ['euler'], schedulers: ['simple', 'custom'], max_side: 1920, max_references: 0,
-    guidance: false, adaptive_cache: false, caption: 'none', layout: 'none', speed_precision: 'BF16',
+    guidance: false, adaptive_cache: false, caption: 'none', layout: 'none', speed_precision: 'BF16 + INT8',
   }
   const klein = id === 'flux3'
   return {
@@ -118,14 +118,17 @@ export function checkModelSize(w: number, h: number) {
   if (Math.max(w, h) > max_side) throw new Error(label + ' supports up to ' + max_side + ' pixels per side.')
 }
 function samplerSettings(d: Draft) {
-  const { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas } = d
-  return { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas }
+  const { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas, precision } = d
+  return { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas, precision }
 }
 const presets = new Map<string, ReturnType<typeof samplerSettings>>()
 export function chooseModel(model: string) {
   if (draft.model === model) return
   presets.set(draft.model, samplerSettings(draft))
-  const initial = { ...samplerSettings(defaults()), ...modelDefaults(model) }
+  const initial = {
+    ...samplerSettings(defaults()), ...modelDefaults(model),
+    precision: model === 'anima' ? 'quality' : draft.precision,
+  }
   const profile = modelProfile(model)
   if (profile.layout === 'none' && draft.structured) {
     draft.prompt = layout.value.high_level_description || draft.prompt
@@ -342,8 +345,7 @@ function asItem(row: ImageItem, refs: ReferenceImage[]): ImageItem {
     scheduler,
     cfg,
     mode,
-    quantization: modelProfile(recipe.model).speed_precision === 'BF16'
-      ? 'BF16' : recipe.precision === 'quality' ? 'Quality' : 'Speed',
+    quantization: recipe.precision === 'quality' ? 'Quality' : 'Speed',
     category:
       recipe.layout || prompt !== recipe.prompt
         ? 'Layouts'
@@ -1206,7 +1208,7 @@ export async function setup() {
     void legacyAvailable().then((available) => (canImport.value = available))
     options.value = await api('/v1/options')
     await refreshGpu()
-    if (!saved && options.value.preload === 'speed') draft.precision = 'speed'
+    if (!saved && draft.model !== 'anima' && options.value.preload === 'speed') draft.precision = 'speed'
     const savedJobs: Bookmark[] = []
     for (const key of Object.keys(localStorage)) {
       if (!key.startsWith(keyPrefix)) continue

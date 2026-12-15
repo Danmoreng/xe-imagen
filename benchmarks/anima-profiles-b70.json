@@ -1,0 +1,460 @@
+{
+  "baseline": "53f1a45",
+  "device": "Intel Arc Pro B70",
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "flags": [
+    "--offline",
+    "--disable-all-custom-nodes",
+    "--disable-metadata",
+    "--cache-none",
+    "--disable-async-offload",
+    "--disable-pinned-memory",
+    "--disable-dynamic-vram",
+    "--bf16-text-enc",
+    "--bf16-unet",
+    "--bf16-vae",
+    "--use-pytorch-cross-attention",
+    "--reserve-vram",
+    "2",
+    "--deterministic"
+  ],
+  "scenes": [
+    {
+      "name": "island",
+      "steps": 10,
+      "width": 1152,
+      "height": 768,
+      "seed": 42,
+      "baseline_s": 5.41695,
+      "comfy_s": [
+        5.582,
+        5.314
+      ],
+      "quality": {
+        "seconds": [
+          2.52879,
+          2.53628
+        ],
+        "ssim": 0.997958567686,
+        "sha256": "533a5670e01b98975e8abde28b68db35963ce079f9c1633883fe22e404bd27f6"
+      },
+      "speed": {
+        "seconds": [
+          2.29381,
+          2.31973
+        ],
+        "ssim": 0.972718215614,
+        "sha256": "6e5409fc6e7ad2e17b4b3ecd295f8cbe347c58657918e5da13df9511a43325c6"
+      },
+      "comfy_cached_s": [
+        5.136,
+        5.123
+      ],
+      "modulation_hits": 0
+    },
+    {
+      "name": "botanist",
+      "steps": 8,
+      "width": 768,
+      "height": 1152,
+      "seed": 913,
+      "baseline_s": 3.98053,
+      "comfy_s": [
+        4.011,
+        3.5
+      ],
+      "quality": {
+        "seconds": [
+          1.65244,
+          1.66904
+        ],
+        "ssim": 0.998401378696,
+        "sha256": "0f11afebe355cc28840012b7ca75c32098a5db2773111e5c062891490d7345d5"
+      },
+      "speed": {
+        "seconds": [
+          1.46317,
+          1.46814
+        ],
+        "ssim": 0.969826181768,
+        "sha256": "5adb0888334e4d57a5992459c284fa54d179fe2026ab6ab6a31f954003ff5798"
+      },
+      "comfy_cached_s": [
+        2.178,
+        2.195
+      ],
+      "modulation_hits": 2
+    },
+    {
+      "name": "observatory",
+      "steps": 12,
+      "width": 1152,
+      "height": 768,
+      "seed": 76253,
+      "baseline_s": 5.8307,
+      "comfy_s": [
+        4.283,
+        4.093
+      ],
+      "quality": {
+        "seconds": [
+          2.42051,
+          2.45158
+        ],
+        "ssim": 0.998022001155,
+        "sha256": "a3517136f85ece324c4f9b06a6a33df1fe1b92628a77756246cb512a065ffa02"
+      },
+      "speed": {
+        "seconds": [
+          2.14603,
+          2.15402
+        ],
+        "ssim": 0.964897990906,
+        "sha256": "769f5e8e63af97586fd79ddae90e5b5b1e70f5e117a47b2e67260ac6f256c533"
+      },
+      "comfy_cached_s": [
+        2.833,
+        2.828
+      ],
+      "modulation_hits": 4
+    },
+    {
+      "name": "harbor",
+      "steps": 10,
+      "width": 960,
+      "height": 640,
+      "seed": 3771,
+      "baseline_s": 2.37758,
+      "comfy_s": [
+        3.449,
+        3.349
+      ],
+      "quality": {
+        "seconds": [
+          1.31461,
+          1.33618
+        ],
+        "ssim": 0.997203960536,
+        "sha256": "ecb7c0dd0e087569a307f14ad79822c770f4ff3ed80ecb00ed7a47beb5afd40c"
+      },
+      "speed": {
+        "seconds": [
+          1.15196,
+          1.1621
+        ],
+        "ssim": 0.981277249378,
+        "sha256": "024e875bee6944b3d9f5f3fe2d3f9e96343c440958b498c93ae99dcbc5e0b959"
+      },
+      "comfy_cached_s": [
+        1.911,
+        1.923
+      ],
+      "modulation_hits": 10
+    },
+    {
+      "name": "portrait",
+      "steps": 8,
+      "width": 640,
+      "height": 960,
+      "seed": 93338,
+      "baseline_s": 1.95352,
+      "comfy_s": [
+        2.869,
+        2.864
+      ],
+      "quality": {
+        "seconds": [
+          1.07751,
+          1.08878
+        ],
+        "ssim": 0.99811933841,
+        "sha256": "a09ce2a982d4f9c3e93acc679f13025471d0c0b030c11d54b1106842cb8b450e"
+      },
+      "speed": {
+        "seconds": [
+          0.945588,
+          0.944343
+        ],
+        "ssim": 0.988097090881,
+        "sha256": "c9e0863cc28de9e65e1d8fd55bcd59613cbacc6be075d214de66c3b780f80022"
+      },
+      "comfy_cached_s": [
+        1.499,
+        1.507
+      ],
+      "modulation_hits": 8
+    },
+    {
+      "name": "radio",
+      "steps": 12,
+      "width": 960,
+      "height": 640,
+      "seed": 810,
+      "baseline_s": 2.81676,
+      "comfy_s": [
+        3.156,
+        3.075
+      ],
+      "quality": {
+        "seconds": [
+          1.57174,
+          1.58195
+        ],
+        "ssim": 0.998125413521,
+        "sha256": "518a4325817ddd42ddb7405e0950775377295b79c5ba9cfdfa5c274c2e74bf2d"
+      },
+      "speed": {
+        "seconds": [
+          1.37697,
+          1.38048
+        ],
+        "ssim": 0.987534538606,
+        "sha256": "5a8f35be86e2267485dd27955ac955b3efcac8171f308af45c7d13cfd1a1a37d"
+      },
+      "comfy_cached_s": [
+        1.817,
+        1.826
+      ],
+      "modulation_hits": 12
+    },
+    {
+      "name": "night",
+      "steps": 12,
+      "width": 960,
+      "height": 640,
+      "seed": 11142,
+      "baseline_s": 2.82583,
+      "comfy_s": [
+        3.343,
+        3.256
+      ],
+      "quality": {
+        "seconds": [
+          1.58665,
+          1.60134
+        ],
+        "ssim": 0.996867047303,
+        "sha256": "0a444bab3349555554a692a7d150ee02f6e104248933edd49521e6b8460cc083"
+      },
+      "speed": {
+        "seconds": [
+          1.38736,
+          1.39462
+        ],
+        "ssim": 0.959946584782,
+        "sha256": "bdb31561c7e054a1a03cc3fdc489383c4164136a323710d0632a50c3e3159f16"
+      },
+      "comfy_cached_s": [
+        1.845,
+        1.867
+      ],
+      "modulation_hits": 12
+    },
+    {
+      "name": "dunes",
+      "steps": 10,
+      "width": 960,
+      "height": 640,
+      "seed": 91274,
+      "baseline_s": 2.39125,
+      "comfy_s": [
+        2.95,
+        2.842
+      ],
+      "quality": {
+        "seconds": [
+          1.3233,
+          1.33526
+        ],
+        "ssim": 0.99737356348,
+        "sha256": "9e404fa0ffe45e2167ed64e174565797eb3177d5f9bab68db1cdae9a2cb77110"
+      },
+      "speed": {
+        "seconds": [
+          1.15579,
+          1.15986
+        ],
+        "ssim": 0.990559938842,
+        "sha256": "56d49332edece90bcb05812e1192c0d37b08b21d76a8939fa392dac189032847"
+      },
+      "comfy_cached_s": [
+        1.609,
+        1.612
+      ],
+      "modulation_hits": 10
+    },
+    {
+      "name": "falcon",
+      "steps": 8,
+      "width": 768,
+      "height": 1152,
+      "seed": 859355,
+      "baseline_s": 4.01351,
+      "comfy_s": [
+        3.272,
+        3.217
+      ],
+      "quality": {
+        "seconds": [
+          1.64404,
+          1.66103
+        ],
+        "ssim": 0.997514617352,
+        "sha256": "f0c5678bfe05828c9beb6026d3f1c1d5c1348f71ac404b282d52aa69e62b8bdd"
+      },
+      "speed": {
+        "seconds": [
+          1.45722,
+          1.45978
+        ],
+        "ssim": 0.986579858049,
+        "sha256": "9ccc0fb24cdd078f848b92757a8b2cd7b42797b1f094460eb6cadc79e18f65b7"
+      },
+      "comfy_cached_s": [
+        1.98,
+        1.939
+      ],
+      "modulation_hits": 8
+    },
+    {
+      "name": "reef",
+      "steps": 12,
+      "width": 1152,
+      "height": 768,
+      "seed": 8136,
+      "baseline_s": 5.85664,
+      "comfy_s": [
+        4.331,
+        4.063
+      ],
+      "quality": {
+        "seconds": [
+          2.41811,
+          2.44307
+        ],
+        "ssim": 0.99780004105,
+        "sha256": "19bb12efce2c5d913f71a4850baf172b9b98cf0700a37be79c5e756b6b3cb0bc"
+      },
+      "speed": {
+        "seconds": [
+          2.15111,
+          2.15147
+        ],
+        "ssim": 0.98179640972,
+        "sha256": "7331d0a503b85d9722052f33ba5a685c121608bc421febdbe9bfc18491c8676b"
+      },
+      "comfy_cached_s": [
+        2.885,
+        2.885
+      ],
+      "modulation_hits": 12
+    },
+    {
+      "name": "cafe",
+      "steps": 10,
+      "width": 960,
+      "height": 640,
+      "seed": 88148,
+      "baseline_s": 2.39993,
+      "comfy_s": [
+        2.923,
+        2.977
+      ],
+      "quality": {
+        "seconds": [
+          1.32869,
+          1.34119
+        ],
+        "ssim": 0.997508967119,
+        "sha256": "03dbb173c5b0b48e95ba8995a51fd1b4039506f8cb6fe2e3cad903b59492cfc6"
+      },
+      "speed": {
+        "seconds": [
+          1.168,
+          1.1604
+        ],
+        "ssim": 0.95414285476,
+        "sha256": "bb21251b449b3117d84f95ddf669c3b1b3a47e4311e344524f98d88f878a9b0e"
+      },
+      "comfy_cached_s": [
+        1.603,
+        1.596
+      ],
+      "modulation_hits": 10
+    }
+  ],
+  "jobs_sha256": "68a606f10ec9c5d491e363f1e863a693a1bdd80bcb40a18b10c0d949f2e91116",
+  "additional_inputs": {
+    "harbor": {
+      "noise_sha256": "ff2aed915480d6449d0b303ea351e2f07b9a08385e5c4817bf256d41e0ada998",
+      "qwen_ids_sha256": "95c7c3642733220f2c25c4a44809a57c0285426ad4e109dd577db26a0bbc2d31",
+      "t5_ids_sha256": "ac756522d09cc062ecc283bb0c1d6183f0d174d9f210e38ea56b174719b11100",
+      "t5_weights_sha256": "a834ffb02981aa1f080d8686bd1f1f8f571e895ef8a6deef865cf90023a76e19",
+      "sigmas_sha256": "b0fbd8d89d49f87273125e406095c4aa975e740336c63655197e90d0488537ff"
+    },
+    "portrait": {
+      "noise_sha256": "79d594d9811b30f0d6e99cbdf8761dea7dcbdbdde0113fd4436d96451e6513ce",
+      "qwen_ids_sha256": "210682415d282cf3df48d47b45ed9871b4b5dc8a679d4bd52ce727f8a6270ce8",
+      "t5_ids_sha256": "06dc2bb9c6f14fe6a9c358c4d91316952592b9c5d93cc44337dc8f0b816c2868",
+      "t5_weights_sha256": "8359cfd467f7cc8f6144cbe3db8b016730d7374a4b69d3b4f73ce2c976f1060e",
+      "sigmas_sha256": "864873bf02f9520b521e4d24984ffe9fbed53e7b2c4fae9b6b8c7fd9021bb7f1"
+    },
+    "radio": {
+      "noise_sha256": "ed57b8ea070579706efe7a9b5333f25b9645834f4a5eb7cb97570a4490ec480f",
+      "qwen_ids_sha256": "bd25d33f9af3e622dd38da8b1469cc2f83a80a4e523694c0591b9df366ac30f4",
+      "t5_ids_sha256": "097d069824edc1a6e2fc53ff8efcd5ad5f6fdd1cc496f9fd4a62f493b8cb6964",
+      "t5_weights_sha256": "a7942a89cf64580e599b37094919a9f0379c99dece7f1be35fdf2ac8bc58993e",
+      "sigmas_sha256": "46ca483de9a7d384af7d5146420efecd3fdd9d6e5377325fd02541a3508584f3"
+    },
+    "night": {
+      "noise_sha256": "683c407fb49b7bb5c0a3dff65b491821b2b8a2a4e594c8b4ae4d4e3aa7b8c294",
+      "qwen_ids_sha256": "86a7883271c30bf005f98af62449244da3362118ee8c8b46448878d62b0a90bf",
+      "t5_ids_sha256": "914ad8e73379e52aa4271b9300fcfd1ae151dc36315823f1916a6a9f6be4018c",
+      "t5_weights_sha256": "679862c37f11c4e26e52affb2642d5fc7471e00b37f6a6a054e059becd49c19b",
+      "sigmas_sha256": "46ca483de9a7d384af7d5146420efecd3fdd9d6e5377325fd02541a3508584f3"
+    },
+    "dunes": {
+      "noise_sha256": "33838338fa99eece6031958443d3b1f214d73c600267f4380871f4962ff1ed36",
+      "qwen_ids_sha256": "bf109fa3e730aad09ce114768aaadf8b2e8a825589086369422ba1447afefbf6",
+      "t5_ids_sha256": "31e6ec228159ed4eeaeeee99fe8dc3e3006cf50aaa7c73002fd8831d3034dc8d",
+      "t5_weights_sha256": "ea2cdb38f18bd23b566c7831694d2bd584985cc3aea1b6e8ee38b4c8a9a956e6",
+      "sigmas_sha256": "b0fbd8d89d49f87273125e406095c4aa975e740336c63655197e90d0488537ff"
+    },
+    "falcon": {
+      "noise_sha256": "270bf7e022c3ad9ef3bb5b9e7f47185a6c5a20af7dcc974943b44b1c9b701308",
+      "qwen_ids_sha256": "33663e5857fb39c280f48bbde166e3ac9a8920dad32c6aa870881e74cee76d44",
+      "t5_ids_sha256": "6a77c95f66e7cb29f73b78cf6ee24d5473c8eed0dac21bd9048bc362fb4141ff",
+      "t5_weights_sha256": "57fffaac5f239cdc09c4e15dd08ff1eaae7aa0f0645c8837dcdc30c9b4da8d28",
+      "sigmas_sha256": "864873bf02f9520b521e4d24984ffe9fbed53e7b2c4fae9b6b8c7fd9021bb7f1"
+    },
+    "reef": {
+      "noise_sha256": "46e7228f170f821c6c1540f07c36c37705c2f860c2d25bd075aba4a0ccbe3778",
+      "qwen_ids_sha256": "b00a438a411347322c16d6cb8e7b46c59e22c8d7af3e3fb9677079293397d3bd",
+      "t5_ids_sha256": "719eedbe39e47079638777bcb94f8a55f81ca1986fb51c64bb8d804ffb9982bf",
+      "t5_weights_sha256": "79c6c01ddf0e35eb004574a814bd9eb9361c25cc13d02bb6aa63f57ffb84cdb4",
+      "sigmas_sha256": "46ca483de9a7d384af7d5146420efecd3fdd9d6e5377325fd02541a3508584f3"
+    },
+    "cafe": {
+      "noise_sha256": "b81a1f7946fe0478c6bf1397209767442ce58ec73c7d3e6beb446734ff14cc62",
+      "qwen_ids_sha256": "2ba7468d04a4ba12cbd70fc331d1e02108d814e64d24b5f7f7f863af6770a2fb",
+      "t5_ids_sha256": "a4e67796e286dcc182eb638b415bd822cff2100538ca8ee50a5ae0d063e5b019",
+      "t5_weights_sha256": "111d98d1f344f62521dc6f921d525e14bbc7d8b4643bba4994de7b91ad31bafb",
+      "sigmas_sha256": "b0fbd8d89d49f87273125e406095c4aa975e740336c63655197e90d0488537ff"
+    }
+  },
+  "cached_flags": [
+    "--offline",
+    "--disable-all-custom-nodes",
+    "--disable-metadata",
+    "--disable-async-offload",
+    "--disable-pinned-memory",
+    "--disable-dynamic-vram",
+    "--bf16-text-enc",
+    "--bf16-unet",
+    "--bf16-vae",
+    "--use-pytorch-cross-attention",
+    "--reserve-vram",
+    "2",
+    "--deterministic"
+  ]
+}

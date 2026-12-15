@@ -3,19 +3,27 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const file = name => readFileSync(new URL(name, import.meta.url))
-const suite = file('anima.json')
-const jobs = JSON.parse(suite)
+const extended = process.argv[2] === '--extended'
+const record = JSON.parse(file('anima-b70.json'))
+const extras = [...record.additional_scenes, ...record.additional_prompt_checks]
+const jobs = JSON.parse(file('anima.json'))
+if (extended) jobs.push(...extras.map(row => row.job))
+const suite = extended ? Buffer.from(JSON.stringify(jobs, null, 2) + '\n') : file('anima.json')
 const baseline = JSON.parse(file('anima-inputs.json'))
 const manifest = file('../tools/imagegen/anima-turbo.json')
 const template = JSON.parse(file('anima-comfy-api.json'))
-assert.equal(sha(suite), baseline.jobs_sha256)
+if (extended) {
+  const profiles = JSON.parse(file('anima-profiles-b70.json'))
+  assert.equal(sha(suite), profiles.jobs_sha256)
+  Object.assign(baseline.scenes, profiles.additional_inputs)
+} else assert.equal(sha(suite), baseline.jobs_sha256)
 assert.equal(baseline.comfy_revision, '35415aed11de69d5aee991790e29648e3dabfacd')
 
 function graph(job) {
@@ -90,37 +98,68 @@ async function capture(dir, port = '8188') {
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
     const stem = join(dir, job.name)
     writeFileSync(stem + '.png', png, { flag: 'wx' })
-    writeFileSync(stem + '.json', JSON.stringify({ id, prompt, sha256: sha(png) }, null, 2), { flag: 'wx' })
+    const times = Object.fromEntries(history.status.messages.map(([name, meta]) => [name, meta.timestamp]))
+    const elapsed = (times.execution_success - times.execution_start) / 1000
+    const metadata = { id, prompt, sha256: sha(png), execution_s: Number.isFinite(elapsed) ? elapsed : null }
+    writeFileSync(stem + '.json', JSON.stringify(metadata, null, 2), { flag: 'wx' })
   }
 }
 
 // Check both reference captures before reporting a deterministic score.
 // A matching graph alone cannot establish that the pixels were reproduced.
-function verify(metric, ref, repeat, native) {
+function verify(metric, ref, repeat, native, nativeRepeat) {
   const a = compare(metric, ref, native)
-  const b = compare(metric, repeat, native)
-  const record = JSON.parse(file('anima-b70.json'))
+  if (nativeRepeat) {
+    assert.notEqual(realpathSync(native), realpathSync(nativeRepeat), 'Use two independent native runs')
+    assert.notEqual(realpathSync(ref), realpathSync(repeat), 'Use two independent ComfyUI runs')
+  }
+  const b = compare(metric, repeat, nativeRepeat ?? native)
+  const hashes = [...record.scenes.map(r => r.comfy_rgb_sha256[0]), ...extras.map(r => r.reference_rgb_sha256)]
   for (const [i, row] of a.entries()) {
+    assert.equal(row.mode, a[0].mode)
+    assert.equal(row.mode, b[i].mode)
+    assert.equal(row.candidate_rgb_sha256, b[i].candidate_rgb_sha256, row.name + ' native output changed')
+    const minimum = row.mode === 'quality' ? 0.99 : 0.95
+    assert(row.ssim >= minimum, row.name + ' ' + row.mode + ' RGB SSIM below ' + minimum)
     assert.equal(row.reference_rgb_sha256, b[i].reference_rgb_sha256,
       row.name + ' reference changed between ComfyUI runs')
-    assert.equal(row.reference_rgb_sha256, record.scenes[i].comfy_rgb_sha256[0],
+    assert.equal(row.reference_rgb_sha256, hashes[i],
       row.name + ' differs from the pinned B70 capture. Use compare for other environments.')
   }
-  return { scenes: a, mean_rgb_ssim: a.reduce((s, row) => s + row.ssim, 0) / a.length }
+  const score = { scenes: a, mean_rgb_ssim: a.reduce((s, row) => s + row.ssim, 0) / a.length,
+    min_rgb_ssim: Math.min(...a.map(row => row.ssim)) }
+  if (nativeRepeat) {
+    // Drop exactly the first image of each process. Compare total elapsed time
+    // for the same work, so that one short image cannot dominate the ratio.
+    const warm = [...a.slice(1), ...b.slice(1)]
+    const mean = key => warm.reduce((sum, row) => {
+      assert(Number.isFinite(row[key]) && row[key] > 0, 'Missing timing for ' + row.name + ': ' + key)
+      return sum + row[key]
+    }, 0) / warm.length
+    const comfy = mean('comfy_s'), xe = mean('native_s')
+    const target = a[0].mode === 'quality' ? 1 : 2
+    score.warm = { jobs_per_run: a.length - 1, runs: 2, comfy_s: comfy, native_s: xe,
+      throughput_ratio: comfy / xe, target_ratio: target, target_met: comfy / xe >= target }
+  }
+  return score
 }
 
 function compare(metric, ref, native) {
   const report = JSON.parse(readFileSync(join(native, 'report.json')))
   assert.equal(report.complete, true)
   assert.equal(report.model, 'anima')
-  assert.equal(report.jobs_sha256, baseline.jobs_sha256)
+  assert.equal(report.jobs_sha256, sha(suite))
   assert.equal(report.manifest_sha256, sha(manifest))
   assert.equal(report.results.length, jobs.length)
   return jobs.map((job, i) => {
     const row = report.results[i]
     checkInputs(row, job)
     assert.equal(row.denoiser_calls, job.steps)
-    assert.equal(row.transformer_blocks, job.steps * 28)
+    assert(['quality', 'speed'].includes(row.render_mode))
+    const predicted = row.render_mode === 'speed' ? 3 : 0
+    assert.equal(row.predicted_blocks ?? 0, predicted)
+    assert.equal(row.int8_steps ?? 0, predicted ? row.eval_sigmas.filter(s => s <= 0.75).length : 0)
+    assert.equal(row.transformer_blocks, job.steps * 28 - predicted)
     assert.equal(row.precision, 'bf16')
     assert.equal(row.png, i + '-' + job.name + '.png')
     const stem = join(ref, job.name)
@@ -131,19 +170,28 @@ function compare(metric, ref, native) {
     assert.equal(result.width, job.width)
     assert.equal(result.height, job.height)
     assert.equal(result.candidate_rgb_sha256, row.rgb_sha256)
-    return { name: job.name, steps: job.steps, seed: job.seed, ...result }
+    return { name: job.name, mode: row.render_mode, steps: job.steps, seed: job.seed,
+      native_s: row.through_png_s, comfy_s: source.execution_s ?? null, ...result }
   })
 }
 
-const [command, ...args] = process.argv.slice(2)
-if (command === 'capture' && args.length >= 1 && args.length <= 2) await capture(...args)
+const [command, ...args] = process.argv.slice(extended ? 3 : 2)
+if (command === 'jobs' && !args.length) process.stdout.write(suite)
+else if (command === 'capture' && args.length >= 1 && args.length <= 2) await capture(...args)
 else if (command === 'compare' && args.length === 3) console.log(JSON.stringify(compare(...args), null, 2))
-else if (command === 'verify' && args.length === 4) console.log(JSON.stringify(verify(...args), null, 2))
+else if (command === 'verify' && (args.length === 4 || args.length === 5)) console.log(JSON.stringify(verify(...args), null, 2))
 else if (command === 'inspect' && args.length === 2) {
   const [binary, manifestPath] = args
-  const lines = execFileSync(binary, ['inspect', manifestPath, '--jobs', fileURLToPath(new URL('anima.json', import.meta.url))],
-    { encoding: 'utf8' }).trim().split('\n')
-  assert.equal(lines.length, jobs.length)
-  jobs.forEach((job, index) => checkInputs(JSON.parse(lines[index]), job))
-  console.log('All three scenes match the ComfyUI input digests.')
-} else throw Error('Use capture NEW_DIR [PORT], inspect BINARY MANIFEST compare SSIM COMFY_DIR NATIVE_DIR or verify SSIM REF1 REF2 NATIVE_DIR')
+  const tmp = mkdtempSync(join(tmpdir(), 'anima-inputs-'))
+  try {
+    const path = join(tmp, 'jobs.json')
+    writeFileSync(path, suite)
+    const lines = execFileSync(binary, ['inspect', manifestPath, '--jobs', path],
+      { encoding: 'utf8' }).trim().split('\n')
+    assert.equal(lines.length, jobs.length)
+    jobs.forEach((job, index) => checkInputs(JSON.parse(lines[index]), job))
+    console.log('All scenes match the pinned input digests.')
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+} else throw Error('Use [--extended] jobs, capture NEW_DIR [PORT], inspect BINARY MANIFEST, compare SSIM COMFY_DIR NATIVE_DIR or verify SSIM REF1 REF2 NATIVE_DIR [NATIVE_REPEAT]')

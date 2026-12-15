@@ -472,17 +472,16 @@ struct ImageState final : ResidentModel {
         if (decoder && ws.vae_pixels > decoder->workspace()) decoder->resize(ws.vae_pixels);
         if (mode == next) return;
         mode = next;
-        gpu.qkv_quant = gpu.qkv_prefill = gpu.gu_w8 = gpu.down_quant = nullptr;
+        gpu.qkv_quant = gpu.qkv_prefill = gpu.gu_w8 = nullptr;
         gpu.norm_quant = gpu.speed_attention = nullptr;
         gpu.rotate_pack_qk = gpu.pack_qk = gpu.attention_i8 = nullptr;
         gpu.v_peaks = gpu.v_scales = gpu.pack_v = gpu.attention_qkv = nullptr;
         if (mode == 1) return;
         if (!tiers) tiers = rt.load_module(kernels,"qwen4_i8_tiers");
-        gpu.qkv_quant = rt.get_kernel(gpu.image,"id46_qkv_quant");
+        gpu.qkv_quant = rt.get_kernel(gpu.image,"h256_quant3");
         gpu.qkv_prefill = rt.get_kernel(tiers,"qwen4_i8_row_w8a8_prefill");
         if (mode == 2) {
             gpu.gu_w8 = rt.get_kernel(gpu.image,"id46_gu_w8");
-            gpu.down_quant = rt.get_kernel(gpu.image,"id46_down_quant");
             if (gpu.norm_bridge && !std::getenv("XE_IMAGEGEN_NO_QUANT_FUSION"))
                 gpu.norm_quant = rt.get_kernel(gpu.image,"id46_norm_quant");
             if (gpu.shared_attention && !std::getenv("XE_IMAGEGEN_NO_FAST_ATTN"))

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add [Anima Turbo 1.2b](docs/ANIMA.md) text-to-image generation in the CLI, HTTP API and Studio with native Quality and Speed profiles.
+- Share GPU residency and model capabilities across three backends. Studio shows the tools supported by the selected model.
+- [Speed up Ideogram and FLUX.3](benchmarks/SHARED-SPEED.md) with shared INT8 quantization and model-specific normalization kernels.
+
 - Accelerate long sequences in Speed with per-head INT8 Q/K attention using existing scratch storage.
 - Add `bench-sampling` for timing the first Euler steps of a full schedule without decoding an image.
 - Generate images up to 16,777,216 pixels, including 4096 × 4096, with automatic tiled VAE encoding and decoding.

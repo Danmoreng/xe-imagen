@@ -68,22 +68,39 @@ try {
     const request = { ...input, model:'anima', width:768, height:512, steps:8,
       prompt:'A red train over blue water, (sunset:1.1), watercolor, ink outlines.' }
     await call('/v1/images', { ...request, reference_png:speed.toString('base64') }, 400)
-    const runAnima = async (mode, reused) => {
-      const job = await call('/v1/images', { ...request, mode }, 202)
+    const runAnima = async (mode, reused, {steps = request.steps, hits = reused ? steps : 0,
+                                            conditioning = reused, ...overrides} = {}) => {
+      const job = await call('/v1/images', { ...request, mode, steps, ...overrides }, 202)
       const row = await waitFor(job.id, j => j.state === 'complete')
       assert.equal(row.image_weights_reused, reused)
-      assert.equal(row.conditioning_reused, reused)
-      assert.equal(row.denoiser_calls, request.steps)
+      assert.equal(row.conditioning_reused, conditioning)
+      assert.equal(row.denoiser_calls, steps)
+      assert.equal(row.modulation_hits, hits)
+      const predicted = mode === 'speed' && steps === request.steps ? 3 : 0
+      assert.equal(row.predicted_blocks, predicted)
+      assert.equal(row.int8_steps, predicted ? steps / 2 : 0)
+      assert.equal(row.transformer_blocks, 28 * steps - predicted)
       assert.equal((await call('/health')).model, 'anima')
       const item = (await call('/v1/gallery')).images.find(i => i.id === job.id)
       assert.equal(item.recipe.model, 'anima')
+      assert.equal(item.recipe.precision, mode)
       return Buffer.from(await (await fetch(base + row.image)).arrayBuffer())
     }
     const original = await runAnima('quality', false)
-    assert(original.equals(await runAnima('speed', true)))
+    const accelerated = await runAnima('speed', true)
+    assert(accelerated.equals(await runAnima('speed', true)))
+    assert(original.equals(await runAnima('quality', true)))
+    const short = await runAnima('speed', true, {steps:3, hits:1})
+    assert(short.equals(await runAnima('quality', true, {steps:3})))
+    // A different prompt, seed and size can reuse the same modulation table.
+    await runAnima('quality', true, {prompt:'A green lighthouse', seed:'67', width:384, height:256, conditioning:false})
     await call('/v1/unload', {})
     const ready = await call('/v1/load', {model:'anima', mode:'speed'})
     assert.equal(ready.model, 'anima')
+    assert(accelerated.equals(await runAnima('speed', true, {hits:0, conditioning:false})))
+    // The 33-step grid shares sigma 1 with the 8-step grid, then fills all 32 slots.
+    await runAnima('quality', true, {steps:33, width:384, height:256, hits:1})
+    assert(original.equals(await runAnima('quality', true, {hits:0})))
     assert(ready.encoder_resident_bytes > 0)
     const back = await call('/v1/images', input, 202)
     const row = await waitFor(back.id, j => j.state === 'complete')

@@ -14,24 +14,53 @@ Run **Ideogram 4.6 Dev**, **FLUX.3 Image Klein** and **Anima Turbo 1.2b** locall
 
 Open **Generate → Parameters → Model**. Studio remembers the sampling settings for each model and restores the original model when you open a past job. The server keeps one image model resident and releases it when you switch.
 
-| | Ideogram 4.6 Dev | FLUX.3 Image Klein |
-| --- | --- | --- |
-| Model setup | [Base installation](docs/QUICKSTART.md#2-supply-the-model-files) | [Two additional checkpoints](docs/QUICKSTART.md#optional-flux3-image-klein) |
-| Prompt controls | Natural language or structured objects, text, palettes and boxes | Descriptive captions, reference instructions and layout tables |
-| Default sampling | 12 steps · Euler · Ideogram4 | 16 steps · Euler · Simple |
-| Ordered reference images | Up to 16 | Up to 10 |
-| Speed optimizations | INT8 projections, staged Q/K and optional adaptive transformer cache | INT8 attention with BF16 values and automatic reuse in eligible edits |
-| CLI and HTTP model ID | `ideogram` (default) | `flux3` |
+| | Ideogram 4.6 Dev | FLUX.3 Image Klein | Anima Turbo 1.2b |
+| --- | --- | --- | --- |
+| Setup | [Base model](docs/QUICKSTART.md#2-supply-the-model-files) | [Two more checkpoints](docs/QUICKSTART.md#optional-flux3-image-klein) | [Three more checkpoints](docs/ANIMA.md#install) |
+| Prompt controls | Natural language, structured text, palettes and boxes | Captions, reference instructions and layouts as text | Positive text with optional weights |
+| Default sampling | 12 steps · Euler · Ideogram4 | 16 steps · Euler · Simple | 10 steps · Euler · Simple |
+| Editing and references | Up to 16 images | Up to 10 images | Text to image only |
+| Maximum square size | 4096 × 4096 | 4096 × 4096 | 1920 × 1920 |
+| Speed optimizations | INT8 projections, staged Q/K and optional transformer cache | INT8 Q/K with BF16 values and reference reuse | Late INT8 projections and final-step block prediction |
+| CLI and HTTP model ID | `ideogram` (default) | `flux3` | `anima` |
 
-Ideogram and FLUX.3 support **Quality** and **Speed**, image editing and generation up to **4096 × 4096**. Both profiles use the same INT8 ConvRot checkpoint for the selected model. Quality uses BF16 diffusion projections. You can switch profiles without downloading another set of weights.
+All three models offer **Quality** and **Speed** using one checkpoint per model. Ideogram and FLUX.3 use INT8 ConvRot checkpoints with BF16 diffusion projections in Quality. Anima uses a BF16 checkpoint and prepares both profiles when it loads. Studio hides Layout, Edit and reference controls for Anima.
 
-**[Anima Turbo 1.2b](docs/ANIMA.md)** uses positive text prompts, BF16 weights, 10 Euler steps and the Simple scheduler by default. Studio hides editing and layout tools for this family. The [B70 comparison](docs/ANIMA.md#b70-validation) measured **0.99772 mean RGB SSIM** across eleven scenes against deterministic ComfyUI. The three primary scenes averaged 0.99813 across two independent runs.
+### Anima Turbo examples
+
+| The observatory | Orange radio |
+| :---: | :---: |
+| ![Anima screen print of a gold telescope, an observatory and a fox under an indigo sky](docs/assets/anima-observatory.png) | ![Anima rendering of an orange portable radio with a braided strap on a wooden table](docs/assets/anima-radio.png) |
+| 1152 × 768 · Seed 76253 | 960 × 640 · Seed 810 |
+
+Both images are original **Quality** PNGs from the [Anima benchmark](docs/ANIMA.md#profile-timings), rendered with 12 Euler steps and the Simple scheduler. [Reproduce the observatory](#add-anima-turbo-12b).
 
 ## Performance on the B70
 
-In the [15 December Speed tests](benchmarks/STAGED-QK.md), **Ideogram 4.6 Dev** averaged **22.19 s** against 51.18 s in ComfyUI (2.31×). **FLUX.3 Image Klein** averaged **15.81 s** against 35.82 s in ComfyUI (2.26×). All seven FLUX.3 images matched the previous Speed output pixel for pixel. Ideogram now uses INT8 Q/K after the first four evaluations in this test. Its mean RGB SSIM against the previous native Speed output was **0.9932**.
+### Latest native timings · 15 December 2026
 
-The Speed figures below use the new kernels. The gallery shows the original comparison images. The Quality and ComfyUI measurements are from 14 December.
+Mean seconds per image through PNG output with the model already loaded. **Compare within each row.** The suites use different prompts, resolutions and step counts.
+
+| Model | Workload | Previous Speed | Current Speed | Time saved |
+| --- | --- | ---: | ---: | ---: |
+| Ideogram 4.6 Dev | 3 scenes · 12 steps | 11.896 s | **11.772 s** | 1.05% |
+| FLUX.3 Image Klein | 3 scenes · 16 steps | 8.228 s | **7.990 s** | 2.88% |
+
+Each run rendered the radio at 1152 × 768, the mountaineer at 768 × 1152 and Venice at 1920 × 1280 after one warm-up image. The new Speed kernels produced **byte-identical PNGs** in two runs per build. A separate FLUX.3 edit with a full 1280 × 1920 reference took **17.476 s** including model loading, down from 17.854 s (2.12%). [Test details](benchmarks/SHARED-SPEED.md) · [Timings and hashes](benchmarks/shared-speed-b70.json)
+
+### Anima Turbo vs. ComfyUI
+
+| Profile | Warm time | Throughput vs. ComfyUI | Mean RGB SSIM | Lowest RGB SSIM |
+| --- | ---: | ---: | ---: | ---: |
+| ComfyUI · default node cache | 2.017 s | 1.00× | Reference | Reference |
+| XE Imagen Quality | **1.642 s** | 1.23× | 0.997718 | 0.996867 |
+| XE Imagen Speed | **1.442 s** | 1.40× | 0.976125 | 0.954143 |
+
+Each engine ran the same eleven scenes twice at 960 × 640 or 1152 × 768 in both orientations, with 8, 10 or 12 steps. Timings exclude the first image of each run. RGB SSIM measures all eleven scenes against deterministic ComfyUI. Speed switches large projections to INT8 late in sampling and predicts three blocks on the final evaluation of eligible 8–12 step Simple Euler jobs. [Method and reproduction](docs/ANIMA.md#b70-validation) · [Raw results](benchmarks/anima-profiles-b70.json)
+
+### Ideogram and FLUX.3 vs. ComfyUI · earlier seven-scene study
+
+The charts below use the [seven-scene Speed build](benchmarks/STAGED-QK.md) from before the latest shared kernel changes. They include model loading. **Ideogram** averaged **22.19 s** in Speed against 51.18 s in ComfyUI (2.31×). **FLUX.3** averaged **15.81 s** against 35.82 s in ComfyUI (2.26×). Quality and ComfyUI timings are from 14 December. The latest native comparison above used a smaller workload and did not rerun ComfyUI.
 
 ![Mean time through PNG, percentage of time saved and mean RGB SSIM by model and profile](docs/assets/speed-kernels-time.svg)
 
@@ -43,7 +72,7 @@ Each score compares the original PNG with **ComfyUI running the same model**. A 
 
 **A note on the watercolor.** Two Ideogram runs in ComfyUI with the same caption, seed, noise and schedule scored **0.8605** against each other. Each XE Imagen profile reproduced its own pixels exactly in that check. See the [repeat measurements](benchmarks/SHOWCASE.md#repeat-measurements).
 
-[Current Speed timings](benchmarks/STAGED-QK.md) · [Original comparison and prompts](benchmarks/SHOWCASE.md) · [Speed data](benchmarks/staged-qk-b70.json) · [Original data](benchmarks/showcase-b70.json) · [Reproduce the benchmark](benchmarks/SHOWCASE.md#reproduce-the-benchmark)
+[Seven-scene Speed timings](benchmarks/STAGED-QK.md) · [Original comparison and prompts](benchmarks/SHOWCASE.md) · [Speed data](benchmarks/staged-qk-b70.json) · [Original data](benchmarks/showcase-b70.json) · [Reproduce the benchmark](benchmarks/SHOWCASE.md#reproduce-the-benchmark)
 
 ### Editing and caching
 
@@ -99,7 +128,7 @@ XE Imagen is experimental and targets Linux x86-64. The generation path currentl
 
 **Model files are separate.** Follow the [quick start](docs/QUICKSTART.md) for runtime packages, the base model and tokenizer preparation. Read the [Ideogram model agreement](https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/) and, for FLUX.3, the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) before obtaining weights. For Anima, review the [CircleStone license](https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/LICENSE.md).
 
-For a ready-made binary, see [Releases](https://github.com/Danmoreng/xe-imagen/releases) or the artifacts of a successful [Linux build](https://github.com/Danmoreng/xe-imagen/actions/workflows/linux.yml). Both archives include Studio. For both models, use a build that includes `tools/imagegen/flux3-int8.json` or build the current source. Choose **core** for the generator or **search** for additional visual search support. No models are bundled.
+For a ready-made binary, see [Releases](https://github.com/Danmoreng/xe-imagen/releases) or the artifacts of a successful [Linux build](https://github.com/Danmoreng/xe-imagen/actions/workflows/linux.yml). Both archives include Studio. For all three models, choose an archive containing both `tools/imagegen/flux3-int8.json` and `tools/imagegen/anima-turbo.json`, or build the current source. Choose **core** for the generator or **search** for additional visual search support. No models are bundled.
 
 ## Build from source
 
@@ -128,7 +157,7 @@ scripts/build.sh --test
 build/xe-imagen options
 ```
 
-Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks 91 kernel entry points on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
+Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks all [kernel entry points](kernels/build.mjs) on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
 
 ### Optional visual search build
 
@@ -173,6 +202,19 @@ build/xe-imagen generate "$M" @embedded "$ROOT/outputs/first-flux" --model flux3
 
 See the [FLUX.3 guide](docs/FLUX3.md) for multi-reference editing, sampler options and the reference cache.
 
+### Add Anima Turbo 1.2b
+
+Follow the [Anima installation guide](docs/ANIMA.md#install) for the Turbo checkpoint with its conditioning adapter, Qwen3-0.6B Base and the Qwen Image VAE. Repeat `prepare` when upgrading an existing installation to add the T5 tokenizer. Keep the base manifest as the entry point.
+
+```sh
+test -e "$ROOT/models/anima-turbo.json" || cp tools/imagegen/anima-turbo.json "$ROOT/models/"
+build/xe-imagen prepare "$M" "$ROOT/ComfyUI"
+build/xe-imagen verify "$ROOT/models/anima-turbo.json"
+build/xe-imagen generate "$M" @embedded "$ROOT/outputs/first-anima" --model anima \
+  --mode quality --width 1152 --height 768 --steps 12 --seed 76253 \
+  --prompt 'An old observatory in a meadow, blue hour, white wildflowers, gold stars. A fox sits on a low stone wall looking up at the telescope. Screen print, indigo and gold, ink texture, layered silhouettes.'
+```
+
 ## Run Studio
 
 Start the native HTTP server on a dedicated GPU. The same executable works from an empty directory when you supply absolute model and output paths.
@@ -195,8 +237,8 @@ The **GPU** menu at the top right shows memory held by XE Imagen in GiB. This ex
 
 To try this layout, save the [radio JSON](tools/imagegen/radio.json) and import it in **Layout → Import JSON**. Use **Overlay** to display the [FLUX.3 render](docs/assets/radio-flux3.webp) behind the boxes. This example was traced after rendering. The benchmark used the plain caption.
 
-- **Generate** accepts plain text or an applied layout. Choose a model, Quality or Speed, a sampler, a scheduler and an unsigned seed. A batch increments the seed for each job and wraps at 64 bits. Set **Batch** to send the entire batch in one request. During a render, change your settings and select **Queue** to add another job. The server keeps a separate copy of each request.
-- **Resolution** scales both dimensions together in Generate and Layout. The slider keeps the current aspect ratio exact and uses valid multiples of 16 up to 16,777,216 pixels (4096 × 4096 square). Above 4,194,304 pixels, the VAE automatically uses overlapping tiles. Choose another ratio or enter dimensions manually if only one size fits.
+- **Generate** accepts plain text for all models and applied layouts for Ideogram and FLUX.3. Choose a model, Quality or Speed, a sampler, a scheduler and an unsigned seed. A batch increments the seed for each job and wraps at 64 bits. Set **Batch** to send the entire batch in one request. During a render, change your settings and select **Queue** to add another job. The server keeps a separate copy of each request.
+- **Resolution** scales both dimensions together. Anima accepts multiples of 16 from 256 to 1920 pixels per side, with a maximum aspect ratio of 6:1. For Ideogram and FLUX.3, the same control is available in Generate and Layout. These two models support up to 16,777,216 pixels (4096 × 4096 square) and use overlapping VAE tiles above 4,194,304 pixels. Choose another ratio or enter dimensions manually if only one size fits.
 - **Jobs** shows the current operation, pending positions and recent results across all tabs. The button shows the pending count when jobs are waiting. **Stop** cancels the active job at the next safe point. Remove individual waiting jobs or use **Clear pending** to leave the active job running. The Enhance dialog has its own stop button.
 - **Job history** also includes older results from the shared gallery, even after a restart. Choose **View** to load the original prompt, seed, sampler, size, mode and available references. Choose **Layout** to open a working copy of the saved scene, boxes and object links. Older jobs can recover only what was saved. Captions without coordinates get suggested positions.
 - The arrows and thumbnails switch between results and remember up to 30 working copies in the open tab. **Reuse** restores the original settings. Selecting a result stops the queue from changing your selection when another job finishes. **Generate** or **Queue** submits a new job and leaves the original unchanged.

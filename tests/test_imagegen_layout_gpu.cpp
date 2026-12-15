@@ -3,6 +3,7 @@
 // Modified for the standalone XE Imagen runtime.
 // Checkpoint-free differential checks for the image engine's Xe2 kernels.
 #include "imagegen/device.hpp"
+#include "imagegen/projection.hpp"
 #include "host_util.hpp"
 #include <algorithm>
 #include <bit>
@@ -18,12 +19,138 @@ void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+// A bijective table exposes any change to the BF16 bits used as the
+// activation index, independently of saturation in the real GELU table.
+template<class Dispatch>
+void check_activation(Device& gpu, uint16_t* out, size_t count, Dispatch dispatch) {
+    auto& rt = gpu.l0_;
+    std::vector<uint16_t> table(65536), plain(count), fused(count);
+    for (size_t i = 0; i < table.size(); ++i)
+        table[i] = uint16_t(i ^ 0x5a5a);
+    L0Runtime::DmaUnwindGuard drain(rt);
+    auto* lut = static_cast<uint16_t*>(rt.alloc_device(table.size() * 2));
+    rt.h2d(lut, table.data(), table.size() * 2);
+    dispatch(out, nullptr);
+    rt.d2h(plain.data(), out, count * 2);
+    dispatch(out, lut);
+    rt.d2h(fused.data(), out, count * 2);
+    rt.sync();
+    for (size_t i = 0; i < count; ++i)
+        require(fused[i] == table[plain[i]], "Fused activation changed BF16 projection rounding");
+}
+
+// The direct kernels transpose the product and fuse RMSNorm, RoPE and
+// panel stores. Compare every BF16 word, including Q/V tail padding.
+void anima_project_heads(Device& gpu, const std::string& dir) {
+    if (!gpu.packed_gemm) return;
+    auto& rt = gpu.l0_;
+    auto module = rt.load_module(dir,"anima");
+    auto prefill = rt.get_kernel(rt.load_module(dir,"qwen4_i8_tiers"),"qwen4_i8_row_w8a8_prefill");
+    constexpr int width=2048, max_rows=1088;
+    std::vector<uint16_t> weights(width*width), input(max_rows*width), gains(256);
+    std::vector<float> scales(max_rows+width);
+    std::mt19937 rng(173);
+    for (auto vec : {&weights,&input,&gains})
+        for (auto& f : *vec) f=f32_to_bf16_rn(float(int(rng()%2049)-1024)/2048.f);
+    for (auto& f : scales) f=float(1+rng()%1000)*1.e-6f;
+    // Reuse the device's existing test buffers for both reference layouts.
+    auto* raw=gpu.a;
+    auto* packed=gpu.h;
+    auto* x=raw+weights.size();
+    auto* gain=x+input.size();
+    auto* sx=reinterpret_cast<float*>(gain+gains.size());
+    auto* sw=sx+max_rows;
+    auto* rope=reinterpret_cast<float*>(packed+weights.size());
+    L0Runtime::DmaUnwindGuard drain(rt);
+    rt.h2d(raw,weights.data(),weights.size()*2);
+    rt.h2d(x,input.data(),input.size()*2);
+    rt.h2d(gain,gains.data(),gains.size()*2);
+    rt.h2d(sx,scales.data(),scales.size()*4);
+    rt.launch(rt.get_kernel(module,"an_positions"),max_rows,1,1,64,1,1,rope,32,10000.f);
+    for (bool quantized : {false,true}) {
+        if (quantized)
+            rt.launch(rt.get_kernel(gpu.image,"id46_qkv_pack16"),8,128,1,128,1,1,raw,packed,width);
+        else
+            rt.launch(rt.get_kernel(module,"an_pack"),8,128,1,256,1,1,raw,packed,width,width);
+        for (int n : {257,1024,1063}) {
+            const int tiles=(n+63)/64, span=tiles*64*width;
+            auto* q=gpu.qkv;
+            auto* v=q+span;
+            auto* ref=v+span;
+            auto* actual=ref+3*span;
+            std::vector<uint16_t> expected(3*span), got(3*span);
+            for (auto* dest : {q,ref+span,v}) {
+                if (quantized)
+                    rt.launch(prefill,8,(n+127)/128,1,256,1,1,x,sx,packed,sw,dest,n,width,width);
+                else
+                    rt.launch(gpu.packed_gemm,4,(n+127)/128,1,512,1,1,x,packed,dest,n,width,width);
+            }
+            auto norm=rt.get_kernel(module,"an_heads");
+            rt.launch(norm,n*16,1,1,32,1,1,q,gain,rope,128,16,1);
+            rt.launch(norm,n*16,1,1,32,1,1,ref+span,gain+128,rope,128,16,1);
+            rt.launch(rt.get_kernel(module,"an_qv_pack"),16,tiles,1,512,1,1,q,v,ref,ref+2*span,n);
+            for (int part=0;part<3;part++) {
+                auto* g=part==2 ? nullptr : gain+128*part;
+                auto* dest=actual+span*part;
+                if (quantized)
+                    rt.launch(rt.get_kernel(module,"an_project_head_i8"),8,(n+255)/256,1,512,1,1,
+                              x,raw,dest,g,rope,n,part,sx,sw);
+                else
+                    rt.launch(rt.get_kernel(module,"an_project_head"),8,(n+255)/256,1,512,1,1,
+                              x,raw,dest,g,rope,n,part);
+            }
+            for (int part=0;part<3;part++) {
+                const int start=part*span, count=part==1 ? n*width : span;
+                rt.d2h(expected.data()+start,ref+start,count*2);
+                rt.d2h(got.data()+start,actual+start,count*2);
+            }
+            rt.sync();
+            require(expected==got,"Direct Anima Q/K/V projection changed BF16 output");
+        }
+    }
+}
+
 // Exercise uneven tails, grouped causal text heads, adapter cross attention
 // and image attention against FP32 logits from the same BF16 inputs.
 void anima_attention(Device& gpu, const std::string& dir) {
     auto& rt = gpu.l0_;
     auto module = rt.load_module(dir,"anima");
     auto kernel = rt.get_kernel(module,"an_attention");
+    // Compare the wide down projection with the original split-K path,
+    // including the last partial row tile and a nontrivial stream boundary.
+    for (int rows : {37, 1408}) {
+        constexpr int cols=2048, width=8192, tail=48, span=12352;
+        std::vector<uint16_t> x(rows*width), w(cols*width), ref(rows*cols), actual(rows*cols);
+        std::mt19937 gen(205);
+        for (auto vec : {&x,&w})
+            for (auto& f : *vec) f = f32_to_bf16_rn(float(int(gen()%8193)-4096)/8192.f);
+        L0Runtime::DmaUnwindGuard drain(rt);
+        auto* weights=static_cast<uint16_t*>(rt.alloc_device(w.size()*2));
+        rt.h2d(gpu.a,x.data(),x.size()*2);
+        rt.h2d(weights,w.data(),w.size()*2);
+        rt.launch(rt.get_kernel(module,"an_project"),cols/16,(rows+7)/8,1,16,1,1,
+                  gpu.a,weights,static_cast<uint16_t*>(nullptr),gpu.h,rows,cols,width,2,0,tail,span);
+        rt.d2h(ref.data(),gpu.h,ref.size()*2);
+        rt.launch(rt.get_kernel(module,"an_pack"),width/256,cols/16,1,256,1,1,weights,gpu.qkv,cols,width);
+        if (gpu.packed_gemm) {
+            check_activation(gpu, gpu.h, rows * cols, [&](uint16_t* out, const uint16_t* lut) {
+                if (lut)
+                    rt.launch(rt.get_kernel(gpu.image, "id46_packed_gelu"), cols/512, (rows+127)/128, 1, 512, 1, 1,
+                              gpu.a, gpu.qkv, out, rows, cols, width, lut);
+                else
+                    rt.launch(gpu.packed_gemm, cols/512, (rows+127)/128, 1, 512, 1, 1,
+                              gpu.a, gpu.qkv, out, rows, cols, width);
+            });
+        }
+        // Packing freed the source buffer. Use it for both FP32 planes.
+        require(size_t((rows+63)/64*64)*cols*8<=w.size()*2,"Split projection scratch");
+        rt.launch(rt.get_kernel(module,"an_down_partial"),8,(rows+255)/256,2,512,1,1,
+                  gpu.a,gpu.qkv,weights,rows,span);
+        rt.launch(rt.get_kernel(module,"an_down_merge"),2*rows,1,1,256,1,1,weights,gpu.h,rows);
+        rt.d2h(actual.data(),gpu.h,actual.size()*2);
+        rt.sync();
+        require(ref==actual,"Anima wide projection differs from split-K");
+    }
     // Qwen activations stay in FP32 across projections. The two
     // nearly equal inputs would cancel completely if rounded to BF16.
     {
@@ -152,6 +279,90 @@ void anima_attention(Device& gpu, const std::string& dir) {
         }
         // Allow a few ties from the different reduction order.
         require(mismatches < 16, "Anima RMSNorm to RoPE BF16 rounding differs");
+    }
+    // Trimmed cross attention still includes the padded logits in softmax.
+    // The 256th row can be live with a negative maximum before padding.
+    for (auto [m,live] : {std::array{512,16}, {512,32}, {512,48}, {512,64}, {512,80}, {512,96},
+                          {512,128}, {512,144}, {512,256}, {512,320}, {513,513}, {67,67}, {1063,1063}}) {
+        constexpr int d=128, pitch=16*d;
+        const int n = (m == live ? m : 67);
+        std::vector<uint16_t> q(n*pitch),k(m*pitch),v(m*pitch),ref(q.size()),actual(q.size());
+        for (auto& x : q) x=f32_to_bf16_rn(std::abs(sample(rng)));
+        for (int i=0;i<live*pitch;++i) {
+            k[i]=f32_to_bf16_rn((live==32 || live==96 ? 1.f : -1.f)*std::abs(sample(rng)));
+            v[i]=f32_to_bf16_rn(sample(rng));
+        }
+        auto* keys=gpu.qkv;
+        auto* values=keys+k.size();
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,q.data(),q.size()*2);
+        rt.h2d(keys,k.data(),k.size()*2);
+        rt.h2d(values,v.data(),v.size()*2);
+        rt.launch(kernel,16,(n+7)/8,1,16,1,1,gpu.a,keys,values,gpu.h,n,m,d);
+        rt.d2h(ref.data(),gpu.h,ref.size()*2);
+        rt.launch(rt.get_kernel(module,"an_panel"),16,(n+63)/64,1,256,1,1,
+                  gpu.a,keys,values,gpu.h,n,m,live);
+        rt.d2h(actual.data(),gpu.h,actual.size()*2);
+        rt.sync();
+        require(ref==actual,"Anima panel softmax differs from reference");
+        if (m == 512 && live <= 128) {
+            for (int limit : {64,128}) {
+                if (live > limit) continue;
+                auto cross=rt.get_kernel(module,limit==64 ? "an_cross_64" : "an_cross_128");
+                rt.launch(cross,(n+63)/64,16,1,64,1,1,gpu.a,keys,values,gpu.h,n,live);
+                rt.d2h(actual.data(),gpu.h,actual.size()*2);
+                rt.sync();
+                require(ref==actual,"Anima short cross-attention differs from reference");
+            }
+        }
+        if (m == n) {
+            // Non-aligned last panel, including zero-filled Q and V tiles.
+            auto* qp=values+v.size();
+            const int tiles=(n+63)/64;
+            auto* vp=qp+tiles*64*pitch;
+            rt.launch(rt.get_kernel(module,"an_qv_pack"),16,tiles,1,512,1,1,gpu.a,values,qp,vp,n);
+            for (int heads : {16,8,4,2}) {
+                rt.launch(rt.get_kernel(module,"an_flash"),heads,tiles,16/heads,256,1,1,qp,keys,vp,gpu.h,n,m,live);
+                rt.d2h(actual.data(),gpu.h,actual.size()*2);
+                rt.sync();
+                require(ref==actual,"Anima packed attention differs from reference");
+            }
+        }
+    }
+    // Both the stored residual and the normalized output are inputs to later layers.
+    {
+        constexpr int width=2048, rows=13, count=rows*width;
+        std::vector<uint16_t> x(count), delta(count), mod(width*3), ref(2*count), fused(2*count);
+        for (auto vec : {&x,&delta,&mod})
+            for (auto& v : *vec) v=f32_to_bf16_rn(sample(rng));
+        L0Runtime::DmaUnwindGuard drain(rt);
+        auto reset=[&] {
+            rt.h2d(gpu.a,x.data(),count*2);
+            rt.h2d(gpu.h,delta.data(),count*2);
+            rt.h2d(gpu.qkv,mod.data(),mod.size()*2);
+        };
+        auto read=[&](auto& y) {
+            rt.d2h(y.data(),gpu.a,count*2);
+            rt.d2h(y.data()+count,gpu.h,count*2);
+            rt.sync();
+        };
+        reset();
+        rt.launch(rt.get_kernel(module,"an_skip"),count/256,1,1,256,1,1,gpu.a,gpu.h,gpu.qkv,count);
+        rt.launch(rt.get_kernel(module,"an_layer"),rows,1,1,128,1,1,gpu.a,gpu.h,gpu.qkv,width);
+        read(ref);
+        reset();
+        rt.launch(rt.get_kernel(module,"an_resnorm"),rows,1,1,128,1,1,gpu.a,gpu.h,gpu.qkv,width,gpu.qkv);
+        read(fused);
+        require(ref==fused,"Anima fused residual or layer normalization mismatch");
+        reset();
+        for (int channels : {96,192}) for (int mode : {2,3}) {
+            rt.launch(rt.get_kernel(module,"an_vae_norm"),16,1,1,256,1,1,gpu.a,gpu.h,gpu.qkv,channels,mode);
+            rt.d2h(ref.data(),gpu.h,16*channels*2);
+            rt.launch(rt.get_kernel(module,"an_pixel_norm"),2,1,1,128,1,1,gpu.a,gpu.h,gpu.qkv,channels,mode);
+            rt.d2h(fused.data(),gpu.h,16*channels*2);
+            rt.sync();
+            require(std::equal(ref.begin(),ref.begin()+16*channels,fused.begin()),"Anima VAE pixel norm mismatch");
+        }
     }
     for (auto [n,m,d] : {std::array{23,37,64}, {17,512,128}, {48,48,128}, {9,273,64}}) {
         const int pitch=16*d, kv=pitch;
@@ -297,13 +508,15 @@ void vae_convolution(Device& gpu) {
         rt.d2h(ref.data(),dst,ref.size()*2);
         rt.h2d(dst,y.data(),y.size()*2);
         int strip = out==3 ? 1024 : 256;
-        rt.launch(rt.get_kernel(gpu.image,entry),out==3 ? 1 : out/128,(width+strip-1)/strip,height,
+        rt.launch(rt.get_kernel(gpu.image,entry),out==3 ? 1 : (out+127)/128,(width+strip-1)/strip,height,
                   256,1,1,gpu.a,weights,dst,offsets,add ? residual : nullptr,width,height,in,out);
         rt.d2h(y.data(),dst,y.size()*2);
         rt.sync();
         require(std::equal(ref.begin(),ref.end(),y.begin()),entry);
         require(std::all_of(y.end()-32,y.end(),[](auto v){return v==0xcafe;}),"VAE write past final pixel");
     };
+    check("id46_conv3_xmx",74,6,96,96,0,true);
+    check("id46_expand_xmx",134,6,384,192,1,false);
     check("id46_conv3_xmx",74,6,32,128,0,false);
     check("id46_conv3_xmx",262,4,256,128,0,true);
     check("id46_expand_xmx",134,6,256,256,1,false);
@@ -383,16 +596,25 @@ void flux_update(Device& gpu) {
         rt.d2h(y.data()+size,codes,size+4*n);
         rt.sync();
     };
-    rt.h2d(gpu.h,x.data(),size*2);
-    rt.launch(rt.get_kernel(gpu.image,"flux3_add"),size/256,1,1,256,1,1,gpu.h,attn,mlp,mi,mt,17,mr,29);
-    rt.launch(rt.get_kernel(gpu.image,"flux3_norm"),n,1,1,256,1,1,gpu.h,mi,mt,gpu.a,17,mr,29);
-    rt.launch(rt.get_kernel(gpu.image,"flux3_quant"),n,1,1,192,1,1,gpu.a,codes,scales,d);
-    read(original);
-    rt.h2d(gpu.h,x.data(),size*2);
-    rt.launch(rt.get_kernel(gpu.image,"flux3_update_quant"),n,1,1,256,1,1,
-              gpu.h,attn,mlp,mi,mt,codes,scales,17,mr,29);
-    read(fused);
-    require(original==fused,"FLUX fused residual or quantization mismatch");
+    // The first block has no residual update. Check it as well as a joint
+    // block and guard the last four rows of the clipped 16-row block store.
+    std::vector<uint16_t> guard(4*256, 0x5aa5), after(guard.size());
+    for (bool update : {false,true}) {
+        rt.h2d(gpu.h,x.data(),size*2);
+        if (update)
+            rt.launch(rt.get_kernel(gpu.image,"flux3_add"),size/256,1,1,256,1,1,gpu.h,attn,mlp,mi,mt,17,mr,29);
+        rt.launch(rt.get_kernel(gpu.image,"flux3_norm"),n,1,1,256,1,1,gpu.h,mi,mt,gpu.a,17,mr,29);
+        projection::quantize_h256x3(rt, rt.get_kernel(gpu.image,"h256_quant3"), gpu.a, codes, scales, n, d);
+        read(original);
+        rt.h2d(gpu.h,x.data(),size*2);
+        rt.h2d(gpu.h+size,guard.data(),guard.size()*2);
+        rt.launch(rt.get_kernel(gpu.image,"flux3_update_quant"),n,1,1,256,1,1,
+                  gpu.h,update ? attn : nullptr,update ? mlp : nullptr,mi,mt,codes,scales,17,mr,29);
+        rt.d2h(after.data(),gpu.h+size,after.size()*2);
+        read(fused);
+        require(after == guard, "FLUX fused update exceeded the last row");
+        require(original == fused, "FLUX fused residual or quantization mismatch");
+    }
 }
 
 void cache_probe(Device& gpu) {
@@ -714,7 +936,7 @@ void magic_xmx(Device& gpu, std::mt19937& rng) {
 
 // Rows in the two layouts contain identical BF16 values. Test the actual
 // importer followed by both GEMMs, so independent layout bugs cannot cancel.
-void projection(Device& gpu, int n, int k, int rows, std::mt19937& rng) {
+void check_projection(Device& gpu, int n, int k, int rows, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
     const auto project = l0_.get_kernel(gpu.image, "id46_packed_gemm");
@@ -999,7 +1221,7 @@ void norm_bridge(Device& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto bridge = l0_.get_kernel(gpu.image, "id46_norm_bridge");
     const auto joined = l0_.get_kernel(gpu.image, "id46_norm_quant");
-    const auto quant = l0_.get_kernel(gpu.image, "id46_qkv_quant");
+    const auto quant = l0_.get_kernel(gpu.image, "h256_quant3");
     constexpr int rows = 131, count = rows*hidden;
     static_assert(4*count + 7*hidden <= 3*5400*hidden);
     std::vector<uint16_t> input(2*count+7*hidden), ref(2*count), output(2*count);
@@ -1036,10 +1258,10 @@ void norm_bridge(Device& gpu, std::mt19937& rng) {
                 std::vector<uint8_t> expected(count+rows*4), actual(count+rows*4);
                 L0Runtime::DmaUnwindGuard quant_guard(l0_);
                 auto* scales = gpu.h + count/2;
-                l0_.launch(quant,rows,1,1,288,1,1,a,gpu.h,scales);
+                projection::quantize_h256x3(l0_, quant, a, gpu.h, scales, rows, hidden);
                 l0_.d2h(expected.data(),gpu.h,expected.size());
                 l0_.h2d(src,input.data(),2*count*2);
-                l0_.launch(joined,rows,1,1,288,1,1,src,post,mod+gate*hidden,residual,h,pre,gpu.h,scales);
+                l0_.launch(joined,rows,1,1,256,1,1,src,post,mod+gate*hidden,residual,h,pre,gpu.h,scales);
                 l0_.d2h(actual.data(),gpu.h,actual.size());
                 l0_.d2h(output.data(),h,count*2);
                 l0_.sync();
@@ -1085,12 +1307,11 @@ void encoder_panel(Device& gpu, int k, std::mt19937& rng) {
 
 // Verify the quantized computation against integer arithmetic, independently
 // of the BF16 path. Row zero is silent. Each other row stresses a different
-// H256 group, including the two maxima beyond the first subgroup's 16 lanes.
+// H256 group, including the last panel of each triple.
 template<int k>
 void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto quant = k == hidden ? l0_.get_kernel(gpu.image, "id46_qkv_quant")
-                                   : l0_.get_kernel(gpu.image, "id46_down_quant");
+    const auto quant = l0_.get_kernel(gpu.image, "h256_quant3");
     const auto pack = l0_.get_kernel(gpu.image, "id46_qkv_pack16");
     const auto tiers = l0_.load_module(dir, "qwen4_i8_tiers");
     const auto prefill = l0_.get_kernel(tiers, "qwen4_i8_row_w8a8_prefill");
@@ -1140,8 +1361,18 @@ void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
     l0_.h2d(gpu.a, input.data(), input.size()*2);
     l0_.h2d(gpu.h, weights.data(), weights.size());
     l0_.h2d(sw, scales.data(), n*4);
-    l0_.launch(quant,rows,1,1,k == hidden ? 288 : 384,1,1,gpu.a,a8,sx);
+    projection::quantize_h256x3(l0_, quant, gpu.a, a8, sx, rows, k);
     l0_.launch(pack,k/256,n/16,1,128,1,1,gpu.h,packed,k);
+    const auto activated = l0_.get_kernel(tiers, "qwen4_i8_row_w8a8_gelu");
+    for (int tile : {128, 256})
+        check_activation(gpu, gpu.qkv, rows * n, [&](uint16_t* out, const uint16_t* lut) {
+            if (lut)
+                l0_.launch(activated, n/256, (rows+tile-1)/tile, 1, 2*tile, 1, 1,
+                           a8, sx, packed, sw, out, rows, n, k, lut);
+            else
+                l0_.launch(prefill, n/256, (rows+tile-1)/tile, 1, 2*tile, 1, 1,
+                           a8, sx, packed, sw, out, rows, n, k);
+        });
     l0_.launch(prefill,n/256,(rows+127)/128,1,256,1,1,a8,sx,packed,sw,gpu.qkv,rows,n,k);
     if constexpr (k == ffn) {
         std::vector<uint16_t> both(rows*n*2);
@@ -1192,6 +1423,7 @@ int main(int argc, char** argv) try {
     static_assert(!Device::staged_range(8191) && Device::staged_range(8192));
     static_assert(Device::staged_range(16383) && !Device::staged_range(16384));
     Device gpu(5400,argv[1]);
+    anima_project_heads(gpu,argv[1]);
     anima_attention(gpu,argv[1]);
     std::cout << "PASS Anima BF16 RoPE, grouped causal, adapter, cross and image attention\n";
     vae_normalization(gpu);
@@ -1216,9 +1448,9 @@ int main(int argc, char** argv) try {
     for (unsigned seed : {481u,1349u}) {
         std::mt19937 rng(seed);
         for (int m : {1,63,64,127,128,129,2077})
-            projection(gpu,512,12288,m,rng);
-        projection(gpu,4608,4608,4125,rng);
-        projection(gpu,12288,256,129,rng);
+            check_projection(gpu,512,12288,m,rng);
+        check_projection(gpu,4608,4608,4125,rng);
+        check_projection(gpu,12288,256,129,rng);
         for (int m : {1,17,127,128,129,597,598,767,768,769,800,4095,4096,4125,5149})
             attention(gpu,m,rng);
         rotation(gpu,rng);
@@ -1228,9 +1460,11 @@ int main(int argc, char** argv) try {
         if (q8) {
             check_w8a8<hidden>(gpu,argv[1],rng);
             check_w8a8<ffn>(gpu,argv[1],rng);
+            check_w8a8<3072>(gpu,argv[1],rng);
+            check_w8a8<9216>(gpu,argv[1],rng);
         }
     }
-    if (q8) std::cout << "PASS 4 QKV and FFN W8A8 checks (H256, VNNI and scaled integer products)\n";
+    if (q8) std::cout << "PASS 8 Ideogram and FLUX W8A8 checks (H256, VNNI and scaled integer products)\n";
     std::cout << "PASS 65280 SiLU table values, 18 H256 imports with both projection tiles, 30 attention comparisons (Quality exact, Speed L2 < 0.001), 24 INT8 QK checks (L2 < 0.02), 12 INT8 QKV checks (L2 < 0.05), 2 Q/K rotations, 10 SwiGLU, "
                  "24 residual, 8 fused INT8 norm and pre-norm checks (exact BF16), 32 encoder checks (exact FP32)\n";
     return 0;

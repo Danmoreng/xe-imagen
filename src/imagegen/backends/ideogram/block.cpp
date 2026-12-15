@@ -32,9 +32,7 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     // The row quantizer is shared by QKV, attention output and gate/up.
     // The down projection spans 48 H256 panels instead of 18.
     auto quantize = [&](const uint16_t* input, bool down) {
-        static_assert(d == 18*256 && m == 48*256);
-        l0_.launch(down ? down_quant : qkv_quant, n, 1, 1, down ? 384 : 288, 1, 1,
-                   input, activation_codes, activation_scales);
+        projection::quantize_h256x3(l0_, qkv_quant, input, activation_codes, activation_scales, n, down ? m : d);
     };
     auto project_i8 = [&](const char* key, uint16_t* output, int cols, int k) {
         projection::w8a8(l0_, qkv_prefill, activation_codes, activation_scales, dev.at(key),
@@ -91,7 +89,7 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
         gemm(a, "attention.o.weight", qkv, n, d, d);
     }
     if (norm_quant)
-        l0_.launch(norm_quant, n, 1, 1, 288, 1, 1, qkv, dev.at("attention_norm2.weight"),
+        l0_.launch(norm_quant, n, 1, 1, 256, 1, 1, qkv, dev.at("attention_norm2.weight"),
                    mod+d, x, h, dev.at("ffn_norm1.weight"), activation_codes, activation_scales);
     else if (norm_bridge)
         l0_.launch(norm_bridge, n, 1, 1, 256, 1, 1, qkv, dev.at("attention_norm2.weight"),
@@ -104,7 +102,7 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
         // mod + 4*d starts the next block's scale. Never read past the final gate.
         // This tile of a has been consumed and may alias down.
         if (norm_quant && next)
-            l0_.launch(norm_quant, count, 1, 1, 288, 1, 1, down, dev.at("ffn_norm2.weight"),
+            l0_.launch(norm_quant, count, 1, 1, 256, 1, 1, down, dev.at("ffn_norm2.weight"),
                        mod+3*d, h, h, next->at("attention_norm1.weight"), activation_codes, activation_scales);
         else if (norm_bridge && next)
             l0_.launch(norm_bridge, count, 1, 1, 256, 1, 1, down, dev.at("ffn_norm2.weight"),

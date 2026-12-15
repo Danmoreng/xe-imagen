@@ -404,7 +404,8 @@ void finish(Json& status, const fs::path& dir, Operation op) {
         for (auto k : {"cache_threshold", "cache_probes", "cache_scores", "cache_reused",
                        "int8_attention_blocks", "fused_norm_blocks", "staged_qk_steps",
                        "reference_cache_hits", "residual_cache_hits", "residual_predictions", "reference_cache_bytes",
-                       "reference_rows", "references_scaled", "vae_cache_hits", "cache_hits", "transformer_blocks", "denoiser_calls"})
+                       "reference_rows", "references_scaled", "vae_cache_hits", "cache_hits", "modulation_hits",
+                       "predicted_blocks", "int8_steps", "transformer_blocks", "denoiser_calls"})
             if (row.contains(k)) status[k] = row.at(k);
     }
 }

@@ -40,7 +40,7 @@ struct Device {
     ze_kernel_handle_t norm_bridge = nullptr, packed_swiglu = nullptr;
     // Set only by generate. Captured block and trajectory tests retain BF16.
     ze_kernel_handle_t qkv_quant = nullptr, qkv_prefill = nullptr;
-    ze_kernel_handle_t gu_w8 = nullptr, down_quant = nullptr;
+    ze_kernel_handle_t gu_w8 = nullptr;
     ze_kernel_handle_t norm_quant = nullptr, speed_attention = nullptr;
     ze_kernel_handle_t rotate_pack_qk = nullptr, pack_qk = nullptr, attention_i8 = nullptr;
     ze_kernel_handle_t v_peaks = nullptr, v_scales = nullptr, pack_v = nullptr, attention_qkv = nullptr;

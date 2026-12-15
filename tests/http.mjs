@@ -76,7 +76,7 @@ try {
   assert.equal(profile.layout, 'none')
   assert.equal(profile.caption, 'none')
   assert.equal(profile.max_references, 0)
-  assert.equal(profile.speed_precision, 'BF16')
+  assert.equal(profile.speed_precision, 'BF16 + INT8')
   assert.equal(profile.steps, 10)
   rmSync(join(cwd, 'anima-turbo.json'))
   assert(baseModel.guidance && baseModel.adaptive_cache)

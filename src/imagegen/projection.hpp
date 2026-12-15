@@ -2,14 +2,29 @@
 // Copyright 2026 xe-serve contributors
 #pragma once
 #include "l0_runtime.hpp"
+#include <stdexcept>
 
 namespace xe2::imagegen::projection {
 // Shared launch contracts. The backend decides which weight layout to
 // prepare and whether its activation quantizer already produced the codes.
+inline void quantize_h256x3(L0Runtime& rt, ze_kernel_handle_t kernel, const void* input,
+                           void* codes, void* scales, int rows, int k) {
+    // One SG16 per 768 columns. All subgroup peaks fit into a single SG16.
+    if (k <= 0 || k % 768 || k > 16 * 768)
+        throw std::invalid_argument("Invalid H256 triple-panel projection width");
+    rt.launch(kernel, rows, 1, 1, (k / 768) * 16, 1, 1, input, codes, scales);
+}
+
 inline void w8a8(L0Runtime& rt, ze_kernel_handle_t kernel, const void* codes, const void* scales,
-                 const void* weights, const void* weight_scales, void* output, int rows, int cols, int k) {
+                 const void* weights, const void* weight_scales, void* output, int rows, int cols, int k,
+                 const void* gelu = nullptr) {
     // Long sequences amortize each weight read over twice as many rows.
     const int tile = rows >= 4096 ? 256 : 128;
+    if (gelu) {
+        rt.launch(kernel, cols/256, (rows+tile-1)/tile, 1, 2*tile, 1, 1,
+                  codes, scales, weights, weight_scales, output, rows, cols, k, gelu);
+        return;
+    }
     rt.launch(kernel, cols/256, (rows+tile-1)/tile, 1, 2*tile, 1, 1,
               codes, scales, weights, weight_scales, output, rows, cols, k);
 }

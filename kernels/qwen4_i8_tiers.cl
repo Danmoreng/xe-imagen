@@ -16,8 +16,7 @@
 typedef ushort q4t_ushort64 __attribute__((ext_vector_type(64)));
 q4t_ushort64 __builtin_IB_subgroup_block_read_flat_u16_m32k16v2(long base, int width_m1, int height_m1, int pitch_m1, int2 coord);
 
-__attribute__((intel_reqd_sub_group_size(16)))
-kernel void qwen4_i8_row_w8a8_prefill(
+static inline __attribute__((always_inline)) void w8a8_project(
     global const char*   restrict Xi8,    // [M, K] INT8 (H256 rotated & actq8'd)
     global const float*  restrict Sx,     // [M] FP32 per-row activation scale
     global const uint*   restrict W_vnni, // [N/16, K/32, 128] uint32 VNNI
@@ -25,7 +24,7 @@ kernel void qwen4_i8_row_w8a8_prefill(
     global ushort*       restrict Y,      // [M, N] BF16
     const int M,
     const int N,
-    const int K
+    const int K, global const ushort* gelu
 ) {
     const int gx_tot = (int)get_num_groups(0);
     const int gy_tot = (int)get_num_groups(1);
@@ -129,10 +128,36 @@ kernel void qwen4_i8_row_w8a8_prefill(
         ushort lo[8], hi[8]; \
         vstore8(intel_convert_bfloat168_as_ushort8(convert_float8(C) * sx * sc0), 0, lo); \
         vstore8(intel_convert_bfloat168_as_ushort8(convert_float8(D) * sx * sc1), 0, hi); \
+        if (gelu) { \
+            _Pragma("unroll") \
+            for (int u = 0; u < 8; ++u) { \
+                lo[u] = gelu[lo[u]]; \
+                hi[u] = gelu[hi[u]]; \
+            } \
+        } \
         intel_sub_group_2d_block_write_16b_8r16x1c((global void*)Y, yb, M, yb, (int2)(nb0 * 16, rm0 + (ROFF)), lo); \
         if (live1) intel_sub_group_2d_block_write_16b_8r16x1c((global void*)Y, yb, M, yb, (int2)(nb1 * 16, rm0 + (ROFF)), hi); \
     }
     Q4T_W8_ST2(c0, d0,  0); Q4T_W8_ST2(c1, d1,  8); Q4T_W8_ST2(c2, d2, 16); Q4T_W8_ST2(c3, d3, 24);
     Q4T_W8_ST2(c4, d4, 32); Q4T_W8_ST2(c5, d5, 40); Q4T_W8_ST2(c6, d6, 48); Q4T_W8_ST2(c7, d7, 56);
     #undef Q4T_W8_ST2
+}
+
+__attribute__((intel_reqd_sub_group_size(16)))
+kernel void qwen4_i8_row_w8a8_prefill(
+    global const char* restrict x, global const float* restrict sx,
+    global const uint* restrict w, global const float* restrict sw,
+    global ushort* restrict y, int m, int n, int k
+) {
+    w8a8_project(x, sx, w, sw, y, m, n, k, 0);
+}
+
+// Look up GELU after rounding the scaled integer product to BF16.
+__attribute__((intel_reqd_sub_group_size(16)))
+kernel void qwen4_i8_row_w8a8_gelu(
+    global const char* restrict x, global const float* restrict sx,
+    global const uint* restrict w, global const float* restrict sw,
+    global ushort* restrict y, int m, int n, int k, global const ushort* gelu
+) {
+    w8a8_project(x, sx, w, sw, y, m, n, k, gelu);
 }

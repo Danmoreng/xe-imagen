@@ -62,7 +62,7 @@ struct Anima {
     static constexpr ModelProfile profile{
         Family::anima, "anima", "Anima Turbo 1.2b", "anima-turbo-1.2b", "anima-turbo.json",
         10, 1, "simple", 1920, 0, samplers, schedulers, Caption::none, false, false, false,
-        LayoutSupport::none, "t5.json", "BF16"};
+        LayoutSupport::none, "t5.json", "BF16 + INT8"};
     static void configure(Request&, const JsonVal&);
     static void validate_manifest(const JsonVal&);
     static JsonVal memory_plan(const JsonVal&, const Components&);
