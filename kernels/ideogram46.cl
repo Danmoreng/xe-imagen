@@ -482,14 +482,128 @@ kernel void id46_columns(global const ushort* src, global ushort* out,
     vstore8(v, i, out);
 }
 
+// Compute a 64-pixel strip directly from NHWC. A 2D message treats
+// one image scanline as a matrix with one pixel per row. Its bounds
+// supply the horizontal padding and clip the last store in each strip.
+static inline void vae_conv3(global const ushort* src, global const ushort* weights,
+        global ushort* out, global const ushort* bias, global const ushort* skip,
+        int width, int height, int channels, int outputs, int mode, int rgb) {
+    const int sg = get_sub_group_id(), lane = get_sub_group_local_id();
+    const int col = rgb ? 0 : get_group_id(0)*128+(sg%4)*32;
+    const int x = rgb ? get_group_id(1)*1024+sg*64 : get_group_id(1)*256+(sg/4)*64;
+    const int y = get_group_id(2);
+    const int up = mode > 0, down = mode < 0;
+    if (x >= width) return;
+    float8 sums[2][8] = {0};
+    const int pitch = 2*channels;
+    for (int tap = 0; tap < 9; ++tap) {
+        // Stride two pads only the right and bottom edges. For nearest
+        // upsampling, the two 32-row loads cover even and odd outputs.
+        const int iy = (y << down) + tap/3 - 1 + down;
+        if ((uint)iy >= (uint)(height << down)) continue;
+        const int dx = tap%3;
+        const int base = (iy >> up) * ((width << down) >> up);
+        global const ushort* line = src+(base + (down && dx==1))*channels;
+        __attribute__((opencl_unroll_hint(1)))
+        for (int i = 0; i < channels; i += 32) {
+            ushort a[2][64];
+            #pragma unroll
+            for (int g=0; g<2; ++g) {
+                int ix = x + g*32 + (down ? dx/2 : dx-1);
+                if (up) ix = x/2 + (dx+g-1 < 0 ? -1 : (dx+g-1)/2);
+                intel_sub_group_2d_block_read_16b_32r16x2c((global void*)line, pitch, width >> up,
+                                                            pitch << down, (int2)(i,ix), a[g]);
+            }
+            #pragma unroll
+            for (int k=0; k<2; ++k) {
+                int8 w[2];
+                #pragma unroll
+                for (int n=0; n<(rgb ? 1 : 2); ++n) {
+                    uint panel[8];
+                    intel_sub_group_2d_block_read_transpose_32b_16r8x1c((global void*)weights,
+                        pitch*9, outputs, pitch*9, (int2)((tap*channels+i)/2+8*k,col+16*n), panel);
+                    w[n] = as_int8(vload8(0,panel));
+                }
+                #pragma unroll
+                for (int m=0; m<8; ++m) {
+                    short8 v = as_short8(vload8(k*4+(m%4),a[m/4]));
+                    #pragma unroll
+                    for (int n=0; n<(rgb ? 1 : 2); ++n)
+                        sums[n][m] = intel_sub_group_bf16_bf16_matrix_mad_k16(v,w[n],sums[n][m]);
+                }
+            }
+        }
+    }
+    // The final RGB layer has three output channels. One subgroup
+    // covers the full channel axis and stores only those three lanes.
+    if (rgb) {
+        if (lane < 3) {
+            const float b = expand_bf(bias[lane]);
+            #pragma unroll
+            for (int m=0; m<8; ++m) {
+                #pragma unroll
+                for (int r=0; r<8; ++r) {
+                    const int px = x+8*m+r;
+                    if (px < width) out[(y*width+px)*3+lane] = bf(round_bf(sums[0][m][r])+b);
+                }
+            }
+        }
+        return;
+    }
+    const int pos = y*width*outputs;
+    #pragma unroll
+    for (int n=0; n<(rgb ? 1 : 2); ++n) {
+        const int c = col+n*16;
+        const float b = expand_bf(bias[c+lane]);
+        #pragma unroll
+        for (int m=0; m<8; ++m) {
+            const int2 xy = (int2)(c,x+m*8);
+            ushort v[8];
+            if (skip)
+                intel_sub_group_2d_block_read_16b_8r16x1c((global void*)(skip+pos),outputs*2,width,outputs*2,xy,v);
+            #pragma unroll
+            for (int r=0; r<8; ++r) {
+                // Restore pixel order and preserve both BF16 rounding points.
+                const float dot = up ? sums[n][(r&1)*4+m/2][(m%2)*4+r/2] : sums[n][m][r];
+                const float f = round_bf(round_bf(dot)+b);
+                v[r] = bf(skip ? f+expand_bf(v[r]) : f);
+            }
+            intel_sub_group_2d_block_write_16b_8r16x1c((global void*)(out+pos),outputs*2,width,outputs*2,xy,v);
+        }
+    }
+}
+
+#define VAE_CONV3(NAME, MODE, RGB) \
+    __attribute__((reqd_work_group_size(256,1,1))) \
+    SG16 kernel void NAME(global const ushort* src, global const ushort* weights, \
+            global ushort* out, global const ushort* bias, global const ushort* skip, \
+            int width, int height, int channels, int outputs) { \
+        vae_conv3(src, weights, out, bias, skip, width, height, channels, outputs, MODE, RGB); \
+    }
+VAE_CONV3(id46_conv3_xmx,  0, 0)
+VAE_CONV3(id46_expand_xmx, 1, 0)
+VAE_CONV3(id46_reduce_xmx,-1, 0)
+VAE_CONV3(id46_rgb_xmx,    0, 1)
+#undef VAE_CONV3
+
 // Reduce per-channel statistics over pixels in 256-row chunks. GroupNorm
 // uses all spatial samples (including across convolution tile boundaries).
 SG16 kernel void id46_spatial(global const ushort* src, global float2* partial, int channels, int count) {
-    int c = get_global_id(0), part = get_group_id(1);
+    const int c = get_global_id(0), part = get_group_id(1);
+    const int col = c-get_sub_group_local_id();
+    const int end = min(256,count-part*256);
     float2 s = (float2)(0);
-    for (int i = 0; i < min(256, count - part*256); ++i) {
-        float x = expand_bf(src[(part * 256 + i) * channels + c]);
-        s += (float2)(x, x*x);
+    // Keep the original accumulation order. The 2D read supplies zeros
+    // for rows past the last pixel in a partial 16-row strip.
+    for (int i=0; i<end; i+=16) {
+        ushort tile[16];
+        intel_sub_group_2d_block_read_16b_16r16x1c((global void*)src,channels*2,count,channels*2,
+                                                   (int2)(col,part*256+i),tile);
+        #pragma unroll
+        for (int j=0; j<16; ++j) {
+            const float v = expand_bf(tile[j]);
+            s += (float2)(v,v*v);
+        }
     }
     partial[part * channels + c] = s;
 }
@@ -512,12 +626,23 @@ SG16 kernel void id46_statistics(global const float2* partial, global float2* st
     }
 }
 
-kernel void id46_group_norm(global const ushort* src, global ushort* dst, global const float2* stats,
-                           global const ushort* gain, global const ushort* bias, int channels, int silu) {
-    int i = get_global_id(0), c = i % channels;
-    float2 s = stats[c / (channels / 32)];
-    float v = round_bf((expand_bf(src[i])-s.x) * s.y * expand_bf(gain[c]) + expand_bf(bias[c]));
-    dst[i] = bf(silu ? v/(1.0f+exp(-v)) : v);
+// VAE group norm uses 32 groups across 128, 256 or 512 channels.
+// Apply the same statistics, gain and bias to eight consecutive pixels.
+__attribute__((reqd_work_group_size(128,1,1)))
+SG16 kernel void id46_group_norm8(global const ushort* src, global ushort* dst, global const float2* stats,
+        global const ushort* gain, global const ushort* bias, int channels, int silu, int count) {
+    const int c = get_group_id(0)*128 + get_local_id(0);
+    const int2 xy = (int2)(c-get_sub_group_local_id(), get_group_id(1)*8);
+    const float2 s = stats[c >> (ctz((uint)channels)-5)];
+    const float g = expand_bf(gain[c]), b = expand_bf(bias[c]);
+    ushort tile[8];
+    intel_sub_group_2d_block_read_16b_8r16x1c((global void*)src,channels*2,count,channels*2,xy,tile);
+    #pragma unroll
+    for (int j=0; j<8; ++j) {
+        const float v = round_bf((expand_bf(tile[j])-s.x)*s.y*g+b);
+        tile[j] = bf(silu ? v/(1.0f+exp(-v)) : v);
+    }
+    intel_sub_group_2d_block_write_16b_8r16x1c((global void*)dst,channels*2,count,channels*2,xy,tile);
 }
 
 kernel void id46_bias(global ushort* dst, global const ushort* bias,
@@ -1293,46 +1418,20 @@ SG16 kernel void id46_rotate_pack_qk(
     id46_write_qk(kv+head*pitch*130,pitch,t,k,b);
 }
 
-// Keep the full attention grid in both modes. Speed uses the Xe2 text
-// kernel's base-2 exponential on centered logits. Quality retains exp().
-static inline void id46_attention_panel(
-    const short8 *q, float8 *result, float8 *running, float8 *total, float8 sq,
-    global const float* scale, int pitch, int t, int rows, int fast, int i8, int head_size,
-    int skip_small, local uint (*keys)[128], local uint (*values)[128]
-) {
-    const int tiles = head_size / 16;
-    const int lane = get_sub_group_local_id();
-    const int key_tiles = i8 ? tiles / 2 : tiles;
-    const float inv_sqrt = head_size == 128 ? 0.08838834765f : 0.0625f;
+// Speed uses the Xe2 base-2 exponential on centered logits. Quality retains exp().
+// The two halves of a 16-query FLUX tile retain independent online
+// softmax state and independent edit masks. A skipped half contributes
+// zero even when its neighbor still needs the value projection.
+static inline short8 attention_probs(float8 score, float8* result, float8* running, float8* total,
+        int t, int rows, int fast, int i8, int head_size, int skip_small, int* live) {
+    const int lane = get_sub_group_local_id(), tiles = head_size / 16;
     float8 maximum = *running, sum = *total;
-    float8 score = (float8)(0);
-    if (i8) {
-        int8 dot = 0;
-        #pragma unroll
-        for (int d=0; d<key_tiles; ++d) {
-            const int8 k = as_int8(intel_sub_group_block_read8(keys[d]));
-            dot = intel_sub_group_i8_i8_matrix_mad_k32(q[d], k, dot);
-        }
-        // Clamping the last 16-wide scale read is safe. The
-        // score mask below discards padded or absent keys.
-        const float sk = skip_small
-            ? as_float(intel_sub_group_block_read((global const uint*)(scale+pitch+min(t,pitch-16))))
-            : scale[pitch+min(t+lane, pitch-1)];
-        score = convert_float8(dot)*(sq*sk);
-    } else {
-        #pragma unroll
-        for (int d=0; d < tiles; ++d) {
-            const int8 k = as_int8(intel_sub_group_block_read8(keys[d]));
-            score = intel_sub_group_bf16_bf16_matrix_mad_k16(q[d], k, score);
-        }
-        score *= inv_sqrt;
-    }
     if (t + 16 > rows)
         score = select(score, (float8)(-INFINITY), (int8)(-(t + lane >= rows)));
-    // The FLUX INT8 and Ideogram BF16 Speed kernels can reduce the
+    // The FLUX INT8 and Ideogram Speed kernels can reduce the
     // eight row comparisons to one subgroup maximum. Keep the vote
     // on the other specializations to avoid extra register pressure.
-    const int reduce_peak = fast && ((head_size == 128 && i8) || (head_size == 256 && !i8));
+    const int reduce_peak = fast && (head_size == 256 || i8);
     int raised;
     if (reduce_peak) {
         const float8 delta = score - maximum;
@@ -1344,8 +1443,10 @@ static inline void id46_attention_panel(
         // to avoid a rounding-sensitive change in the tile mask.
         const float margin = 1.e-4f;
         if (skip_small && (peak < -6.f - margin || (peak <= -6.f + margin &&
-                !sub_group_ballot(any(score > maximum - 6.f) != 0).x)))
-            return;
+                !sub_group_ballot(any(score > maximum - 6.f) != 0).x))) {
+            *live = 0;
+            return (short8)0;
+        }
         raised = peak > 0.f;
     } else {
         raised = sub_group_ballot(any(score > maximum) != 0).x != 0u;
@@ -1366,13 +1467,77 @@ static inline void id46_attention_panel(
     const float8 p = fast ? native_exp2((score - maximum)*1.4426950408889634f) : exp(score - maximum);
     sum += p;
     const short8 prob = as_short8(intel_convert_bfloat168_as_ushort8(p));
+    *running = maximum;
+    *total = sum;
+    return prob;
+}
+
+static inline void id46_attention_panel(
+    const short8 *q, float8 *result, float8 *running, float8 *total, float8 sq,
+    global const float* scale, int pitch, int t, int rows, int fast, int i8, int head_size,
+    local uint (*keys)[128], local uint (*values)[128]
+) {
+    const int tiles = head_size / 16;
+    const int lane = get_sub_group_local_id();
+    const int key_tiles = i8 ? tiles / 2 : tiles;
+    const float inv_sqrt = head_size == 128 ? 0.08838834765f : 0.0625f;
+    float8 score = (float8)(0);
+    if (i8) {
+        int8 dot = 0;
+        #pragma unroll
+        for (int d=0; d<key_tiles; ++d) {
+            const int8 k = as_int8(intel_sub_group_block_read8(keys[d]));
+            dot = intel_sub_group_i8_i8_matrix_mad_k32(q[d], k, dot);
+        }
+        // Clamping the last 16-wide scale read is safe. The
+        // score mask below discards padded or absent keys.
+        const float sk = scale[pitch+min(t+lane, pitch-1)];
+        score = convert_float8(dot)*(sq*sk);
+    } else {
+        #pragma unroll
+        for (int d=0; d < tiles; ++d) {
+            const int8 k = as_int8(intel_sub_group_block_read8(keys[d]));
+            score = intel_sub_group_bf16_bf16_matrix_mad_k16(q[d], k, score);
+        }
+        score *= inv_sqrt;
+    }
+    int live = 1;
+    const short8 prob = attention_probs(score, result, running, total, t, rows, fast, i8, head_size,
+                                       0, &live);
     #pragma unroll
     for (int d = 0; d < tiles; ++d) {
         const int8 v = as_int8(intel_sub_group_block_read8(values[d]));
         result[d] = intel_sub_group_bf16_bf16_matrix_mad_k16(prob, v, result[d]);
     }
-    *running = maximum;
-    *total = sum;
+}
+
+// Project two 8x128 query tiles against the same 16 keys. One SLM
+// read supplies both DPAS chains. Apply the same pairing to BF16 V.
+static inline void flux_joint_panel(short8 q[2][16], float8 result[2][16],
+        float8* maximum, float8* sum, float8* sq, global const float* scale,
+        int pitch, int t, int rows, int skip_small, local uint (*keys)[128], local uint (*values)[128]) {
+    const int lane = get_sub_group_local_id();
+    const float sk = scale[pitch + min(t+lane,pitch-1)];
+    int8 dot[2] = {0};
+    #pragma unroll
+    for (int d=0; d<4; ++d) {
+        const int8 k = as_int8(intel_sub_group_block_read8(keys[d]));
+        dot[0] = intel_sub_group_i8_i8_matrix_mad_k32(q[0][d], k, dot[0]);
+        dot[1] = intel_sub_group_i8_i8_matrix_mad_k32(q[1][d], k, dot[1]);
+    }
+    short8 prob[2];
+    int live[2] = {1,1};
+    #pragma unroll
+    for (int u=0; u<2; ++u)
+        prob[u] = attention_probs(convert_float8(dot[u])*(sq[u]*sk), result[u], maximum+u, sum+u,
+                                  t, rows, 1, 1, 128, skip_small, live+u);
+    if (!(live[0] | live[1])) return;
+    #pragma unroll
+    for (int d=0; d<8; ++d) {
+        const int8 v = as_int8(intel_sub_group_block_read8(values[d]));
+        result[0][d] = intel_sub_group_bf16_bf16_matrix_mad_k16(prob[0], v, result[0][d]);
+        result[1][d] = intel_sub_group_bf16_bf16_matrix_mad_k16(prob[1], v, result[1][d]);
+    }
 }
 
 static inline void id46_attention_tiles(
@@ -1420,9 +1585,9 @@ static inline void id46_attention_tiles(
         sum[u] = (float8)(0);
     }
     // Each subgroup stages one 16x16 V tile. Use two panels for Ideogram
-    // BF16 Speed and four for the narrower FLUX heads. The online softmax
+    // Speed and four for the narrower FLUX heads. The online softmax
     // still visits keys in groups of 16 in the original order.
-    const int panels = head_size == 128 ? 4 : (fast && !i8 ? 2 : 1);
+    const int panels = head_size == 128 ? 4 : (fast ? 2 : 1);
     const int stride = panels * tiles;
     const int channel = sg % tiles;
     const int row = (sg / tiles) * 16;
@@ -1476,12 +1641,12 @@ static inline void id46_attention_tiles(
         for (int panel = 0; panel < panels; ++panel) {
             const int t = base + 16 * panel;
             const int offset = bank * stride + panel * tiles;
-            #pragma unroll
-            for (int u = 0; u < batch; ++u) {
-                id46_attention_panel(q[u], result[u], &maximum[u], &sum[u], sq[u], scale,
-                                      pitch, t, rows, fast, i8, head_size, skip_small,
-                                      keys+offset, values+offset);
-            }
+            if (batch == 2)
+                flux_joint_panel(q, result, maximum, sum, sq, scale, pitch, t, rows, skip_small,
+                                 keys+offset, values+offset);
+            else
+                id46_attention_panel(q[0], result[0], maximum, sum, sq[0], scale, pitch, t, rows,
+                                     fast, i8, head_size, keys+offset, values+offset);
         }
     }
     #pragma unroll
@@ -1519,13 +1684,13 @@ SG16 kernel void id46_attention_speed(
     id46_attention_tiles(qkv, out, rows, 1, 0, 0, D, 256, 0, keys[0], values[0]);
 }
 
-__attribute__((reqd_work_group_size(256,1,1)))
+__attribute__((reqd_work_group_size(512,1,1)))
 SG16 kernel void id46_attention_i8(
     global const ushort* qkv, global ushort* out, int rows, global const uint* packed
 ) {
     // Each subgroup writes a contiguous 16x8 dword panel in DPAS lane order.
-    local uint keys[2][16][128] __attribute__((aligned(64)));
-    local uint values[2][16][128] __attribute__((aligned(64)));
+    local uint keys[2][32][128] __attribute__((aligned(64)));
+    local uint values[2][32][128] __attribute__((aligned(64)));
     id46_attention_tiles(qkv, out, rows, 1, 1, packed, D, 256, 0, keys[0], values[0]);
 }
 

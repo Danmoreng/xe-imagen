@@ -25,9 +25,9 @@
 <text x="905" y="335" font-size="21" fill="#a5baff" font-weight="700" text-anchor="end">28.4%</text>
 <text x="1080" y="335" font-size="20" fill="#a5baff" font-weight="600" text-anchor="end">0.9634</text>
 <text x="60" y="379" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="start">Speed</text>
-<rect x="328" y="363" width="169" height="16" rx="4" fill="#51e1c7"/>
-<text x="688" y="379" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">25.05 s</text>
-<text x="905" y="379" font-size="21" fill="#51e1c7" font-weight="700" text-anchor="end">51.1%</text>
+<rect x="328" y="363" width="163" height="16" rx="4" fill="#51e1c7"/>
+<text x="688" y="379" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">24.04 s</text>
+<text x="905" y="379" font-size="21" fill="#51e1c7" font-weight="700" text-anchor="end">53.0%</text>
 <text x="1080" y="379" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="end">0.9293</text>
 <path d="M40 407H1080" stroke="#304050"/>
 <text x="40" y="453" font-size="23" fill="#f3f6fb" font-weight="700" text-anchor="start">FLUX.3 Image Klein</text>
@@ -43,9 +43,9 @@
 <text x="905" y="541" font-size="21" fill="#a5baff" font-weight="700" text-anchor="end">29.5%</text>
 <text x="1080" y="541" font-size="20" fill="#a5baff" font-weight="600" text-anchor="end">0.9936</text>
 <text x="60" y="585" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="start">Speed</text>
-<rect x="328" y="569" width="120" height="16" rx="4" fill="#51e1c7"/>
-<text x="688" y="585" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">17.78 s</text>
-<text x="905" y="585" font-size="21" fill="#51e1c7" font-weight="700" text-anchor="end">50.4%</text>
+<rect x="328" y="569" width="107" height="16" rx="4" fill="#51e1c7"/>
+<text x="688" y="585" font-size="20" fill="#f3f6fb" font-weight="400" text-anchor="start">15.85 s</text>
+<text x="905" y="585" font-size="21" fill="#51e1c7" font-weight="700" text-anchor="end">55.7%</text>
 <text x="1080" y="585" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="end">0.9864</text>
 <path d="M40 613H1080" stroke="#304050"/>
 <text x="40" y="649" font-size="19" fill="#bbc9d8" font-weight="400" text-anchor="start">Speed measured 15 Dec 2026 · Quality and ComfyUI measured 14 Dec 2026</text>

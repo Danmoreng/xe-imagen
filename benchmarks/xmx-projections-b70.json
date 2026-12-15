@@ -1,0 +1,557 @@
+{
+  "date": "2026-12-15",
+  "device": "Intel Arc Pro B70",
+  "baseline_revision": "806447d",
+  "binary_sha256": {
+    "control": "e241da192584b2d29b173927ea1d083fad2bc6e479efaa710f0a3ff6a9dd532d",
+    "candidate": "9aef0b3b0c4334d870da1438b51c37023c7a5e80136a46bbe216e3c34022e5c7",
+    "final": "b0736043de85eaba152550b1c42254822577cbc646ae72b4155481c559bf40bb"
+  },
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "sampler": "euler",
+  "cfg": 1,
+  "denoise": 1,
+  "profile": "speed",
+  "timing": "Fresh processes and warm OS file cache, including setup through PNG. Null control means no new timing for the old binary. ComfyUI references from 14 December. See speed-kernels-b70.json for edit prompts and source digests.",
+  "results": [
+    {
+      "model": "ideogram",
+      "name": "canal",
+      "width": 1920,
+      "height": 1280,
+      "seed": 25167,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "1db7c7f71daf568ff59dae1808c0551d17459d4e12af75b5aa77098b2047ea73",
+      "control": {
+        "seconds": 25.117051,
+        "sampling_ms": 22331.13939,
+        "load_ms": 540.311133,
+        "encoder_ms": 552.094774,
+        "decode_ms": 1332.038837
+      },
+      "candidate": {
+        "seconds": 24.085205,
+        "sampling_ms": 22346.97773,
+        "load_ms": 425.725621,
+        "encoder_ms": 470.57973,
+        "decode_ms": 492.989917
+      },
+      "comfy_seconds": 51.1561802,
+      "comfy_ssim": 0.859801477908,
+      "comfy_rgb_sha256": "99062a59d2ca0f9a572c3d43cb89248ba5386f88260ff2ce03e203fd04ee3ff7",
+      "native_rgb_sha256": "0921c89612f28d85a7c69b99cd5e9c15c5c88c4bb7c0c4ed9867c002512d94f8",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "radio",
+      "width": 1920,
+      "height": 1280,
+      "seed": 140703,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "8ae16ce1bcba23322ede4e180f5f610c70c9603a87926a2aa553c1291f382293",
+      "control": {
+        "seconds": 25.006073,
+        "sampling_ms": 22192.72513,
+        "load_ms": 554.762651,
+        "encoder_ms": 564.450484,
+        "decode_ms": 1328.793951
+      },
+      "candidate": {
+        "seconds": 23.991185,
+        "sampling_ms": 22184.60401,
+        "load_ms": 417.406125,
+        "encoder_ms": 510.361453,
+        "decode_ms": 491.800161
+      },
+      "comfy_seconds": 51.4019689,
+      "comfy_ssim": 0.985684765967,
+      "comfy_rgb_sha256": "1fc80399ea810fa5d78ab2cf7a26b373ee344783d233efe5d44c7ad0c18507da",
+      "native_rgb_sha256": "ab6d42f79252f7952ac664306df3cf8fdc4584508491fd1cb95063bf5fc69f14",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "cliffs",
+      "width": 1920,
+      "height": 1280,
+      "seed": 702988,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "542d58f599d12c4c06f32a4d1734dcf491ed9731af5eb503a98e7b8b1f0aedbb",
+      "control": null,
+      "candidate": {
+        "seconds": 24.044414,
+        "sampling_ms": 22253.57823,
+        "load_ms": 449.277946,
+        "encoder_ms": 491.469777,
+        "decode_ms": 494.295982
+      },
+      "comfy_seconds": 51.1055026,
+      "comfy_ssim": 0.98292090182,
+      "comfy_rgb_sha256": "05163501f50df6429e8aaf7aa97fc4db2dbf668dbca0029bbf9d9d9b02c3b184",
+      "native_rgb_sha256": "dd45451daf141fc41312918d745fb6267da9fa84590e5f9e0406395d4d079366",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "terraces",
+      "width": 1920,
+      "height": 1280,
+      "seed": 410593,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "1d02c24794f982b5e7c22a797a8439d625daa8d37806193b55e1d27fc1e666b2",
+      "control": null,
+      "candidate": {
+        "seconds": 24.021123,
+        "sampling_ms": 22281.2044,
+        "load_ms": 420.547982,
+        "encoder_ms": 476.545347,
+        "decode_ms": 494.329588
+      },
+      "comfy_seconds": 51.1285703,
+      "comfy_ssim": 0.933064204651,
+      "comfy_rgb_sha256": "45f0608252a54ea939cadd8bc1c064e2ee8a63cd4b6f9c8e6717b11a7c4d1259",
+      "native_rgb_sha256": "93ecd0152ee9adf8b9f6d4449c8a494326ce65abe68988750cf5b5a26af7f7cd",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "forest",
+      "width": 1920,
+      "height": 1280,
+      "seed": 215302,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "eff3a914fa7e040971ad134c999aa1933be9e13ae81cbde183ce8a44e500e1ee",
+      "control": null,
+      "candidate": {
+        "seconds": 24.054572,
+        "sampling_ms": 22306.33139,
+        "load_ms": 423.462698,
+        "encoder_ms": 477.499163,
+        "decode_ms": 494.883705
+      },
+      "comfy_seconds": 51.0995095,
+      "comfy_ssim": 0.98472729097,
+      "comfy_rgb_sha256": "9383cbc547892df76b03b615ebf1ba8ef4fd26d04c0e8c4b485d9a2507d004bc",
+      "native_rgb_sha256": "e6b070c96ccb5a8b8e62913920cc0862ceb10b207f26ab7a29b81b42d16c6f59",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "ferry",
+      "width": 1280,
+      "height": 1920,
+      "seed": 284192,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "15fedc8194021ae9aa5bf28e1b7868138462fe556dfcfa77d865bf153a43850e",
+      "control": null,
+      "candidate": {
+        "seconds": 24.096558,
+        "sampling_ms": 22298.3936,
+        "load_ms": 439.142241,
+        "encoder_ms": 497.324912,
+        "decode_ms": 501.127966
+      },
+      "comfy_seconds": 51.2597398,
+      "comfy_ssim": 0.965468986647,
+      "comfy_rgb_sha256": "16d1f4fb643699f5e659d1c4d3a5976d6e2b0b5dfaf0b43c6438a586c0a2946d",
+      "native_rgb_sha256": "5d3a0e8b65c57632c00a4f5d19f5dd12ad9e2984a2785dc9a5619793559dd33e",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "summit",
+      "width": 1280,
+      "height": 1920,
+      "seed": 781923,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "4959df23366f2a9ec1b120d7f33dcbef82013eff68f5d4734b3b80f6fd182602",
+      "control": {
+        "seconds": 25.048312,
+        "sampling_ms": 22268.15895,
+        "load_ms": 536.169815,
+        "encoder_ms": 557.380187,
+        "decode_ms": 1329.201171
+      },
+      "candidate": {
+        "seconds": 23.973716,
+        "sampling_ms": 22235.87695,
+        "load_ms": 417.16246,
+        "encoder_ms": 474.480313,
+        "decode_ms": 500.445206
+      },
+      "comfy_seconds": 51.0812507,
+      "comfy_ssim": 0.793681041275,
+      "comfy_rgb_sha256": "0a309936f15c6aae3ba9160b394a92abf4694003e63f34264f6c2cfa4494a1dd",
+      "native_rgb_sha256": "f61bc390c9283be08ceccbd7d348352f0f98e5174b016c61e7486e58cccad33c",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "canal",
+      "width": 1920,
+      "height": 1280,
+      "seed": 25167,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "1db7c7f71daf568ff59dae1808c0551d17459d4e12af75b5aa77098b2047ea73",
+      "control": {
+        "seconds": 17.718831,
+        "sampling_ms": 15147.3,
+        "load_ms": 867.807,
+        "encoder_ms": 94.1815,
+        "decode_ms": 1352.42
+      },
+      "candidate": {
+        "seconds": 15.854083,
+        "sampling_ms": 14274.2,
+        "load_ms": 723.765,
+        "encoder_ms": 94.2457,
+        "decode_ms": 505.026
+      },
+      "comfy_seconds": 35.8704784,
+      "comfy_ssim": 0.986369558464,
+      "comfy_rgb_sha256": "6177e5bd1be262372daca630f506ad019cb24b6bfdc8b558afbf066edf037d8f",
+      "native_rgb_sha256": "c9595ac1a80f4a935381c1459a418e9268b1badc05db68512f7f9e4099349ee0",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "radio",
+      "width": 1920,
+      "height": 1280,
+      "seed": 140703,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "8ae16ce1bcba23322ede4e180f5f610c70c9603a87926a2aa553c1291f382293",
+      "control": {
+        "seconds": 17.557877,
+        "sampling_ms": 14992.7,
+        "load_ms": 866.772,
+        "encoder_ms": 94.2463,
+        "decode_ms": 1341.09
+      },
+      "candidate": {
+        "seconds": 15.791787,
+        "sampling_ms": 14192.9,
+        "load_ms": 741.439,
+        "encoder_ms": 94.9309,
+        "decode_ms": 498.002
+      },
+      "comfy_seconds": 35.8841615,
+      "comfy_ssim": 0.974439548288,
+      "comfy_rgb_sha256": "18030e773f3ae7dd03ba9cda1be05886d6388762bced73a1c195d7f1899cce68",
+      "native_rgb_sha256": "3f1e2d0b535a21e3600699a8ffd9f79c08b3cda88bdc1376cbee6c904b43361a",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "cliffs",
+      "width": 1920,
+      "height": 1280,
+      "seed": 702988,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "542d58f599d12c4c06f32a4d1734dcf491ed9731af5eb503a98e7b8b1f0aedbb",
+      "control": null,
+      "candidate": {
+        "seconds": 15.850871,
+        "sampling_ms": 14265,
+        "load_ms": 731.148,
+        "encoder_ms": 94.1866,
+        "decode_ms": 504.397
+      },
+      "comfy_seconds": 35.8170394,
+      "comfy_ssim": 0.991600556407,
+      "comfy_rgb_sha256": "fb4f5da76fa07385e27128efeea720a8c2960016212234e24ee4355f53a30b23",
+      "native_rgb_sha256": "f53d845f83b751e40cc81f72656ddd9a8d8091bfc0a4875f9172d5719864fee2",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "terraces",
+      "width": 1920,
+      "height": 1280,
+      "seed": 410593,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "1d02c24794f982b5e7c22a797a8439d625daa8d37806193b55e1d27fc1e666b2",
+      "control": null,
+      "candidate": {
+        "seconds": 15.859354,
+        "sampling_ms": 14267.4,
+        "load_ms": 732.052,
+        "encoder_ms": 94.8352,
+        "decode_ms": 504.845
+      },
+      "comfy_seconds": 35.7717898,
+      "comfy_ssim": 0.982986934554,
+      "comfy_rgb_sha256": "50ca37518f64341a6f7d749049a675016ff6be04d344195b054cb239e5586a05",
+      "native_rgb_sha256": "ed4908b2b4e707ee780b66b023d1d77287b672ae0b3970bc38afe8a6233ba2b3",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "forest",
+      "width": 1920,
+      "height": 1280,
+      "seed": 215302,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "eff3a914fa7e040971ad134c999aa1933be9e13ae81cbde183ce8a44e500e1ee",
+      "control": null,
+      "candidate": {
+        "seconds": 15.897568,
+        "sampling_ms": 14304.2,
+        "load_ms": 734.345,
+        "encoder_ms": 94.2184,
+        "decode_ms": 506.431
+      },
+      "comfy_seconds": 35.797023,
+      "comfy_ssim": 0.993440914978,
+      "comfy_rgb_sha256": "0efe4b9763722a6f7387b31383d346e366b27322a9b7ce340b019818d0e4b82a",
+      "native_rgb_sha256": "cbb1a6eeb030a2722bfc55b76bc20d6b5d718a92ab52a13f1fa2ad7c2e908038",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "ferry",
+      "width": 1280,
+      "height": 1920,
+      "seed": 284192,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "15fedc8194021ae9aa5bf28e1b7868138462fe556dfcfa77d865bf153a43850e",
+      "control": null,
+      "candidate": {
+        "seconds": 15.879813,
+        "sampling_ms": 14283.5,
+        "load_ms": 732.514,
+        "encoder_ms": 94.3099,
+        "decode_ms": 513.029
+      },
+      "comfy_seconds": 35.757285,
+      "comfy_ssim": 0.98100086526,
+      "comfy_rgb_sha256": "5c4a0bf2e4453187791c636ea908291fbb36596d634cefb32af45e82a7a27760",
+      "native_rgb_sha256": "d3d2bb4a5e2cadd1edb24fb780e228bdfb32c32e5d8b4acd84412ef083a20876",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "summit",
+      "width": 1280,
+      "height": 1920,
+      "seed": 781923,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "4959df23366f2a9ec1b120d7f33dcbef82013eff68f5d4734b3b80f6fd182602",
+      "control": {
+        "seconds": 17.628753,
+        "sampling_ms": 15065.7,
+        "load_ms": 863.756,
+        "encoder_ms": 94.1633,
+        "decode_ms": 1347.7
+      },
+      "candidate": {
+        "seconds": 15.834436,
+        "sampling_ms": 14229.7,
+        "load_ms": 741.351,
+        "encoder_ms": 94.1199,
+        "decode_ms": 509.086
+      },
+      "comfy_seconds": 35.8078128,
+      "comfy_ssim": 0.99461741329,
+      "comfy_rgb_sha256": "d78c5c06b2a181bb23088ec608be9c8117482305bbab3961090884ebf79c7e43",
+      "native_rgb_sha256": "fe0966e9d25b38486e9c64553e21697586f065aaa176a1ea66be3b5d8ba85b59",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "fullcoat",
+      "width": 1280,
+      "height": 1920,
+      "seed": 952881,
+      "steps": 16,
+      "scheduler": "simple",
+      "reference_rows": 9600,
+      "noise_sha256": "95a6ebfcd27e0dea2065645394d2accb660beeac4ac9d454a3cb71d6ef5e058b",
+      "control": {
+        "seconds": 16.80864,
+        "sampling_ms": 13507.6,
+        "load_ms": 898.923,
+        "encoder_ms": 813.401,
+        "decode_ms": 1300.99
+      },
+      "candidate": {
+        "seconds": 14.814188,
+        "sampling_ms": 12896.1,
+        "load_ms": 734.548,
+        "encoder_ms": 428.925,
+        "decode_ms": 463.946
+      },
+      "comfy_seconds": 77.09902237200004,
+      "comfy_ssim": 0.964702981554,
+      "comfy_rgb_sha256": "c4aea831baaf20fe9fb0a7ada97ec4c01c42bbbe38bdeabd38590b7fa936e668",
+      "native_rgb_sha256": "38f4c4a1104fd057379ca5fd60b794794dc369a1ec6b877a4659777072164c19",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "snow",
+      "width": 1920,
+      "height": 1280,
+      "seed": 321096,
+      "steps": 16,
+      "scheduler": "simple",
+      "reference_rows": 9600,
+      "noise_sha256": "66d0dd72fc55825253eb78bbbdf42a418c968b8bdbbd9a7312ea26f00ed9ad0c",
+      "control": {
+        "seconds": 16.91317,
+        "sampling_ms": 13625.4,
+        "load_ms": 867.658,
+        "encoder_ms": 819.239,
+        "decode_ms": 1309
+      },
+      "candidate": {
+        "seconds": 14.987443,
+        "sampling_ms": 13077.4,
+        "load_ms": 723.47,
+        "encoder_ms": 430.031,
+        "decode_ms": 460.131
+      },
+      "comfy_seconds": 77.22839254100109,
+      "comfy_ssim": 0.952740357268,
+      "comfy_rgb_sha256": "f75d92914cdef2261f67b8a2ea317a71f7691651b4384865b7ef721dfb1645cb",
+      "native_rgb_sha256": "b0e9a0a1a3212e6a6451b31b1633328494b68afb1a11ee09fb9ea1151b226d40",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "portrait",
+      "width": 1280,
+      "height": 1920,
+      "seed": 602912,
+      "steps": 16,
+      "scheduler": "simple",
+      "reference_rows": 9600,
+      "noise_sha256": "1916780d02f6fdf5d184f0de1f5bc9e527e85f9d7de19f283b1c8d8809ce315c",
+      "control": {
+        "seconds": 16.755246,
+        "sampling_ms": 13481.3,
+        "load_ms": 881.799,
+        "encoder_ms": 797.787,
+        "decode_ms": 1305.87
+      },
+      "candidate": {
+        "seconds": 14.868102,
+        "sampling_ms": 12937.8,
+        "load_ms": 754.939,
+        "encoder_ms": 417.311,
+        "decode_ms": 468.301
+      },
+      "comfy_seconds": 76.78297338699485,
+      "comfy_ssim": 0.960372462847,
+      "comfy_rgb_sha256": "a1f43f9407666f4c00eb3cf6e460be6d3e49bcc40b4a37672b668b79bb86c7ee",
+      "native_rgb_sha256": "2ae53199f118726007f3ddababbd992b71308d2c34b087ad0eb07f506e495fdc",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "travel",
+      "width": 1920,
+      "height": 1280,
+      "seed": 116258,
+      "steps": 16,
+      "scheduler": "simple",
+      "reference_rows": 6496,
+      "noise_sha256": "9cbd60a65d14831d4bbcdebecbdd98108011cc5723c0acb4d14b808c6e2075e0",
+      "control": null,
+      "candidate": {
+        "seconds": 16.964809,
+        "sampling_ms": 15143.2,
+        "load_ms": 769.643,
+        "encoder_ms": 292.752,
+        "decode_ms": 460.883
+      },
+      "comfy_seconds": 63.20957848499529,
+      "comfy_ssim": 0.967043606618,
+      "comfy_rgb_sha256": "827ea767165af1f7a6d01e45b87637e146938c1045595afe13a59b45cdd25d67",
+      "native_rgb_sha256": "34df7b34077e48d924483aa5ba1917cd55f43ed7bd5c8f544e10e4bdce809c95",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "wash",
+      "width": 1280,
+      "height": 1920,
+      "seed": 93171,
+      "steps": 16,
+      "scheduler": "simple",
+      "reference_rows": 4800,
+      "noise_sha256": "ad9d0c5d5c8456e7f984f847e86db9e2f0c08c1c18ca200762b62ee472e650eb",
+      "control": null,
+      "candidate": {
+        "seconds": 14.977833,
+        "sampling_ms": 13272.1,
+        "load_ms": 727.892,
+        "encoder_ms": 234.189,
+        "decode_ms": 471.724
+      },
+      "comfy_seconds": 55.832861032002256,
+      "comfy_ssim": 0.963354123108,
+      "comfy_rgb_sha256": "b25669dae06133774e1849adbd212a8d108717808d6976dcc11f5b694069bd44",
+      "native_rgb_sha256": "6fdcc8168812ef28ba2400be12bc4fe552d662373f520112ec98ce62fa0b0021",
+      "native_ssim": 1
+    }
+  ],
+  "long_sequence": {
+    "model": "ideogram",
+    "prompt": "Transform the supplied watercolor of the Venetian canal into a quiet winter scene at blue hour. Keep the layout, bridge, boat, poles, shutters, people and red umbrella in the same positions. Add a thin layer of snow to every roof and the top of the bridge, with a few soft falling snowflakes in the air. Warm yellow lamps and lit windows reflect in the deep blue water. Preserve the handmade watercolor washes, granulated pigment and irregular exposed paper edges. The canal remains open water. No text.",
+    "width": 1920,
+    "height": 1280,
+    "sampler": "euler",
+    "steps": 12,
+    "scheduler": "ideogram4",
+    "seed": 321096,
+    "cfg": 1,
+    "denoise": 1,
+    "reference_rows": 7200,
+    "reference_png_sha256": [
+      "69696f4fbd102a39dc8935ed42e74997311a98b8923c3640e665cf4a9e4cb337",
+      "7c04efb5e707a3268efe540e3614032733c1d74d0456415d4282b5af39caf046",
+      "74093dd557309b84a162acba3fc2b95362f8e670c5f20cf381117f273f8aac5a"
+    ],
+    "noise_sha256": "66d0dd72fc55825253eb78bbbdf42a418c968b8bdbbd9a7312ea26f00ed9ad0c",
+    "rgb_sha256": "ef27f3d5119f84a7d0c01f9a50ce45d51e2de7b75067cd27c7fe476cd14f7c46",
+    "native_ssim": 1,
+    "candidate_sampling_ms": 44437.54942,
+    "final_sampling_ms": 42486.11565
+  },
+  "final_checks": [
+    {
+      "model": "ideogram",
+      "name": "radio",
+      "rgb_sha256": "ab6d42f79252f7952ac664306df3cf8fdc4584508491fd1cb95063bf5fc69f14",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "radio",
+      "rgb_sha256": "3f1e2d0b535a21e3600699a8ffd9f79c08b3cda88bdc1376cbee6c904b43361a",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "fullcoat",
+      "rgb_sha256": "38f4c4a1104fd057379ca5fd60b794794dc369a1ec6b877a4659777072164c19",
+      "native_ssim": 1
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 On 14 December 2026 we rendered seven plain prompts with Ideogram 4.6 Dev and FLUX.3 Image Klein. Each scene uses the same dimensions, seed and initial noise across both models. Each XE Imagen result has a ComfyUI reference made with the same model, prompt tokens, schedule and initial noise. The models use different text encoders and sampling defaults.
 
-[15 December Speed kernel update](SPEED-KERNELS.md) · [Image pairs](../README.md#seven-scenes-in-two-models) · [Workload](showcase.json) · [Measurements and hashes](showcase-b70.json) · [Earlier warm runs](README.md)
+[15 December Speed kernel update](XMX-PROJECTIONS.md) · [Image pairs](../README.md#seven-scenes-in-two-models) · [Workload](showcase.json) · [Measurements and hashes](showcase-b70.json) · [Earlier warm runs](README.md)
 
 ![Mean elapsed seconds, time saved and SSIM](../docs/assets/showcase-time.svg)
 

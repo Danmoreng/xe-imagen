@@ -2,7 +2,7 @@
 
 The experimental inference path targets the distilled INT8 ConvRot checkpoint on Intel Arc Pro B70. Follow the [quick start](QUICKSTART.md#optional-flux3-image-klein) to install the two additional files and the [manifest](../tools/imagegen/flux3-int8.json). Model files are separate downloads under the provider's terms.
 
-See the [Speed kernel comparison](../benchmarks/SPEED-KERNELS.md) for the latest results and [seven shared scenes](../benchmarks/SHOWCASE.md) for full prompts and matching Ideogram renders.
+See the [Speed kernel comparison](../benchmarks/XMX-PROJECTIONS.md) for the latest results and [seven shared scenes](../benchmarks/SHOWCASE.md) for full prompts and matching Ideogram renders.
 
 ## Generate
 

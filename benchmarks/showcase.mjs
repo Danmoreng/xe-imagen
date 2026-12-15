@@ -91,7 +91,9 @@ timeFigure()
 
 // The later run kept every RGB pixel. Reuse the original SSIM plot only
 // after checking each input, output and baseline against the paired data.
-const current = json('speed-kernels-b70.json')
+const previous = json('speed-kernels-b70.json')
+const current = json('xmx-projections-b70.json')
+assert.equal(current.binary_sha256.control, previous.binary_sha256.candidate)
 const speed = {}
 for (const model of Object.keys(models)) {
   const cases = current.results.filter(r => r.model === model && !r.reference_rows)

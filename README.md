@@ -27,7 +27,7 @@ Both models support **Quality** and **Speed**, image editing and generation up t
 
 ## Performance on the B70
 
-In the [15 December Speed tests](benchmarks/SPEED-KERNELS.md), **Ideogram 4.6 Dev** averaged **25.05 s** against 51.18 s in ComfyUI (2.04×). **FLUX.3 Image Klein** averaged **17.78 s** against 35.82 s in ComfyUI (2.01×). All seven images per model matched the previous Speed output pixel for pixel.
+In the [15 December Speed tests](benchmarks/XMX-PROJECTIONS.md), **Ideogram 4.6 Dev** averaged **24.04 s** against 51.18 s in ComfyUI (2.13×). **FLUX.3 Image Klein** averaged **15.85 s** against 35.82 s in ComfyUI (2.26×). All seven images per model matched the previous Speed output pixel for pixel.
 
 The Speed timings below use the new kernels. The Quality and ComfyUI measurements are from 14 December.
 
@@ -41,11 +41,11 @@ Each score compares the original PNG with **ComfyUI running the same model**. A 
 
 **A note on the watercolor.** Two Ideogram runs in ComfyUI with the same caption, seed, noise and schedule scored **0.8605** against each other. Each XE Imagen profile reproduced its own pixels exactly in that check. See the [repeat measurements](benchmarks/SHOWCASE.md#repeat-measurements).
 
-[Current Speed timings](benchmarks/SPEED-KERNELS.md) · [Original comparison and prompts](benchmarks/SHOWCASE.md) · [Speed data](benchmarks/speed-kernels-b70.json) · [Original data](benchmarks/showcase-b70.json) · [Reproduce the benchmark](benchmarks/SHOWCASE.md#reproduce-the-benchmark)
+[Current Speed timings](benchmarks/XMX-PROJECTIONS.md) · [Original comparison and prompts](benchmarks/SHOWCASE.md) · [Speed data](benchmarks/xmx-projections-b70.json) · [Original data](benchmarks/showcase-b70.json) · [Reproduce the benchmark](benchmarks/SHOWCASE.md#reproduce-the-benchmark)
 
 ### Editing and caching
 
-- **FLUX.3** averaged **16.82 s** in Speed against **77.04 s** in ComfyUI for three [full-resolution reference edits](benchmarks/SPEED-KERNELS.md#all-scenes), with mean RGB SSIM **0.9593**. All five edits, including two multi-reference cases, matched the previous Speed output pixel for pixel.
+- **FLUX.3** averaged **14.89 s** in Speed against **77.04 s** in ComfyUI for three [full-resolution reference edits](benchmarks/XMX-PROJECTIONS.md#all-scenes), with mean RGB SSIM **0.9593**. All five edits, including two multi-reference cases, matched the previous Speed output pixel for pixel.
 - **Ideogram** averaged **6.24 s** with the optional Balanced cache and **7.88 s** with caching off in a separate [five-image warm run](benchmarks/README.md#shared-speed-attention-update) at smaller sizes. Mean SSIM against ComfyUI was **0.9546** and **0.9613**, respectively. The cache defaults to off.
 
 See the [earlier warm benchmarks](benchmarks/README.md), [4096 × 4096 tests](benchmarks/README.md#speed-with-int8-attention) and [experimental INT8 V measurements](docs/IMAGEGEN-EXPERIMENT.md#experimental-int8-values) for other workloads.

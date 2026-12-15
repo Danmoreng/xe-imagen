@@ -17,6 +17,127 @@ void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+// The first eight queries must omit the second key panel for edits,
+// while the other eight require it. Dense attention retains both panels.
+void flux_paired_mask(Device& gpu) {
+    constexpr int n = 32, d = 3072;
+    auto& rt = gpu.l0_;
+    std::vector<uint32_t> packed(n*66, std::bit_cast<uint32_t>(1.f));
+    std::vector<uint16_t> qkv(3*n*d), result(n*d);
+    for (int i=0; i<n; ++i) {
+        std::fill_n(packed.data()+i*32,32,i%16 < 8 ? 0xffffffffu : 0x01010101u);
+        std::fill_n(packed.data()+(n+i)*32,32,i < 16 ? 0u : 0x01010101u);
+        std::fill_n(qkv.data()+(3*i+2)*d,128,f32_to_bf16_rn(i < 16 ? 1.f : 1024.f));
+    }
+    L0Runtime::DmaUnwindGuard drain(rt);
+    rt.h2d(gpu.h,packed.data(),packed.size()*4);
+    rt.h2d(gpu.qkv,qkv.data(),qkv.size()*2);
+    for (bool edit : {false,true}) {
+        auto k = rt.get_kernel(gpu.image,edit ? "flux3_attention_i8" : "flux3_attention_i8_dense");
+        rt.launch(k,1,1,1,512,1,1,gpu.qkv,gpu.a,n,gpu.h);
+        rt.d2h(result.data(),gpu.a,result.size()*2);
+        rt.sync();
+        for (int i=0; i<n; ++i) {
+            for (int j=0; j<128; ++j) {
+                const auto y = result[i*d+j];
+                if (i%16 >= 8) require(y==f32_to_bf16_rn(1024.f),"live FLUX half lost its values");
+                else if (edit) require(y==f32_to_bf16_rn(1.f),"skipped FLUX half leaked values");
+                else require(y>f32_to_bf16_rn(1.f) && y<f32_to_bf16_rn(1.02f),"dense FLUX omitted a panel");
+            }
+        }
+    }
+}
+
+// A partial final statistics group and a partial eight-pixel store.
+// Dyadic values make the expected arithmetic exact without a CPU exp.
+void vae_normalization(Device& gpu) {
+    auto& rt = gpu.l0_;
+    auto spatial = rt.get_kernel(gpu.image,"id46_spatial");
+    auto norm = rt.get_kernel(gpu.image,"id46_group_norm8");
+    constexpr int n = 269;
+    for (int channels : {128,256,512}) {
+        std::vector<uint16_t> x(n*channels), y(n*channels+32,0xcafe), expected(y), gain(channels), bias(channels);
+        std::vector<float> partial(4*channels), sums(4*channels), stats(64);
+        for (int g=0; g<32; ++g) {
+            stats[2*g] = (g-17)/16.f;
+            stats[2*g+1] = (g+1)/32.f;
+        }
+        for (int c=0; c<channels; ++c) {
+            const int g = c/(channels/32);
+            const float m = (c%13-6)/8.f, b = (c%11-3)/16.f;
+            gain[c] = f32_to_bf16_rn(m);
+            bias[c] = f32_to_bf16_rn(b);
+            for (int i=0; i<n; ++i) {
+                const int idx = i*channels+c, t = ((i/256)*channels+c)*2;
+                const float f = (idx%29-14)/8.f;
+                x[idx] = f32_to_bf16_rn(f);
+                sums[t] += f;
+                sums[t+1] += f*f;
+                expected[idx] = f32_to_bf16_rn((f-stats[2*g])*stats[2*g+1]*m+b);
+            }
+        }
+        auto* offsets = gpu.a+x.size();
+        auto* factors = offsets+channels;
+        auto* st = factors+channels;
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,x.data(),x.size()*2);
+        rt.h2d(gpu.h,y.data(),y.size()*2);
+        rt.h2d(offsets,bias.data(),channels*2);
+        rt.h2d(factors,gain.data(),channels*2);
+        rt.h2d(st,stats.data(),stats.size()*4);
+        rt.launch(spatial,channels/64,2,1,64,1,1,gpu.a,gpu.qkv,channels,n);
+        rt.launch(norm,channels/128,(n+7)/8,1,128,1,1,gpu.a,gpu.h,st,factors,offsets,channels,0,n);
+        rt.d2h(partial.data(),gpu.qkv,partial.size()*4);
+        rt.d2h(y.data(),gpu.h,y.size()*2);
+        rt.sync();
+        require(sums==partial,"VAE spatial reduction mismatch");
+        require(y==expected,"VAE normalization or row clipping mismatch");
+    }
+}
+
+// Compare direct 3x3 projection with the column builder, original BF16
+// GEMM and separate bias. Include zero padding, odd tails and residuals.
+void vae_convolution(Device& gpu) {
+    auto& rt = gpu.l0_;
+    auto columns = rt.get_kernel(gpu.image,"id46_columns");
+    auto bias = rt.get_kernel(gpu.image,"id46_bias");
+    std::mt19937 rng(1109);
+    auto check = [&](const char* entry, int width, int height, int in, int out, int mode, bool add) {
+        const int n = width*height, k = in*9;
+        const int pixels = mode>0 ? n/4 : mode<0 ? 4*n : n;
+        std::vector<uint16_t> x(pixels*in), w(k*out), b(out), skip(n*out), ref(n*out), y(n*out+32,0xcafe);
+        for (auto vec : {&x,&w,&b,&skip})
+            for (auto& f : *vec) f = f32_to_bf16_rn(float(int(rng()%513)-256)/1024.f);
+        auto* weights = gpu.a+x.size();
+        auto* offsets = weights+w.size();
+        auto* residual = offsets+128*2;
+        auto* dst = gpu.h;
+        require(residual+skip.size() < gpu.a+5400*hidden && n*k<3*5400*hidden,"VAE test workspace");
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,x.data(),x.size()*2);
+        rt.h2d(weights,w.data(),w.size()*2);
+        rt.h2d(offsets,b.data(),b.size()*2);
+        rt.h2d(residual,skip.data(),skip.size()*2);
+        rt.launch(columns,(n*k/8+255)/256,1,1,256,1,1,gpu.a,gpu.qkv,0,width,height,in,mode,n);
+        rt.launch(gpu.mm,(out+63)/64,(n+63)/64,1,128,1,1,gpu.qkv,weights,dst,n,out,k);
+        rt.launch(bias,(n*out+255)/256,1,1,256,1,1,dst,offsets,residual,out,int(add),n*out);
+        rt.d2h(ref.data(),dst,ref.size()*2);
+        rt.h2d(dst,y.data(),y.size()*2);
+        int strip = out==3 ? 1024 : 256;
+        rt.launch(rt.get_kernel(gpu.image,entry),out==3 ? 1 : out/128,(width+strip-1)/strip,height,
+                  256,1,1,gpu.a,weights,dst,offsets,add ? residual : nullptr,width,height,in,out);
+        rt.d2h(y.data(),dst,y.size()*2);
+        rt.sync();
+        require(std::equal(ref.begin(),ref.end(),y.begin()),entry);
+        require(std::all_of(y.end()-32,y.end(),[](auto v){return v==0xcafe;}),"VAE write past final pixel");
+    };
+    check("id46_conv3_xmx",74,6,32,128,0,false);
+    check("id46_conv3_xmx",262,4,256,128,0,true);
+    check("id46_expand_xmx",134,6,256,256,1,false);
+    check("id46_reduce_xmx",67,5,128,128,-1,false);
+    check("id46_rgb_xmx",1040,4,128,3,0,false);
+}
+
 // Exercise a partial 512-query group and partial K panel. A packed cache
 // hit must restore exactly the same attention inputs as a fresh rotation.
 void flux_reference(Device& gpu) {
@@ -543,7 +664,7 @@ void attention(Device& gpu, int rows, std::mt19937& rng) {
         std::vector<int8_t> packed(bytes);
         auto* scratch = l0_.alloc_device(bytes);
         l0_.launch(pack,(rows+15)/16,18,1,256,1,1,gpu.qkv,scratch,rows);
-        l0_.launch(i8,(rows+127)/128,18,1,256,1,1,gpu.qkv,gpu.h,rows,scratch);
+        l0_.launch(i8,(rows+255)/256,18,1,512,1,1,gpu.qkv,gpu.h,rows,scratch);
         l0_.d2h(packed.data(),scratch,bytes);
         l0_.d2h(output.data(),gpu.h,count*2);
         l0_.sync();
@@ -888,6 +1009,10 @@ int main(int argc, char** argv) try {
     const bool q8 = argc == 3 && std::string(argv[2]) == "--qkv-w8a8";
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
     Device gpu(5400,argv[1]);
+    vae_normalization(gpu);
+    vae_convolution(gpu);
+    std::cout << "PASS 3 VAE normalization widths and 5 direct VAE convolutions against explicit BF16 projections\n";
+    flux_paired_mask(gpu);
     flux_reference(gpu);
     flux_update(gpu);
     std::cout << "PASS FLUX packed reference attention and fused residual quantization\n";

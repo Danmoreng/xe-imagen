@@ -257,7 +257,12 @@ void SafetensorsStore::H2DStream::upload(const SafetensorsStore& st, const Tenso
     size_t done = 0;
     int bank = 0;
     while (done < tv.nbytes) {
-        const size_t len = std::min(kChunkBytes, tv.nbytes - done);
+        // A single 9 or 16 MiB projection otherwise waits for its entire
+        // host read before DMA starts. Keep full-size banks for direct I/O.
+        size_t len = std::min(kChunkBytes, tv.nbytes - done);
+#ifdef XE_IMAGEGEN_METRICS
+        if (cached) len = std::min(len, size_t{4} << 20);
+#endif
         size_t skew = 0;
 #ifdef XE_IMAGEGEN_METRICS
         if (cached && stage_cached_pages(mf.fd, mf.base, tv.file_off + done, len, stage_[bank]))

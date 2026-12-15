@@ -2,6 +2,8 @@
 
 15 December 2026 · [Timings and decoded RGB hashes](speed-kernels-b70.json) · [Text prompts](showcase.json) · [Earlier image pairs](SHOWCASE.md)
 
+See the [subsequent XMX and VAE study](XMX-PROJECTIONS.md) for updated Speed measurements.
+
 ## End-to-end results
 
 The table uses fresh processes with verified model files in the OS cache. Times include device setup, model transfer, sampling, VAE decoding and writing the PNG. The same-day controls use the previous Speed binary from `75bf338`. Its engine and kernels are unchanged in `c2eae56`. The ComfyUI column uses the matching archived outputs and timing reports. Each image is 1920 × 1280 or 1280 × 1920.

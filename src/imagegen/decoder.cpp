@@ -41,7 +41,7 @@ Decoder::Decoder(Device& device, const SafetensorsStore& vae, int max_pixels)
     columns = l0_.get_kernel(gpu.image, "id46_columns");
     spatial = l0_.get_kernel(gpu.image, "id46_spatial");
     statistics = l0_.get_kernel(gpu.image, "id46_statistics");
-    normalize = l0_.get_kernel(gpu.image, "id46_group_norm");
+    normalize = l0_.get_kernel(gpu.image, "id46_group_norm8");
     bias = l0_.get_kernel(gpu.image, "id46_bias");
     transpose = l0_.get_kernel(gpu.image, "id46_transpose_v");
     softmax = l0_.get_kernel(gpu.image, "id46_vae_softmax");
@@ -97,6 +97,18 @@ void Decoder::conv(const std::string& name, Word* x, Word* y, Grid grid, int in,
     auto* offset = weight(name+".bias", {out});
     const int k = in == 3 ? 32 : kernel*kernel*in;
     const int n = grid.size();
+    // Consume NHWC directly on the B70. The RGB input and narrow latent
+    // output still use the original padded projection. The residual is
+    // read in the epilogue after rounding the dot product and the bias.
+    if (gpu.packed && kernel == 3 && in%32 == 0 && (out%128 == 0 || out == 3)) {
+        const bool rgb = out == 3;
+        const auto* entry = rgb ? "id46_rgb_xmx" : mode > 0 ? "id46_expand_xmx" :
+                            mode < 0 ? "id46_reduce_xmx" : "id46_conv3_xmx";
+        const int strip = rgb ? 1024 : 256;
+        l0_.launch(l0_.get_kernel(gpu.image,entry), rgb ? 1 : out/128, (grid.w+strip-1)/strip,
+                   grid.h, 256,1,1, x,w,y,offset,residual,grid.w,grid.h,in,out);
+        return;
+    }
     for (int start = 0; start < n; start += tile_pixels) {
         const int count = std::min(tile_pixels, n-start);
         auto* src = x;
@@ -117,9 +129,7 @@ void Decoder::norm(const std::string& name, Word* src, Word* dst, Grid grid, int
     const int n = grid.size(), parts = (n+255)/256;
     l0_.launch(spatial, channels/64,parts,1, 64,1,1, src,sums,channels,n);
     l0_.launch(statistics, 32,1,1, 256,1,1, sums,stats,parts,channels,n);
-    // The /8 grid is always even on both axes. All group-norm widths
-    // are multiples of 128, including the final encoder stage.
-    l0_.launch(normalize, n*channels/256,1,1, 256,1,1, src,dst,stats,gain,offset,channels,silu);
+    l0_.launch(normalize, channels/128,(n+7)/8,1, 128,1,1, src,dst,stats,gain,offset,channels,silu,n);
 }
 
 void Decoder::residual(const std::string& name, Grid grid, int in, int out) {

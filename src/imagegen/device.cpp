@@ -110,7 +110,9 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     if (!fuse_qk)
         l0_.launch(rotate, block_rope ? n*36 : n, block_rope ? 1 : 18, block_rope ? 1 : 2, 16, 1, 1, qkv,
                    dev.at("attention.norm_q.weight"), dev.at("attention.norm_k.weight"), rope);
-    const bool wide_attention = speed_attention && use_shared_attention(n) && !use_i8_attention(n);
+    // Both Speed kernels stage two 16-key panels. The experimental
+    // INT8 V kernel still uses a single panel per bank.
+    const bool wide_attention = use_i8_attention(n) ? !use_i8_v(n) : speed_attention && use_shared_attention(n);
     const int attn_sg = wide_attention ? 32 : 16, queries = attn_sg * 8;
     auto* attn_out = a;
     if (use_i8_attention(n)) {
