@@ -60,7 +60,7 @@ void* Device::upload(const SafetensorsStore& store, const TensorView& t, void* d
 }
 
 void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
-                   bool precomputed, const Weights* next) {
+                   bool precomputed, const Weights* next, bool staged) {
     constexpr int d = hidden, m = ffn;
     const int n = rows;
     auto gemm = [&](const void* input, const char* weight, void* output, int rows, int cols, int k) {
@@ -106,24 +106,25 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     } else {
         gemm(a, "attention.qkv.weight", qkv, n, 3*d, d);
     }
-    const bool fuse_qk = use_i8_attention(n) && rotate_pack_qk;
+    const bool packed_qk = use_i8_attention(n) || (staged && attention_i8 && staged_range(n));
+    const bool fuse_qk = packed_qk && rotate_pack_qk;
     if (!fuse_qk)
         l0_.launch(rotate, block_rope ? n*36 : n, block_rope ? 1 : 18, block_rope ? 1 : 2, 16, 1, 1, qkv,
                    dev.at("attention.norm_q.weight"), dev.at("attention.norm_k.weight"), rope);
     // Both Speed kernels stage two 16-key panels. The experimental
     // INT8 V kernel still uses a single panel per bank.
-    const bool wide_attention = use_i8_attention(n) ? !use_i8_v(n) : speed_attention && use_shared_attention(n);
+    const bool wide_attention = packed_qk ? !use_i8_v(n) : speed_attention && use_shared_attention(n);
     const int attn_sg = wide_attention ? 32 : 16, queries = attn_sg * 8;
     auto* attn_out = a;
-    if (use_i8_attention(n)) {
+    if (packed_qk) {
         // The QKV projection has consumed the quantized activations. Reuse
         // their FFN-sized storage until the output projection needs it again.
-        static_assert(18ULL*130*4*(i8_min_rows+15) <= uint64_t(i8_min_rows)*ffn);
+        static_assert(18ULL*130*4*(staged_min_rows+15) <= uint64_t(staged_min_rows)*ffn);
         if (fuse_qk)
             l0_.launch(rotate_pack_qk,((n+15)&~15)*36,1,1,16,1,1,qkv,
-                       dev.at("attention.norm_q.weight"),dev.at("attention.norm_k.weight"),rope,activation_codes,n);
+                       dev.at("attention.norm_q.weight"),dev.at("attention.norm_k.weight"),rope,activation_codes,n,int(staged));
         else
-            l0_.launch(pack_qk,(n+15)/16,18,1,256,1,1,qkv,activation_codes,n);
+            l0_.launch(pack_qk,(n+15)/16,18,1,256,1,1,qkv,activation_codes,n,int(staged));
         if (use_i8_v(n)) {
             // Store V panels, scales and reduction scratch in a. Once the
             // panels are ready the original QKV buffer is free for output.

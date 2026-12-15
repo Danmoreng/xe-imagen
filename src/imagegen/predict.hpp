@@ -181,7 +181,8 @@ struct Predict {
     enum class Middle { full, capture, reuse };
     size_t blocks_run = 0, hits = 0;
     void run(const Condition& cond, int i, int prefix, int patches, void* rope, void* latent, void* v,
-             Middle middle = Middle::full, void* cache = nullptr, AdaptiveReuse* adaptive = nullptr) {
+             Middle middle = Middle::full, void* cache = nullptr, AdaptiveReuse* adaptive = nullptr,
+             bool staged = false) {
         auto& l0_ = gpu.l0_;
         gpu.rows = prefix + patches;
         l0_.d2d(gpu.h, cond.caption, prefix*hidden*2);
@@ -190,7 +191,7 @@ struct Predict {
         bool reuse = middle == Middle::reuse;
         auto block = [&](int j, bool prepared, bool bridge) {
             gpu.block(weights.blocks[j], gpu.h, cond.mods+(i*layers+j)*4*hidden, rope,
-                      prepared, bridge ? &weights.blocks[j+1] : nullptr);
+                      prepared, bridge ? &weights.blocks[j+1] : nullptr, staged);
             ++blocks_run;
         };
         const int step = i+1;

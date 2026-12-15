@@ -20,32 +20,32 @@ Open **Generate → Parameters → Model**. Studio remembers the sampling settin
 | Prompt controls | Natural language or structured objects, text, palettes and boxes | Descriptive captions, reference instructions and layout tables |
 | Default sampling | 12 steps · Euler · Ideogram4 | 16 steps · Euler · Simple |
 | Ordered reference images | Up to 16 | Up to 10 |
-| Speed optimizations | INT8 projections and optional adaptive transformer cache | INT8 attention with BF16 values and automatic reuse in eligible edits |
+| Speed optimizations | INT8 projections, staged Q/K and optional adaptive transformer cache | INT8 attention with BF16 values and automatic reuse in eligible edits |
 | CLI and HTTP model ID | `ideogram` (default) | `flux3` |
 
 Both models support **Quality** and **Speed**, image editing and generation up to **4096 × 4096**. Both profiles use the same INT8 ConvRot checkpoint for the selected model. Quality uses BF16 diffusion projections. You can switch profiles without downloading another set of weights.
 
 ## Performance on the B70
 
-In the [15 December Speed tests](benchmarks/XMX-PROJECTIONS.md), **Ideogram 4.6 Dev** averaged **24.04 s** against 51.18 s in ComfyUI (2.13×). **FLUX.3 Image Klein** averaged **15.85 s** against 35.82 s in ComfyUI (2.26×). All seven images per model matched the previous Speed output pixel for pixel.
+In the [15 December Speed tests](benchmarks/STAGED-QK.md), **Ideogram 4.6 Dev** averaged **22.19 s** against 51.18 s in ComfyUI (2.31×). **FLUX.3 Image Klein** averaged **15.81 s** against 35.82 s in ComfyUI (2.26×). All seven FLUX.3 images matched the previous Speed output pixel for pixel. Ideogram now uses INT8 Q/K after the first four evaluations in this test. Its mean RGB SSIM against the previous native Speed output was **0.9932**.
 
-The Speed timings below use the new kernels. The Quality and ComfyUI measurements are from 14 December.
+The Speed figures below use the new kernels. The gallery shows the original comparison images. The Quality and ComfyUI measurements are from 14 December.
 
 ![Mean time through PNG, percentage of time saved and mean RGB SSIM by model and profile](docs/assets/speed-kernels-time.svg)
 
 Each prompt ran once per configuration in a fresh process, from model loading through PNG output. The weights were in the operating system’s file cache and had to be loaded onto the GPU for every run. All seven scenes use 1920 × 1280 or 1280 × 1920 pixels. Both models use Euler with CFG 1, each at its own default step count and schedule. A resident Studio session can be faster.
 
-![Individual RGB SSIM scores for both models in Quality and Speed across seven subjects](docs/assets/showcase-ssim.svg)
+![Individual RGB SSIM scores for both models in Quality and Speed across seven subjects](docs/assets/speed-kernels-ssim.svg)
 
-Each score compares the original PNG with **ComfyUI running the same model**. A score of 1 means identical pixel structure. SSIM does not tell you which picture looks better or whether a model followed the prompt. The lowest Speed score for Ideogram was **0.7937** on the mountaineer. The lowest Speed score for FLUX.3 was **0.9744** on the radio. See how the [climbing rope changes sides](benchmarks/SHOWCASE.md#a-closer-look-at-the-climbing-rope).
+Each score compares the original PNG with **ComfyUI running the same model**. A score of 1 means identical pixel structure. SSIM does not tell you which picture looks better or whether a model followed the prompt. Three Ideogram scenes remain below 0.95 in Speed. The lowest Speed score for Ideogram was **0.7939** on the mountaineer. The lowest Speed score for FLUX.3 was **0.9744** on the radio. See how the [climbing rope changes sides](benchmarks/SHOWCASE.md#a-closer-look-at-the-climbing-rope).
 
 **A note on the watercolor.** Two Ideogram runs in ComfyUI with the same caption, seed, noise and schedule scored **0.8605** against each other. Each XE Imagen profile reproduced its own pixels exactly in that check. See the [repeat measurements](benchmarks/SHOWCASE.md#repeat-measurements).
 
-[Current Speed timings](benchmarks/XMX-PROJECTIONS.md) · [Original comparison and prompts](benchmarks/SHOWCASE.md) · [Speed data](benchmarks/xmx-projections-b70.json) · [Original data](benchmarks/showcase-b70.json) · [Reproduce the benchmark](benchmarks/SHOWCASE.md#reproduce-the-benchmark)
+[Current Speed timings](benchmarks/STAGED-QK.md) · [Original comparison and prompts](benchmarks/SHOWCASE.md) · [Speed data](benchmarks/staged-qk-b70.json) · [Original data](benchmarks/showcase-b70.json) · [Reproduce the benchmark](benchmarks/SHOWCASE.md#reproduce-the-benchmark)
 
 ### Editing and caching
 
-- **FLUX.3** averaged **14.89 s** in Speed against **77.04 s** in ComfyUI for three [full-resolution reference edits](benchmarks/XMX-PROJECTIONS.md#all-scenes), with mean RGB SSIM **0.9593**. All five edits, including two multi-reference cases, matched the previous Speed output pixel for pixel.
+- **FLUX.3** averaged **14.85 s** in Speed against **77.04 s** in ComfyUI for three [full-resolution reference edits](benchmarks/STAGED-QK.md#all-scenes), with mean RGB SSIM **0.9593**. All five edits, including two multi-reference cases, matched the previous Speed output pixel for pixel.
 - **Ideogram** averaged **6.24 s** with the optional Balanced cache and **7.88 s** with caching off in a separate [five-image warm run](benchmarks/README.md#shared-speed-attention-update) at smaller sizes. Mean SSIM against ComfyUI was **0.9546** and **0.9613**, respectively. The cache defaults to off.
 
 See the [earlier warm benchmarks](benchmarks/README.md), [4096 × 4096 tests](benchmarks/README.md#speed-with-int8-attention) and [experimental INT8 V measurements](docs/IMAGEGEN-EXPERIMENT.md#experimental-int8-values) for other workloads.

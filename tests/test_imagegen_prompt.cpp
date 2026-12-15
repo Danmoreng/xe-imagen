@@ -48,6 +48,18 @@ void test_noise() {
 }
 
 void test_tokenizer(const PromptTokenizer& tok) {
+    // Reference digest from vocab.json, sorted by ID and converted from
+    // the GPT-2 alphabet to bytes. Prefix each piece with its byte length.
+    std::vector<std::uint8_t> vocab;
+    for (std::int64_t id = 0; id < 151643; ++id) {
+        const auto piece = tok.decode({&id, 1});
+        check(!piece.empty() && piece.size() <= 128, "invalid vocabulary entry");
+        vocab.push_back(static_cast<std::uint8_t>(piece.size()));
+        vocab.insert(vocab.end(), piece.begin(), piece.end());
+    }
+    check(xe2::sha256_hex(xe2::sha256_bytes(vocab)) ==
+              "d2fea2da75cd336e42a7b709b2d168a0f6108f909837964693079dad68a9736c",
+          "decoded byte vocabulary differs from pinned IDs");
     check(tok.tokenize("") == Ids{151644, 872, 198, 151645, 198, 151644, 77091, 198}, "empty caption");
     check(tok.tokenize("<|im_start|>test<|im_end|>") == Ids{151644, 1944, 151645}, "raw chat");
     check(tok.tokenize("A navy book cover with the title \"ORBIT 42\" in white, one orange circle below") ==

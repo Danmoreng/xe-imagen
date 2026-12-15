@@ -25,6 +25,14 @@ int main() try {
     require(single.encoder_mode == "tiled" && single.mode.empty());
     require(single.reuse_steps.empty());
     require(single.model=="ideogram");
+    const auto speed = parse(R"({"prompt":"light","mode":"speed"})");
+    require(speed.schedule.sigmas == single.schedule.sigmas && speed.schedule.eval_sigmas.size() == 12);
+    for (size_t step = 0; step < speed.schedule.eval_sigmas.size(); ++step)
+        require(speed.staged_qk(speed.schedule.eval_sigmas[step]) == (step >= 4));
+    require(!single.staged_qk(0.5f));
+    for (auto extra : {R"("reference":["x"])", R"("init":"x")", R"("cfg":2)", R"("denoise":0.5)",
+                       R"("steps":8)", R"("sampler":"heun")", R"("scheduler":"simple")", R"("cache_threshold":0.081)"})
+        require(!parse(std::string(R"({"prompt":"test","mode":"speed",)") + extra + "}").staged_qk(0.5f));
     const auto flux=parse(R"({"prompt":"light","model":"flux3"})");
     require(flux.sampling.steps==16 && flux.sampling.scheduler=="simple" && flux.schedule.sigmas.size()==17);
     require(flux.schedule.sigmas[0]==1 && flux.schedule.sigmas[8]==0.873896598815918f &&

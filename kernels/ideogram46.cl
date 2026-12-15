@@ -1364,14 +1364,30 @@ SG16 kernel void id46_packed_swiglu(
     id46_project(input, gate, up, output, rows, cols, k, silu, 1, 0);
 }
 
-static inline void id46_write_qk(global uint* dst, int pitch, int t, int k, const ushort b[16]) {
+static inline void id46_write_qk(global uint* dst, int pitch, int t, int k, const ushort b[16], int staged) {
     global float* scale = (global float*)(dst+(128+k)*pitch);
-    float x[16], amax = 0.0f;
+    float x[16], amax = 0.f;
     #pragma unroll
-    for (int i=0; i<16; ++i) {
-        x[i] = expand_bf(b[i]);
-        amax = fmax(amax,fabs(x[i]));
+    for (int j=0; j<16; ++j) x[j] = expand_bf(b[j]);
+    if (staged) {
+        // Apply the same orthonormal transform to both vectors. This
+        // spreads peaks before rounding and preserves the dot product in exact arithmetic.
+        float w[16];
+        #pragma unroll
+        for (int j=0; j<16; ++j)
+            w[j] = ((j&8) ? -x[j] : x[j]) + x[j^8];
+        #pragma unroll
+        for (int j=0; j<16; ++j)
+            x[j] = ((j&4) ? -w[j] : w[j]) + w[j^4];
+        #pragma unroll
+        for (int j=0; j<16; ++j)
+            w[j] = ((j&2) ? -x[j] : x[j]) + x[j^2];
+        #pragma unroll
+        for (int j=0; j<16; ++j)
+            x[j] = w[j] * 0.35355339059327373f; // 1 / sqrt(8)
     }
+    #pragma unroll
+    for (int j=0; j<16; ++j) amax = fmax(amax,fabs(x[j]));
     const float s = fmax(sub_group_reduce_max(amax),1e-12f)/127.0f;
     char c[16];
     #pragma unroll
@@ -1379,12 +1395,27 @@ static inline void id46_write_qk(global uint* dst, int pitch, int t, int k, cons
     global uchar* out = (global uchar*)(dst+(k*pitch+t)*64);
     intel_sub_group_block_write_uc8(out,as_uchar8(vload8(0,c)));
     intel_sub_group_block_write_uc8(out+128,as_uchar8(vload8(1,c)));
-    if (!get_sub_group_local_id()) scale[t] = s;
+    // Least-squares scale for the actual rounded codes. All-zero
+    // vectors retain the positive scale used to compute the codes.
+    float fitted = s;
+    if (staged) {
+        float dot = 0.f, norm = 0.f;
+        #pragma unroll
+        for (int i=0; i<16; ++i) {
+            const float v = (float)c[i];
+            dot = fma(x[i], v, dot);
+            norm = fma(v, v, norm);
+        }
+        const float top = sub_group_reduce_add(dot);
+        const float bottom = sub_group_reduce_add(norm);
+        if (bottom > 0.f) fitted = top / bottom;
+    }
+    if (!get_sub_group_local_id()) scale[t] = fitted;
 }
 
 // Quantize rotated Q and K independently per token and head.
 __attribute__((reqd_work_group_size(256,1,1)))
-SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int rows) {
+SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int rows, int staged) {
     const int sg = get_sub_group_id();
     const int head = get_group_id(1);
     const int t = get_group_id(0)*16 + sg;
@@ -1397,7 +1428,7 @@ SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int row
         ushort b[16];
         vstore8(intel_sub_group_block_read_us8(src),0,b);
         vstore8(intel_sub_group_block_read_us8(src+128),1,b);
-        id46_write_qk(dst,pitch,t,k,b);
+        id46_write_qk(dst,pitch,t,k,b,staged);
     }
 }
 
@@ -1406,7 +1437,7 @@ SG16 kernel void id46_pack_qk(global const ushort* qkv, global uint* kv, int row
 // Only V will be read from qkv after this kernel.
 SG16 kernel void id46_rotate_pack_qk(
     global const ushort* qkv, global const ushort* qgain, global const ushort* kgain,
-    global const float2* rope, global uint* kv, int rows
+    global const float2* rope, global uint* kv, int rows, int staged
 ) {
     // Adjacent subgroups fill 16 consecutive rows of the same head.
     const int i = get_group_id(0);
@@ -1415,7 +1446,7 @@ SG16 kernel void id46_rotate_pack_qk(
     const int row = min(t,rows-1), pitch = (rows+15)&~15;
     ushort b[16];
     id46_rotate_head(qkv+row*PITCH+k*D+head*256,qgain,kgain,rope,row,k,b);
-    id46_write_qk(kv+head*pitch*130,pitch,t,k,b);
+    id46_write_qk(kv+head*pitch*130,pitch,t,k,b,staged);
 }
 
 // Speed uses the Xe2 base-2 exponential on centered logits. Quality retains exp().

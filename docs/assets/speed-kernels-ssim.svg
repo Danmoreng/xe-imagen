@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="684" viewBox="0 0 1120 684" role="img" aria-labelledby="title description">
+<title id="title">Similarity by scene</title><desc id="description">Quality and Speed are compared with their matching reference for each of the seven images.</desc>
+<rect width="1120" height="684" fill="#101921" rx="18"/>
+<g font-family="Inter,DejaVu Sans,sans-serif">
+<path fill="#51e1c7" d="M40 31h12v18H40zM55 31h12v6H55zM40 52h12v6H40zM55 40h12v18H55z"/>
+<text x="80" y="52" font-size="21" fill="#f3f6fb" font-weight="700" text-anchor="start">XE Imagen</text>
+<text x="1080" y="51" font-size="17" fill="#bbc9d8" font-weight="500" text-anchor="end">INTEL ARC PRO B70   /   1920 × 1280   /   1280 × 1920</text>
+<text x="40" y="109" font-size="35" fill="#f3f6fb" font-weight="700" text-anchor="start">Similarity by scene</text>
+<text x="40" y="145" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Full-resolution RGB SSIM · Higher means closer to the same model in ComfyUI</text>
+<path d="M40 171H1080" stroke="#304050"/>
+<text x="40" y="246" font-size="17" fill="#93a5b8" font-weight="400" text-anchor="start">SCENE</text>
+<text x="442" y="209" font-size="23" fill="#f3f6fb" font-weight="700" text-anchor="middle">Ideogram 4.6 Dev</text>
+<text x="342" y="246" font-size="20" fill="#a5baff" font-weight="600" text-anchor="middle">Quality</text>
+<text x="40" y="292" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Venice</text>
+<rect x="253" y="265" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="253" y="265" width="5" height="39" rx="4" fill="#ffc581"/>
+<text x="342" y="292" font-size="21" fill="#ffc581" font-weight="600" text-anchor="middle">0.8851</text>
+<text x="40" y="341" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">FM radio</text>
+<rect x="253" y="314" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="253" y="314" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="342" y="341" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9942</text>
+<text x="40" y="390" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Faroe Islands</text>
+<rect x="253" y="363" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="253" y="363" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="342" y="390" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9912</text>
+<text x="40" y="439" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Rice terraces</text>
+<rect x="253" y="412" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="253" y="412" width="5" height="39" rx="4" fill="#ffc581"/>
+<text x="342" y="439" font-size="21" fill="#ffc581" font-weight="600" text-anchor="middle">0.9488</text>
+<text x="40" y="488" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Forest fox</text>
+<rect x="253" y="461" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="253" y="461" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="342" y="488" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9880</text>
+<text x="40" y="537" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Ferry portrait</text>
+<rect x="253" y="510" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="253" y="510" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="342" y="537" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9694</text>
+<text x="40" y="586" font-size="20" fill="#bbc9d8" font-weight="400" text-anchor="start">Mountaineer</text>
+<rect x="253" y="559" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="253" y="559" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="342" y="586" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9670</text>
+<text x="547" y="246" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="middle">Speed</text>
+<rect x="458" y="265" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="458" y="265" width="5" height="39" rx="4" fill="#ffc581"/>
+<text x="547" y="292" font-size="21" fill="#ffc581" font-weight="600" text-anchor="middle">0.8625</text>
+<rect x="458" y="314" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="458" y="314" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="547" y="341" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9856</text>
+<rect x="458" y="363" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="458" y="363" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="547" y="390" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9833</text>
+<rect x="458" y="412" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="458" y="412" width="5" height="39" rx="4" fill="#ffc581"/>
+<text x="547" y="439" font-size="21" fill="#ffc581" font-weight="600" text-anchor="middle">0.9340</text>
+<rect x="458" y="461" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="458" y="461" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="547" y="488" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9855</text>
+<rect x="458" y="510" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="458" y="510" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="547" y="537" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9649</text>
+<rect x="458" y="559" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="458" y="559" width="5" height="39" rx="4" fill="#ffc581"/>
+<text x="547" y="586" font-size="21" fill="#ffc581" font-weight="600" text-anchor="middle">0.7939</text>
+<text x="867" y="209" font-size="23" fill="#f3f6fb" font-weight="700" text-anchor="middle">FLUX.3 Image Klein</text>
+<text x="767" y="246" font-size="20" fill="#a5baff" font-weight="600" text-anchor="middle">Quality</text>
+<rect x="678" y="265" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="678" y="265" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="767" y="292" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9938</text>
+<rect x="678" y="314" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="678" y="314" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="767" y="341" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9897</text>
+<rect x="678" y="363" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="678" y="363" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="767" y="390" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9940</text>
+<rect x="678" y="412" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="678" y="412" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="767" y="439" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9926</text>
+<rect x="678" y="461" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="678" y="461" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="767" y="488" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9954</text>
+<rect x="678" y="510" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="678" y="510" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="767" y="537" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9944</text>
+<rect x="678" y="559" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="678" y="559" width="5" height="39" rx="4" fill="#a5baff"/>
+<text x="767" y="586" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9954</text>
+<text x="972" y="246" font-size="20" fill="#51e1c7" font-weight="600" text-anchor="middle">Speed</text>
+<rect x="883" y="265" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="883" y="265" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="972" y="292" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9864</text>
+<rect x="883" y="314" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="883" y="314" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="972" y="341" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9744</text>
+<rect x="883" y="363" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="883" y="363" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="972" y="390" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9916</text>
+<rect x="883" y="412" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="883" y="412" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="972" y="439" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9830</text>
+<rect x="883" y="461" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="883" y="461" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="972" y="488" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9934</text>
+<rect x="883" y="510" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="883" y="510" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="972" y="537" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9810</text>
+<rect x="883" y="559" width="178" height="39" rx="4" fill="#1b2935"/>
+<rect x="883" y="559" width="5" height="39" rx="4" fill="#51e1c7"/>
+<text x="972" y="586" font-size="21" fill="#f3f6fb" font-weight="600" text-anchor="middle">0.9946</text>
+<path d="M40 617H1080" stroke="#304050"/>
+<text x="40" y="653" font-size="19" fill="#bbc9d8" font-weight="400" text-anchor="start">Amber marks scores below 0.95. SSIM measures structural similarity to the reference.</text>
+</g></svg>

@@ -44,7 +44,8 @@ struct Device {
     ze_kernel_handle_t norm_quant = nullptr, speed_attention = nullptr;
     ze_kernel_handle_t rotate_pack_qk = nullptr, pack_qk = nullptr, attention_i8 = nullptr;
     ze_kernel_handle_t v_peaks = nullptr, v_scales = nullptr, pack_v = nullptr, attention_qkv = nullptr;
-    static constexpr int i8_min_rows = 16384;
+    static constexpr int staged_min_rows = 8192, i8_min_rows = 16384;
+    static constexpr bool staged_range(int n) { return n >= staged_min_rows && n < i8_min_rows; }
     bool use_i8_attention(int n) const { return attention_i8 && n >= i8_min_rows; }
     bool use_i8_v(int n) const { return gu_w8 && attention_qkv && use_i8_attention(n); }
     void* activation_codes = nullptr;
@@ -53,7 +54,7 @@ struct Device {
     Device(int n, const std::string& dir, int row_width = hidden);
     void* upload(const SafetensorsStore& store, const TensorView& t, void* dest = nullptr);
     void block(const Weights& dev, void* x, void* modulation, void* rope,
-               bool precomputed = false, const Weights* next = nullptr);
+               bool precomputed = false, const Weights* next = nullptr, bool staged = false);
 };
 
 int render(const std::filesystem::path& manifest, const std::filesystem::path& inputs,

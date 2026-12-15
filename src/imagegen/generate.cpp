@@ -315,7 +315,8 @@ struct Context {
 struct Solver {
     Device& gpu;
     void *x, *v;
-    size_t blocks_run = 0, hits = 0;
+    size_t blocks_run = 0, hits = 0, staged_steps = 0;
+    bool packed_qk() const { return staged_steps || gpu.use_i8_attention(gpu.rows); }
     AdaptiveReuse adaptive;
     Solver(Device& device, const Workspace& ws) : gpu(device) {
         x = gpu.l0_.alloc_device(ws.pixels*2);
@@ -337,6 +338,7 @@ struct Solver {
             z[j] = p.sigmas[0]*noise[j] + (init.empty() ? 0.f : (1-p.sigmas[0])*init[j]);
         Predict predict(gpu,weights);
         adaptive = {};
+        staged_steps = 0;
         auto evaluate = [&](const Context& ctx, size_t index) {
             predict.run(ctx.cond,int(index),ctx.prefix,rows,ctx.rope,x,v);
         };
@@ -344,6 +346,8 @@ struct Solver {
             L0Runtime::DmaUnwindGuard guard(runtime);
             const size_t cache_bytes = size_t(positive.prefix+rows)*hidden*2;
             const bool dynamic = job.cache_threshold > 0;
+            const bool allow_staged = gpu.attention_i8 &&
+                                      Device::staged_range(positive.prefix + rows);
             void* cache = !dynamic && job.reuse_steps.empty() ? nullptr : runtime.alloc_device(cache_bytes);
             if (dynamic) {
                 adaptive.scratch = static_cast<float*>(runtime.alloc_device(AdaptiveReuse::bytes));
@@ -381,8 +385,10 @@ struct Solver {
                         ++next_hit;
                     }
                 }
+                const bool staged = allow_staged && job.staged_qk(p.eval_sigmas[i]);
+                staged_steps += staged;
                 predict.run(positive.cond,int(i),positive.prefix,rows,positive.rope,x,v,action,cache,
-                            dynamic ? &adaptive : nullptr);
+                            dynamic ? &adaptive : nullptr, staged);
                 predict.advance(int(n),x,v,p.sigmas[i],p.sigmas[i+1]);
                 runtime.sync();
                 if (sample_count) times.push_back(elapsed_ms(tick));
@@ -1133,8 +1139,9 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             std::cout << '{' << describe(job,ids,neg,draw) << cache_report.str()
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"transformer_blocks\":" << solver.blocks_run << ",\"cache_hits\":" << solver.hits
-                      << ",\"int8_attention\":" << std::boolalpha << gpu.use_i8_attention(gpu.rows)
-                      << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && gpu.use_i8_attention(gpu.rows))
+                      << ",\"int8_attention\":" << std::boolalpha << solver.packed_qk()
+                      << ",\"staged_qk_steps\":" << solver.staged_steps
+                      << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && solver.packed_qk())
                       << ",\"int8_value\":" << gpu.use_i8_v(gpu.rows)
                       << ",\"rows\":" << gpu.rows << ",\"in_loop_upload_bytes\":" << loop_uploads
                       << ",\"latent_sha256\":\"" << hash_bytes(z.data(),z.size()*sizeof(float)) << "\"}\n";
@@ -1182,8 +1189,9 @@ int generate(const fs::path& manifest, const std::string& kernels, const fs::pat
             << ",\"qkv_int8\":" << bool(gpu.qkv_prefill) << ",\"ffn_int8\":" << speed
             << ",\"silu_table\":" << bool(gpu.silu_values)
             << ",\"norm_quant\":" << bool(gpu.norm_quant)
-            << ",\"int8_attention\":" << gpu.use_i8_attention(gpu.rows)
-            << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && gpu.use_i8_attention(gpu.rows))
+            << ",\"int8_attention\":" << solver.packed_qk()
+            << ",\"staged_qk_steps\":" << solver.staged_steps
+            << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && solver.packed_qk())
             << ",\"int8_value\":" << gpu.use_i8_v(gpu.rows)
             << ",\"fast_attention\":" << bool(gpu.speed_attention && gpu.use_shared_attention(gpu.rows))
             << ",\"fast_attention_positive\":" << bool(gpu.speed_attention &&

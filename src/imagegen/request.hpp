@@ -35,6 +35,14 @@ struct Request {
     std::filesystem::path magic_lora;
     MagicOptions magic;
     std::string original_prompt;
+    // Keep early layout formation in BF16. No precision switch on edits,
+    // abbreviated schedules, custom integration or transformer reuse.
+    bool staged_qk(float sigma) const {
+        // Four BF16 evaluations on the default twelve-step schedule.
+        return sigma <= 0.95f && model == "ideogram" && mode == "speed" && reference.empty() && init.empty() &&
+               cfg == 1 && sampling.sampler == "euler" && sampling.scheduler == "ideogram4" &&
+               sampling.steps >= 12 && sampling.denoise == 1 && reuse_steps.empty() && !cache_threshold;
+    }
     bool uses_reference_cache() const {
         return model == "flux3" && mode == "speed" && !reference.empty() && init.empty() &&
                sampling.sampler == "euler" && sampling.scheduler == "simple" && sampling.steps >= 8;

@@ -145,8 +145,9 @@ struct PromptTokenizer::Model {
     explicit Model(const std::filesystem::path& dir) : decoded(151936) {
         // ComfyUI 35415aed, comfy/text_encoders/qwen25_tokenizer. In this
         // vocabulary the ordered merge ranks are exactly token IDs 256..151642.
-        const auto vocab = JsonParser::parse_document(asset(dir / "vocab.json",
-            "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"));
+        // Verify the pinned vocabulary, but avoid building a second JSON tree.
+        (void)asset(dir / "vocab.json",
+            "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910");
         std::istringstream rules(asset(dir / "merges.txt",
             "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"));
         const auto config = JsonParser::parse_document(asset(dir / "tokenizer_config.json",
@@ -158,26 +159,36 @@ struct PromptTokenizer::Model {
             if (!info.at("special").as_bool()) decoded[token] = text;
         }
 
-        auto lookup = [&](const std::string& s) { return static_cast<Token>(vocab.at(s).as_int()); };
-        // GPT-2 byte alphabet. Bytes outside the printable ranges are
-        // represented by successive code points beginning at U+0100.
-        Token extra = 256;
-        for (Token i = 0; i < bytes.size(); ++i) {
-            const bool direct = (i >= 33 && i <= 126) || (i >= 161 && i <= 172) || i >= 174;
-            std::string key;
-            json_append_utf8(key, direct ? i : extra++);
-            bytes[i] = lookup(key);
-            decoded[bytes[i]] += static_cast<char>(i);
+        // GPT-2 lists the direct byte alphabet first, then the remaining
+        // bytes in ascending order with code points starting at U+0100.
+        constexpr Token count = 151643;
+        std::unordered_map<std::string, Token> vocab;
+        vocab.reserve(count);
+        Token rank = 0, extra = 256;
+        for (bool printable : {true, false}) {
+            for (Token i = 0; i < bytes.size(); ++i) {
+                const bool direct = (i >= 33 && i <= 126) || (i >= 161 && i <= 172) || i >= 174;
+                if (printable != direct) continue;
+                std::string key;
+                json_append_utf8(key, direct ? i : extra++);
+                vocab.emplace(key, rank);
+                bytes[i] = rank;
+                decoded[rank++] += static_cast<char>(i);
+            }
         }
-        merges.reserve(vocab.obj.size());
+        // Every operand in the verified rules precedes its result. Build
+        // encoder and decoder in the same pass over the ordered merges.
+        merges.reserve(count - rank);
         std::string left, right;
-        std::getline(rules, left); // version line
-        Token rank = 256;
+        std::getline(rules, left);
         while (rules >> left >> right) {
-            const auto a = lookup(left), b = lookup(right);
+            const Token a = vocab.at(left), b = vocab.at(right);
             merges.emplace(pair_key(a, b), rank);
-            decoded[rank++] = decoded[a] + decoded[b];
+            vocab.emplace(left + right, rank);
+            decoded.at(rank++) = decoded[a] + decoded[b];
         }
+        if (rank != count || vocab.size() != count)
+            throw std::runtime_error("incomplete Qwen merge vocabulary");
 
         // Qwen2 pre-tokenization, before byte-level BPE. NFC applies only
         // to text between added tokens, including the chat delimiters.

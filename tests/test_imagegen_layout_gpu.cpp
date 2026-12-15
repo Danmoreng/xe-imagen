@@ -624,15 +624,18 @@ void rotation(Device& gpu, std::mt19937& rng) {
     constexpr int pitch = (rows+15)&~15, bytes = pitch*18*130*4;
     std::vector<uint8_t> expected(bytes), actual(bytes);
     L0Runtime::DmaUnwindGuard packing_guard(l0_);
-    l0_.launch(l0_.get_kernel(gpu.image,"id46_pack_qk"),pitch/16,18,1,256,1,1,gpu.a,gpu.h,rows);
-    l0_.d2h(expected.data(),gpu.h,bytes);
-    l0_.h2d(gpu.a,input.data(),n*2);
-    l0_.launch(l0_.get_kernel(gpu.image,"id46_rotate_pack_qk"),pitch*36,1,1,16,1,1,gpu.a,q,k,cs,gpu.h,rows);
-    l0_.d2h(actual.data(),gpu.h,bytes);
-    l0_.d2h(output.data(),gpu.a,n*2);
-    l0_.sync();
-    require(actual == expected, "fused Q/K rotation and quantization mismatch");
-    require(std::equal(output.begin(),output.end(),input.begin()), "QKV changed during fused packing");
+    for (int staged : {0,1}) {
+        l0_.h2d(gpu.a,ref.data(),n*2);
+        l0_.launch(l0_.get_kernel(gpu.image,"id46_pack_qk"),pitch/16,18,1,256,1,1,gpu.a,gpu.h,rows,staged);
+        l0_.d2h(expected.data(),gpu.h,bytes);
+        l0_.h2d(gpu.a,input.data(),n*2);
+        l0_.launch(l0_.get_kernel(gpu.image,"id46_rotate_pack_qk"),pitch*36,1,1,16,1,1,gpu.a,q,k,cs,gpu.h,rows,staged);
+        l0_.d2h(actual.data(),gpu.h,bytes);
+        l0_.d2h(output.data(),gpu.a,n*2);
+        l0_.sync();
+        require(actual == expected, "fused Q/K rotation and quantization mismatch");
+        require(std::equal(output.begin(),output.end(),input.begin()), "QKV changed during fused packing");
+    }
 }
 
 void attention(Device& gpu, int rows, std::mt19937& rng) {
@@ -663,7 +666,12 @@ void attention(Device& gpu, int rows, std::mt19937& rng) {
         const size_t bytes = size_t((rows+15)&~15)*18*130*4;
         std::vector<int8_t> packed(bytes);
         auto* scratch = l0_.alloc_device(bytes);
-        l0_.launch(pack,(rows+15)/16,18,1,256,1,1,gpu.qkv,scratch,rows);
+        l0_.launch(pack,(rows+15)/16,18,1,256,1,1,gpu.qkv,scratch,rows,1);
+        l0_.launch(i8,(rows+255)/256,18,1,512,1,1,gpu.qkv,gpu.h,rows,scratch);
+        l0_.d2h(output.data(),gpu.h,count*2);
+        l0_.sync();
+        require(compare(output,ref).relative_l2 < 0.02, "staged attention drift");
+        l0_.launch(pack,(rows+15)/16,18,1,256,1,1,gpu.qkv,scratch,rows,0);
         l0_.launch(i8,(rows+255)/256,18,1,512,1,1,gpu.qkv,gpu.h,rows,scratch);
         l0_.d2h(packed.data(),scratch,bytes);
         l0_.d2h(output.data(),gpu.h,count*2);
@@ -1008,6 +1016,8 @@ void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
 int main(int argc, char** argv) try {
     const bool q8 = argc == 3 && std::string(argv[2]) == "--qkv-w8a8";
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
+    static_assert(!Device::staged_range(8191) && Device::staged_range(8192));
+    static_assert(Device::staged_range(16383) && !Device::staged_range(16384));
     Device gpu(5400,argv[1]);
     vae_normalization(gpu);
     vae_convolution(gpu);
@@ -1046,7 +1056,7 @@ int main(int argc, char** argv) try {
         }
     }
     if (q8) std::cout << "PASS 4 QKV and FFN W8A8 checks (H256, VNNI and scaled integer products)\n";
-    std::cout << "PASS 65280 SiLU table values, 18 H256 imports with both projection tiles, 30 attention comparisons (Quality exact, Speed L2 < 0.001), 12 INT8 QK checks (L2 < 0.02), 12 INT8 QKV checks (L2 < 0.05), 2 Q/K rotations, 10 SwiGLU, "
+    std::cout << "PASS 65280 SiLU table values, 18 H256 imports with both projection tiles, 30 attention comparisons (Quality exact, Speed L2 < 0.001), 24 INT8 QK checks (L2 < 0.02), 12 INT8 QKV checks (L2 < 0.05), 2 Q/K rotations, 10 SwiGLU, "
                  "24 residual, 8 fused INT8 norm and pre-norm checks (exact BF16), 32 encoder checks (exact FP32)\n";
     return 0;
 } catch (const std::exception& e) {

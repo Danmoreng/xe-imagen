@@ -2,6 +2,8 @@
 
 15 December 2026 · [Raw timings and RGB hashes](xmx-projections-b70.json) · [Previous kernel study](SPEED-KERNELS.md) · [Image pairs and prompts](SHOWCASE.md)
 
+For the next round of measurements against the same baseline, see [staged Q/K in Ideogram Speed](STAGED-QK.md).
+
 ## Time through PNG
 
 We targeted a further 10% time reduction over `806447d`. FLUX.3 reached that target for both text and single-reference editing. Ideogram still needs about 1.5 s per image to reach it. Each row compares the same three cases in both binaries at 1920 × 1280 or 1280 × 1920. Savings use the ratio of mean times.

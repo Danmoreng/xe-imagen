@@ -96,6 +96,14 @@ build/xe-imagen bench-sampling "$M" @embedded 2 --mode speed \
 - Set `XE_SERVE_TS_PROFILE=1` to print per-kernel GPU statistics for each measured step on stderr. Profiling adds overhead. Use matching settings for both runs. A private, trusted `XE_IMAGEGEN_VERIFIED_CACHE` directory can reduce repeated checkpoint verification time.
 - For a Speed control run set `XE_IMAGEGEN_NO_I8_ATTN=1`. This keeps the original BF16 attention products alongside the existing INT8 projection kernels. Run each comparison in a fresh process with exclusive GPU access.
 
+#### Staged attention in Ideogram Speed
+
+At 8,192–16,383 joint positions, Speed can switch Q and K precision during text-to-image sampling. This applies to Euler with the Ideogram4 schedule, at least 12 steps, CFG 1, full denoise and no transformer reuse. Edits, references and other sampling settings retain BF16 attention in this range.
+
+When the evaluation sigma falls to 0.95 or below, the packer applies the same normalized eight-point Hadamard transform to Q and K after rotary embedding. It rounds each vector to INT8 and fits its scale to the rounded codes. V remains BF16. The default 12-step schedule uses four BF16 evaluations and eight packed evaluations. The switch leaves the noise, sigma sequence and number of denoiser calls unchanged. It can change the pixels for a given seed.
+
+The report counts packed evaluations in this range as `staged_qk_steps`. The `int8_attention` flag is true if staged packing ran or if the long-sequence path was active. For example, a two-step sampling probe on the default schedule ends before the switch. Use six evaluations to profile both paths. See the [paired measurements](../benchmarks/STAGED-QK.md).
+
 #### Long sequences in Speed
 
 Starting at 16,384 joint positions (text, image and any references), Speed quantizes the rotated Q and K vectors independently per head and token. Each 256-channel vector has one FP32 scale. XMX computes the integer dot products, then the kernel restores both scales before online softmax. By default, V and the probability products remain BF16 with FP32 accumulation. The kernel attends to the entire sequence.
