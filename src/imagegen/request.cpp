@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 #include "request.hpp"
-#include "geometry.hpp"
+#include <algorithm>
 #include "proto_common.hpp"
 #include "sha256.hpp"
 #include <nlohmann/json.hpp>
@@ -183,6 +183,8 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     }
     require(!r.name.empty() && r.name.size() <= 120 && r.name.find_first_not_of(
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos, "invalid image job name");
+    const auto& model = model_profile(r.model);
+    if (!fields.has("cfg")) r.cfg = model.cfg;
     require(r.cfg >= 0 && r.cfg <= 100 && (r.needs_negative() || r.negative.empty()), "negative requires CFG++ or cfg != 1, range 0..100");
     require(!r.use_snapback || !r.reference.empty() || !r.init.empty(), "snapback requires reference or init");
     require(r.use_snapback || (r.mask.empty() && !r.save_raw && !fields.has("blur") && !fields.has("feather") &&
@@ -192,61 +194,13 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     require(r.noise_mask.empty() || !r.init.empty(), "noise mask requires init image");
     require(r.reference.size() <= 50, "too many references");
     r.auto_size = !fields.has("width") && !fields.has("height") && (!r.init.empty() || !r.reference.empty());
-    if (fields.has("structured")) {
-        const auto& layout = fields.at("structured");
-        if (r.model == "flux3") {
-            r.prompt = flux_prompt(layout,r.reference.size());
-            if (layout.has("width") && layout.has("height")) {
-                if (!fields.has("width")) o.width = integer(layout.at("width"));
-                if (!fields.has("height")) o.height = integer(layout.at("height"));
-                r.auto_size = false;
-            }
-        } else r.prompt = structured_prompt(layout);
-    }
-    (void)IdeogramGeometry(o.width, o.height);
-    require(r.model == "ideogram" || r.model == "flux3", "unknown image model");
-    if (r.model == "flux3") {
-        if (!fields.has("steps")) o.steps = 16;
-        if (!fields.has("scheduler")) o.scheduler = "simple";
-        require(r.magic_lora.empty(), "FLUX.3 does not use the Ideogram LoRA");
-        require(r.reference.size() <= 10, "FLUX.3 supports up to ten references");
-        require(o.denoise == 1 || (!r.init.empty() && o.scheduler == "simple" && o.denoise > 0 &&
-                o.denoise < 1 && o.steps / o.denoise <= 10000), "partial denoise requires init and simple");
-        require(!r.needs_negative() &&
-                    !r.cache_threshold && r.reuse_steps.empty(),
-                "FLUX.3 Klein requires CFG 1 without transformer caching");
-        require(o.width <= 4096 && o.height <= 4096, "FLUX.3 supports up to 4096 per side");
-        require(o.sampler == "euler" || o.sampler == "er_sde", "FLUX.3 supports Euler and ER SDE");
-        require(o.scheduler == "simple" || o.scheduler == "custom",
-                "FLUX.3 requires simple or custom sigmas");
-        // ComfyUI offsets the first ER SDE evaluation in percent space.
-        constexpr double shift = 1.93586;
-        o.first_snr_sigma = float(std::exp(shift) / (std::exp(shift) + (1. / 0.9999 - 1.)));
-        if (o.scheduler == "simple") {
-            require(o.steps > 0 && o.steps <= 200 && o.sigmas.empty(), "invalid FLUX.3 schedule");
-            auto flux = o;
-            flux.scheduler = "custom";
-            flux.denoise = 1;
-            const int total = int(o.steps / o.denoise);
-            const float scale = std::exp(shift);
-            for (int i = total - o.steps; i < total; ++i) {
-                float t = (10000 - int(i * (10000.0 / total))) / 10000.f;
-                flux.sigmas.push_back((1.f / (scale + (1.f / t - 1.f))) * scale);
-            }
-            flux.sigmas.push_back(0.f);
-            r.schedule = make_sampling_plan(flux);
-        } else
-            r.schedule = make_sampling_plan(o);
-    } else
-        r.schedule = make_sampling_plan(o);
-    if (!r.reuse_steps.empty() || r.cache_threshold > 0) {
-        require(r.reuse_steps.empty() || !r.cache_threshold, "choose adaptive or fixed reuse");
-        require(o.sampler == "euler" && o.scheduler == "ideogram4" && o.denoise == 1 &&
-                r.cfg == 1 && r.init.empty() && r.reference.empty() && r.mode != "quality",
-                "transformer caching requires Speed text-to-image with Ideogram Euler, CFG 1 and full denoise");
-        if (!r.reuse_steps.empty())
-            require(r.reuse_steps.back() < o.steps, "the last Euler evaluation must run in full");
-    }
+    if (!fields.has("sampler")) o.sampler = model.samplers.front();
+    if (!fields.has("steps")) o.steps = model.steps;
+    if (!fields.has("scheduler")) o.scheduler = model.scheduler;
+    require(std::ranges::find(model.samplers, o.sampler) != model.samplers.end(), "unsupported sampler for image model");
+    require(std::ranges::find(model.schedulers, o.scheduler) != model.schedulers.end(), "unsupported scheduler for image model");
+    static constexpr auto configure = ImageModels::handlers([](auto backend) { return &decltype(backend)::configure; });
+    configure.at(static_cast<size_t>(model.family))(r,fields);
     return r;
 }
 

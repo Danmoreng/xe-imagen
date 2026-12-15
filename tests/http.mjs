@@ -51,6 +51,18 @@ try {
   const options = JSON.parse(await call('/v1/options',200))
   assert.equal(options.magic_prompt,false)
   assert.deepEqual(options.models, ["ideogram"])
+  assert.deepEqual(Object.keys(options.model_profiles), options.models)
+  const baseModel = options.model_profiles.ideogram
+  assert.deepEqual(baseModel.samplers, options.samplers)
+  assert.deepEqual(baseModel.schedulers, options.schedulers)
+  assert.equal(baseModel.steps, 12)
+  assert.equal(baseModel.max_references, 16)
+  assert.equal(baseModel.caption, 'layout')
+  assert(baseModel.guidance && baseModel.adaptive_cache)
+  for (const model of ['missing', null, 2, 'flux3\0other']) {
+    await call('/v1/load',400,{mode:'speed',model})
+    await call('/v1/images',400,{prompt:'test',model})
+  }
   assert.equal(options.grounding,true)
   assert(options.relationships.includes('Worn on head'))
   const link={scene:'Rain',subject:'Hat',target:'Man',relationship:'Worn on head',palette:['#CC00CC']}

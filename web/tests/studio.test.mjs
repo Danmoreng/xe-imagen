@@ -10,7 +10,7 @@ const png = Buffer.from(
 )
 
 // No server, network or GPU is needed. Render the production bundle at a loopback origin.
-async function fixture(t) {
+async function fixture(t, profiles = {}) {
   const b = await chromium.launch({ args: ['--disable-gpu'] })
   t.after(() => b.close())
   const p = await b.newPage({ viewport: { width: 1440, height: 910 } })
@@ -85,7 +85,8 @@ async function fixture(t) {
       return r.fulfill({
         json: {
           magic_prompt: true,
-          models: ["ideogram", "flux3"],
+          models: ['ideogram', 'flux3', ...Object.keys(profiles)],
+          model_profiles: profiles,
           grounding: true,
           relationships: ['Worn on head', 'Held by'],
           persistent: true,
@@ -1190,5 +1191,28 @@ test('FLUX edit acceleration follows the profile without a job setting', async (
   await p.waitForFunction(() => document.querySelectorAll('.filmstrip img').length === 2)
   assert.equal(jobs[1].reference_cache, undefined)
   assert.equal(jobs[1].mode, 'quality')
+  assert.deepEqual(errors, [])
+})
+
+test('server profiles drive selection, limits and submissions for a third backend', async (t) => {
+  const { p, jobs, errors } = await fixture(t, {
+    fixture: {
+      label: 'Fixture model', sampler: 'heun', scheduler: 'simple', steps: 24, cfg: 4,
+      samplers: ['heun'], schedulers: ['simple'], max_side: 1536, max_references: 2,
+      guidance: true, adaptive_cache: false, caption: 'description',
+    },
+  })
+  await p.selectOption('#image-model', 'fixture')
+  assert.equal(await p.textContent('#image-model option:checked').then(x => x.trim()), 'Fixture model')
+  assert.equal(await p.inputValue('#sampler'), 'heun')
+  assert.equal(await p.inputValue('#scheduler'), 'simple')
+  assert.equal(await p.getAttribute('#resolution', 'max'), '96')
+  await p.click('.modes button:last-child')
+  assert.equal(await p.locator('#adaptive-cache').count(), 0)
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal(jobs[0].model, 'fixture')
+  assert.equal(jobs[0].steps, 24)
+  assert.equal(jobs[0].cfg, 4)
   assert.deepEqual(errors, [])
 })

@@ -65,7 +65,48 @@ export type Draft = ReturnType<typeof defaults>
 export type Recipe = Draft & { layout?: Layout }
 export const draft = reactive<Draft>(defaults())
 export const flux = computed(() => draft.model === 'flux3')
-export const fluxDefaults = { steps: 16, scheduler: 'simple', sampler: 'euler', cfg: 1, cacheThreshold: 0, negative: '' }
+export interface ModelProfile {
+  label: string
+  sampler: string
+  scheduler: string
+  steps: number
+  cfg: number
+  samplers: string[]
+  schedulers: string[]
+  max_side: number
+  max_references: number
+  guidance: boolean
+  adaptive_cache: boolean
+  caption: 'description' | 'layout'
+}
+
+// Older servers and archived recipes may not include a profile.
+export function modelProfile(id: string): ModelProfile {
+  const spec = options.value.model_profiles?.[id]
+  if (spec) return spec
+  const klein = id === 'flux3'
+  return {
+    label: klein ? 'FLUX.3 Image Klein' : id === 'ideogram' ? 'Ideogram 4.6 Dev' : id,
+    sampler: 'euler', scheduler: klein ? 'simple' : 'ideogram4', steps: klein ? 16 : 12, cfg: 1,
+    samplers: klein ? ['euler', 'er_sde'] : options.value.samplers,
+    schedulers: klein ? ['simple', 'custom'] : options.value.schedulers,
+    max_side: klein ? 4096 : 8192, max_references: klein ? 10 : 16,
+    guidance: !klein, adaptive_cache: id === 'ideogram', caption: klein ? 'description' : 'layout',
+  }
+}
+export const activeModel = computed(() => modelProfile(draft.model))
+export const modelChoices = computed(() => {
+  const available = options.value.models ?? ['ideogram']
+  return available.includes(draft.model) ? available : [...available, draft.model]
+})
+export function modelDefaults(model: string) {
+  const { steps, scheduler, sampler, cfg } = modelProfile(model)
+  return { steps, scheduler, sampler, cfg, cacheThreshold: 0, negative: '' }
+}
+export function checkModelSize(w: number, h: number) {
+  const { label, max_side } = activeModel.value
+  if (Math.max(w, h) > max_side) throw new Error(label + ' supports up to ' + max_side + ' pixels per side.')
+}
 function samplerSettings(d: Draft) {
   const { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas } = d
   return { steps, scheduler, sampler, cfg, cacheThreshold, negative, sigmas }
@@ -74,17 +115,12 @@ const presets = new Map<string, ReturnType<typeof samplerSettings>>()
 export function chooseModel(model: string) {
   if (draft.model === model) return
   presets.set(draft.model, samplerSettings(draft))
-  const initial = samplerSettings(defaults())
-  if (model === 'flux3') {
-    Object.assign(initial, fluxDefaults)
-    if (draft.layoutEdit) draft.init = false
-  } else if (draft.layoutEdit) {
-    draft.init = true
-  }
+  const initial = { ...samplerSettings(defaults()), ...modelDefaults(model) }
+  if (draft.layoutEdit) draft.init = model !== 'flux3'
   Object.assign(draft, presets.get(model) ?? initial, { model })
 }
 export function cacheSupported(d: Draft) {
-  return d.model === 'ideogram' && d.precision === 'speed' && d.mode === 'generate' && !d.referenceIds.length &&
+  return modelProfile(d.model).adaptive_cache && d.precision === 'speed' && d.mode === 'generate' && !d.referenceIds.length &&
     d.sampler === 'euler' && d.scheduler === 'ideogram4' && d.cfg === 1 && d.steps >= 3
 }
 export const hasStart = computed(() => draft.init && draft.referenceIds.length > 0)
@@ -159,6 +195,7 @@ export const current = computed(
 export const connected = ref(false)
 export const options = ref<{
   models?: string[]
+  model_profiles?: Record<string, ModelProfile>
   samplers: string[]
   schedulers: string[]
   magic_prompt?: boolean
@@ -414,14 +451,13 @@ export function setGuide(src: string) {
 }
 export function useLayout(fresh = false) {
   sizeCheck(layout.value.width, layout.value.height)
-  if (flux.value && Math.max(layout.value.width, layout.value.height) > 4096)
-    throw new Error('FLUX.3 supports up to 4096 pixels per side.')
+  checkModelSize(layout.value.width, layout.value.height)
   if (fresh) createMode()
   Object.assign(draft, { structured: true, width: layout.value.width, height: layout.value.height })
 }
 export function addReference(r: ReferenceImage) {
   if (draft.referenceIds.includes(r.id)) throw new Error('Already selected.')
-  const limit = flux.value ? 10 : 16
+  const limit = activeModel.value.max_references
   if (draft.referenceIds.length >= limit) throw new Error('Choose at most ' + limit + ' pictures.')
   draft.referenceIds.push(r.id)
 }
@@ -544,7 +580,7 @@ function requestFields(recipe: Recipe) {
     denoise: recipe.init && referenceIds.length && scheduler !== 'custom' ? denoise : 1,
     mode: precision,
   }
-  if (recipe.model === 'flux3') data.model = 'flux3'
+  if (recipe.model && recipe.model !== 'ideogram') data.model = recipe.model
   if (cacheSupported(recipe) && recipe.cacheThreshold)
     data.cache_threshold = recipe.cacheThreshold
   if (layout) {
@@ -605,7 +641,9 @@ function requestFields(recipe: Recipe) {
 // the request copies. Gallery originals and saved input ordering stay intact.
 async function inputPngs(recipe: Recipe, inputs: ReferenceImage[]) {
   const flux = recipe.model === 'flux3'
-  if (flux && inputs.length > 10) throw new Error('FLUX.3 accepts up to ten pictures.')
+  const profile = modelProfile(recipe.model)
+  if (inputs.length > profile.max_references)
+    throw new Error(profile.label + ' accepts up to ' + profile.max_references + ' pictures.')
   const area = inputs.reduce((sum, r) => sum + r.width * r.height, 0)
   const bytes = inputs.reduce((sum, r) => sum + r.bytes, 0)
   const scale = flux && !recipe.init && inputs.length > 1
@@ -695,7 +733,7 @@ export async function controlGpu(action: 'load' | 'sleep' | 'wake' | 'unload') {
   error.value = ''
   try {
     const load = action === 'load' || (action === 'wake' && options.value.persistent)
-    await api('/v1/' + action, load ? { mode: draft.precision, ...(flux.value && { model: 'flux3' }) } : {})
+    await api('/v1/' + action, load ? { mode: draft.precision, ...(draft.model !== 'ideogram' && { model: draft.model }) } : {})
   } catch (e) {
     error.value = String(e)
   } finally {
@@ -1049,7 +1087,7 @@ export async function expand() {
     const inputs = recipeRefs(recipe)
     const reference_png = inputs.length ? await inputPngs(recipe, inputs) : undefined
     const job = await api('/v1/expand', {
-      ...(recipe.model === 'flux3' && { model: recipe.model }),
+      ...(recipe.model !== 'ideogram' && { model: recipe.model }),
       prompt,
       width,
       height,
@@ -1073,8 +1111,9 @@ export async function generate(batch: number) {
   try {
     if (!hasStart.value || draft.scheduler === 'custom') draft.denoise = 1
     if (draft.structured) useLayout()
-    if (flux.value && Math.max(draft.width, draft.height) > 4096)
-      throw new Error('FLUX.3 supports up to 4096 pixels per side.')
+    if (options.value.models && !options.value.models.includes(draft.model))
+      throw new Error('This model is unavailable on the server.')
+    checkModelSize(draft.width, draft.height)
     sizeCheck(draft.width, draft.height)
     if (!draft.structured && !draft.prompt.trim()) throw new Error('Enter a prompt.')
     if (draft.mode === 'edit' && !draft.referenceIds.length)

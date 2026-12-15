@@ -5,6 +5,7 @@
 #pragma once
 
 #include "json_mini.hpp"
+#include "models.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -41,6 +42,9 @@ std::string verify_magic_weights(const std::filesystem::path& encoder, const std
 
 // Read a local v1 manifest, verify all named files and estimate residency.
 // Invalid input throws. A valid plan outside the profile returns fits=false.
+// Lightweight Studio discovery. Inference still verifies every file.
+bool installed(const ModelProfile& model, const std::filesystem::path& manifest);
+
 JsonVal plan(const std::filesystem::path& manifest);
 
 } // namespace xe2::imagegen

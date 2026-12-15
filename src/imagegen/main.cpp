@@ -101,7 +101,10 @@ int main(int argc, char** argv) try {
     }
     if (cmd == "gallery-worker" && argc == 4) return gallery_worker(argv[2], argv[3]);
     if (cmd == "options" && argc == 2) {
-        std::cout << "Image models ideogram (default) flux3\nSamplers";
+        std::cout << "Image models";
+        for (const auto& model : models)
+            std::cout << ' ' << model.id << (model.family == default_model.family ? " (default)" : "");
+        std::cout << "\nSamplers";
         for (auto name : sampler_names) std::cout << ' ' << name;
         std::cout << "\nSchedulers";
         for (auto name : scheduler_names) std::cout << ' ' << name;
@@ -174,11 +177,11 @@ int main(int argc, char** argv) try {
         BlockFixture fixture(argv[2]);
         return run_block(fixture, argv[3], count, argc == 6);
     }
-    std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --prompt TEXT [--model ideogram|flux3] [--mode quality|speed] [--seed N] [--width W --height H]\n"
+    std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --prompt TEXT [--model MODEL] [--mode quality|speed] [--seed N] [--width W --height H]\n"
                  "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --jobs FILE.json [--mode quality|speed]\n"
                  "       xe-imagen bench-sampling MANIFEST KERNEL_DIR COUNT --prompt TEXT [--steps N] [--mode speed|quality]\n"
                  "       xe-imagen inspect MANIFEST --prompt-file TEXT_FILE [--sampler NAME --scheduler NAME --steps N]\n"
-                 "       xe-imagen magic MANIFEST KERNEL_DIR LORA_OR_DASH NEW_DIR --prompt TEXT [--model ideogram|flux3] [--image FILE] [--mode quality|speed|reference] [--text-precision auto|bf16|w8a16|w8a8|legacy] [--temperature 0 --draft auto|off|lookup|dflash|hybrid [--dflash FILE] [--draft-tokens 1..7]]\n"
+                 "       xe-imagen magic MANIFEST KERNEL_DIR LORA_OR_DASH NEW_DIR --prompt TEXT [--model MODEL] [--image FILE] [--mode quality|speed|reference] [--text-precision auto|bf16|w8a16|w8a8|legacy] [--temperature 0 --draft auto|off|lookup|dflash|hybrid [--dflash FILE] [--draft-tokens 1..7]]\n"
                  "       xe-imagen snapback EDIT.png REFERENCE.png NEW.png [--mask FILE --mask-channel red]\n"
                  "       xe-imagen structured SPEC.json | options\n"
                  << "       " << serve_usage <<

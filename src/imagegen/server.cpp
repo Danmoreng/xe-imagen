@@ -275,7 +275,9 @@ struct Job {
         }
         for (auto& [k, v] : body.items())
             require(common.contains(k) || (op == Operation::image && image.contains(k)), "Unsupported field");
-        require(op != Operation::enhance || body.value("model","ideogram") == "flux3" || !cfg.lora.empty(), "Magic Prompt is disabled");
+        const auto& model = model_profile(body.value("model", std::string(default_model.id)));
+        require(op != Operation::enhance || model.caption == Caption::description || !cfg.lora.empty(),
+                "Magic Prompt is disabled");
         require(body.contains("prompt") != body.contains("structured"), "Supply a prompt or a layout");
         if (body.contains("prompt")) {
             const auto& p = body.at("prompt").get_ref<const std::string&>();
@@ -313,7 +315,7 @@ struct Job {
                 continue;
             const auto& upload = body.at(k);
             if (field == "reference" && upload.is_array()) {
-                require(upload.size() && upload.size() <= 16, "Choose 1 to 16 references");
+                require(upload.size() && upload.size() <= size_t(model.studio_references), "Invalid reference count");
                 for (size_t i = 0; i < upload.size(); ++i) {
                     auto name = field + "-" + std::to_string(i) + ".png";
                     save_png(upload[i], dir / name);
@@ -415,7 +417,7 @@ Residency execute(StudioSession& session, const Config& cfg, Request& req, const
             MagicOptions options;
             options.grounding = op == Operation::ground;
             options.relationship = op == Operation::relate;
-            options.flux_caption = op == Operation::enhance && req.model == "flux3";
+            options.flux_caption = op == Operation::enhance && model_profile(req.model).caption == Caption::description;
             if (options.flux_caption) options.max_length = 420;
             if (options.relationship) options.max_length = 256;
             options.prompt = req.prompt;
@@ -455,8 +457,9 @@ int guarded_loop(const Config& cfg) {
             return 0;
         // The worker may remain idle indefinitely. Bound each operation independently.
         ::alarm(1200);
-        if (n == 1 && std::string_view("SQsq").find(*packet) != std::string_view::npos) {
-            session.preload(*packet == 'S' || *packet == 's', cfg.draft, *packet == 's' || *packet == 'q');
+        if (n > 1 && size_t(n) <= sizeof packet && (*packet == 'S' || *packet == 'Q')) {
+            const auto& model = model_profile(std::string_view(packet + 1, n - 1));
+            session.preload(*packet == 'S', cfg.draft, model.family);
             const auto info = session.info();
             ::alarm(0);
             if (::send(STDIN_FILENO, &info, sizeof info, MSG_NOSIGNAL) != sizeof info)
@@ -571,10 +574,10 @@ class Inference {
             return execute(*local, cfg, job.request, job.hash, job.dir / "result", job.op, observer);
         return exchange(char(job.op) + job.id, observer);
     }
-    Residency preload(bool speed, bool flux) {
+    Residency preload(bool speed, Family family) {
         if (!local)
-            return exchange(flux ? (speed ? "s" : "q") : (speed ? "S" : "Q"));
-        local->preload(speed, cfg.draft, flux);
+            return exchange(std::string(speed ? "S" : "Q") + model_profile(family).id);
+        local->preload(speed, cfg.draft, family);
         return local->info();
     }
 };
@@ -598,7 +601,7 @@ class Engine {
     bool stopping = false, busy = false, unload = false;
     Residency retained;
     bool released = true, sleeping = false, waiting_for_gpu = false;
-    bool load_flux = false;
+    Family load_family = default_model.family;
     std::string loading, last_error;
     std::thread worker;
 
@@ -708,7 +711,7 @@ class Engine {
                 {"mode", retained.mode == 2   ? "speed"
                          : retained.mode == 1 ? "quality"
                                               : "none"},
-                {"model", retained.flux ? "flux3" : retained.mode ? "ideogram" : "none"},
+                {"model", retained.mode ? model_profile(retained.family).id : "none"},
                 {"image_resident_bytes", retained.image},
                 {"encoder_resident_bytes", retained.encoder},
                 {"magic_resident_bytes", retained.magic},
@@ -830,7 +833,7 @@ class Engine {
                 jobs.at(active)["state"] = "running";
             }
             auto mode = loading;
-            const bool flux = load_flux;
+            const auto family = load_family;
             lock.unlock();
             auto start = Timer::now();
             Residency next;
@@ -874,7 +877,7 @@ class Engine {
                         }
                     }
                 } else {
-                    next = session->preload(mode == "speed", flux);
+                    next = session->preload(mode == "speed", family);
                     require(next.image != 0, "Image preload failed");
                 }
                 expires =
@@ -920,12 +923,12 @@ class Engine {
         const bool load = path == "/v1/load" || (wake && body.contains("mode"));
         require(body.is_object() && body.size() == size_t(load) + (load && body.contains("model")), "Invalid GPU control fields");
         std::string mode;
+        auto family = default_model.family;
         if (load) {
             require(cfg.idle != 0, "Preloading requires persistent sessions");
             require(body.contains("mode") && (body["mode"] == "speed" || body["mode"] == "quality"),
                     "Choose speed or quality");
-            require(!body.contains("model") || body["model"] == "flux3" || body["model"] == "ideogram",
-                    "Invalid image model");
+            family = model_profile(body.value("model", std::string(default_model.id))).family;
             mode = body["mode"];
         }
         std::unique_lock lock(mutex);
@@ -934,7 +937,7 @@ class Engine {
         if (sleeping && load && !wake)
             return error(409, "GPU asleep. Wake the engine first.");
         if (load) {
-            load_flux = body.value("model", "ideogram") == "flux3";
+            load_family = family;
             loading = mode;
             busy = true;
             changed.notify_all();
@@ -1111,12 +1114,18 @@ class Engine {
         }
         if (path == "/v1/options") {
             Json options = {{"modes", {"quality", "speed"}}, {"magic_prompt", !cfg.lora.empty()}};
-            options["models"] = {"ideogram"};
-            const auto base = cfg.manifest.parent_path();
-            if (fs::is_regular_file(base / "flux3-int8.json") &&
-                fs::is_regular_file(base / "diffusion_models/flux3-image-klein-int8-convrot.safetensors") &&
-                fs::is_regular_file(base / "text_encoders/qwen3vl_4b_int8_convrot.safetensors"))
-                options["models"].push_back("flux3");
+            for (const auto& model : models) {
+                if (!installed(model, cfg.manifest)) continue;
+                options["models"].push_back(model.id);
+                auto& spec = options["model_profiles"][model.id];
+                spec = {{"label", model.label}, {"steps", model.steps}, {"cfg", model.cfg}, {"scheduler", model.scheduler},
+                        {"sampler", model.samplers.front()}, {"max_side", model.max_side},
+                        {"max_references", model.studio_references}, {"guidance", model.guidance},
+                        {"adaptive_cache", model.adaptive_cache},
+                        {"caption", model.caption == Caption::description ? "description" : "layout"}};
+                for (auto v : model.samplers) spec["samplers"].push_back(v);
+                for (auto v : model.schedulers) spec["schedulers"].push_back(v);
+            }
             options["grounding"] = true;
             options["relationships"] = relationships;
             options["preload"] = cfg.preload;

@@ -20,7 +20,7 @@ namespace xe2::imagegen {
 inline std::vector<uint16_t> unpack_vae(std::span<const float> packed, const SafetensorsStore& vae,
                                        std::span<const float> scale, std::span<const float> shift,
                                        int width = 1024, int height = 1024) {
-    const int image_rows = int(IdeogramGeometry(width, height).image_rows());
+    const int image_rows = int(Flux2VaeGeometry(width, height).image_rows());
     static_assert(std::endian::native == std::endian::little);
     if (packed.size() != size_t(image_rows) * 128 || scale.size() != 128 || shift.size() != 128)
         throw std::invalid_argument("invalid packed latent or normalization dimensions");

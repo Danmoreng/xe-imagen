@@ -8,6 +8,7 @@ import {
   createMode,
   editingLayout,
   flux,
+  activeModel,
   deleteReference,
   draft,
   error,
@@ -23,7 +24,7 @@ import {
   type ReferenceImage,
 } from './desk';
 
-const limit = computed(() => flux.value ? 10 : 16)
+const limit = computed(() => activeModel.value.max_references)
 function insertLabel(index: number) {
   if (!flux.value) return emit('insert', `<Picture ${index + 1}>`)
   if (draft.init && index === 0) return emit('insert', 'the starting image')

@@ -2,7 +2,7 @@
 // Copyright 2026 xe-serve contributors
 
 #include "convrot.hpp"
-#include "device.hpp"
+#include "encoder.hpp"
 #include <string_view>
 
 namespace xe2::imagegen {
@@ -45,22 +45,34 @@ Matrix matrix(const SafetensorsStore& encoder, const std::string& key, int n, in
 // Qwen3-VL text-only pass. The caller has already verified the checkpoint
 // identity and supplied the rendered token IDs. Never load the vision tower,
 // LM head or final norm. Only the requested embedding rows cross the bus.
-template<bool flux>
+struct Qwen3VL4B {
+    static constexpr int width = 2560, inner = 9728;
+    static constexpr std::array taps{3,7,11,15,19,23,27,31};
+    static constexpr const char* rms = "flux3_enc_rms";
+    static constexpr const char* prefix = "model.language_model.";
+    static constexpr bool padded = true, layer_major = true;
+};
+struct Qwen3VL8B {
+    static constexpr int width = 4096, inner = 12288;
+    static constexpr auto taps = encoder_tap_layers;
+    static constexpr const char* rms = "id46_enc_rms";
+    static constexpr const char* prefix = "model.";
+    static constexpr bool padded = false, layer_major = false;
+};
+
+template<class Tower>
 static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
                           const Weights* cache, std::string_view mode) {
-    constexpr int width=flux ? 2560 : 4096, inner=flux ? 9728 : 12288;
-    constexpr int query=4096;
-    constexpr auto taps_for_model=[]{
-        if constexpr (flux) return std::array{3,7,11,15,19,23,27,31};
-        else return encoder_tap_layers;
-    }();
+    constexpr int width = Tower::width, inner = Tower::inner, query = 4096;
+    constexpr auto taps_for_model = Tower::taps;
+    const std::string prefix_root = Tower::prefix;
     check_text_rows(ids.size());
     const auto real=std::find(ids.begin(),ids.end(),151643)-ids.begin();
     if (!real || !std::all_of(ids.begin()+real,ids.end(),[](auto id){return id==151643;}))
         throw std::invalid_argument("invalid encoder padding");
     const int tokens = int(ids.size());
     for (auto id : ids)
-        if (id < 0 || id >= vocab || (!flux && id == 151643))
+        if (id < 0 || id >= vocab || (!Tower::padded && id == 151643))
             throw std::invalid_argument("invalid or padded Qwen3-VL token");
 
     auto& l0_ = gpu.l0_;
@@ -93,7 +105,7 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     } else {
         throw std::invalid_argument("encoder_mode must be reference, tiled or xmx");
     }
-    const auto rms = l0_.get_kernel(gpu.image, flux ? "flux3_enc_rms" : "id46_enc_rms");
+    const auto rms = l0_.get_kernel(gpu.image, Tower::rms);
     const auto rope = l0_.get_kernel(gpu.image, "id46_enc_rope");
     const auto attention = l0_.get_kernel(gpu.image, "id46_enc_attention");
     const auto swiglu = l0_.get_kernel(gpu.image, "id46_enc_swiglu");
@@ -117,7 +129,7 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     auto* gate = v + tokens*kv;
     auto* up = gate + tokens*inner;
 
-    const auto embedding = matrix(encoder, flux?"model.language_model.embed_tokens":"model.embed_tokens", vocab, width);
+    const auto embedding = matrix(encoder, prefix_root+"embed_tokens", vocab, width);
     std::vector<std::uint8_t> selected(state);
     std::vector<float> factors(tokens);
     std::vector<float> table(tokens*128);
@@ -176,7 +188,7 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     };
     size_t tap = 0;
     for (int layer = 0; layer <= taps_for_model.back(); ++layer) {
-        const auto prefix = (flux?"model.language_model.layers.":"model.layers.") + std::to_string(layer) + ".";
+        const auto prefix = prefix_root+"layers." + std::to_string(layer) + ".";
         const auto attn = prefix + "self_attn.";
         const auto mlp = prefix + "mlp.";
         pre_norm(prefix + "input_layernorm");
@@ -187,7 +199,7 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
         l0_.launch(rope, 32,tokens,1, 16,1,1, q, q_norm, angles);
         auto* k_norm = norm_weight(attn + "k_norm", 128);
         l0_.launch(rope, 8,tokens,1, 16,1,1, k, k_norm, angles);
-        l0_.launch(attention, 32,tokens,1, 16,1,1, q, k, v, x, flux ? -int(real) : 0);
+        l0_.launch(attention, 32,tokens,1, 16,1,1, q, k, v, x, Tower::padded ? -int(real) : 0);
         l0_.launch(rotate, tokens*query/256,1,1, 16,1,1, x);
         project(attn + "o_proj", x, h, width, query);
 
@@ -205,7 +217,7 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     }
     l0_.sync();
     if (scratch > section) l0_.free_device(x, scratch);
-    if constexpr (flux) {
+    if constexpr (Tower::layer_major) {
         std::vector<float> packed(captured.size());
         for (int row=0; row<tokens; ++row)
             for (size_t t=0;t<taps.size();++t)
@@ -215,13 +227,12 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     return interleave_encoder_taps(tokens, taps);
 }
 
-std::vector<float> encode(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
-                          const Weights* cache, std::string_view mode) {
-    return encode_text<false>(gpu,encoder,ids,cache,mode);
+std::vector<float> encode_qwen3vl(QwenTower tower, Device& gpu, const SafetensorsStore& encoder,
+                                  std::span<const int64_t> ids, const Weights* cache, std::string_view mode) {
+    switch (tower) {
+    case QwenTower::vl4b: return encode_text<Qwen3VL4B>(gpu,encoder,ids,cache,mode);
+    case QwenTower::vl8b: return encode_text<Qwen3VL8B>(gpu,encoder,ids,cache,mode);
+    }
+    throw std::invalid_argument("unknown Qwen3-VL tower");
 }
-std::vector<float> encode_flux(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
-                               const Weights* cache, std::string_view mode) {
-    return encode_text<true>(gpu,encoder,ids,cache,mode);
-}
-
 } // namespace xe2::imagegen

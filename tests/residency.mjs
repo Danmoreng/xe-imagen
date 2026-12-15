@@ -62,7 +62,14 @@ try {
   const input = { prompt:'A ceramic vase on a wooden table', mode:'speed', seed:'42',
     width:768, height:768, steps:2 }
   if (process.argv.includes('--flux3')) {
-    assert((await call('/v1/options')).models.includes('flux3'))
+    const { models, model_profiles } = await call('/v1/options')
+    assert(models.includes('flux3'))
+    assert.deepEqual(model_profiles.flux3.samplers, ['euler','er_sde'])
+    assert.deepEqual(model_profiles.flux3.schedulers, ['simple','custom'])
+    assert.equal(model_profiles.flux3.max_references, 10)
+    assert.equal(model_profiles.flux3.steps, 16)
+    assert.equal(model_profiles.flux3.guidance, false)
+    assert.equal(model_profiles.flux3.caption, 'description')
     const renderFlux = async (mode, reused) => {
       const job = await call('/v1/images', {...input, mode, model:'flux3'}, 202)
       const row = await waitFor(job.id, j => j.state === 'complete')

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 // Modified for XE Imagen Magic Prompt decode modes.
+#include "output.hpp"
 #include "progress.hpp"
 #include "magic.hpp"
 #include "verified.hpp"
@@ -729,8 +730,7 @@ StudioSession::~StudioSession() = default;
 Residency StudioSession::info() const { return state->info(); }
 
 void StudioSession::enhance(const fs::path& output, const MagicOptions& options) {
-    state->image.flux.reset();
-    if (options.mode!="speed") state->image.state.reset();
+    state->image.prepare_magic(options.mode == "speed");
     expand(state->resident,state->manifest,state->kernels,state->lora,output,options,&state->image);
 }
 
@@ -738,17 +738,18 @@ void StudioSession::render(const fs::path& output, Request job, const std::strin
     state->render(output,std::move(job),hash,false);
 }
 
-void StudioSession::preload(bool speed, const fs::path& draft, bool flux) {
+void StudioSession::preload(bool speed, const fs::path& draft, Family family) {
+    const auto& model = model_profile(family);
     Request job;
     job.mode = speed ? "speed" : "quality";
-    if (flux) {
-        job.model = "flux3";
-        state->render({},std::move(job),{},true);
-        return;
-    }
+    job.model = model.id;
+    job.cfg = model.cfg;
+    job.sampling.sampler = model.samplers.front();
+    job.sampling.steps = model.steps;
+    job.sampling.scheduler = model.scheduler;
     job.schedule = make_sampling_plan(job.sampling);
     state->render({},std::move(job),{},true);
-    if (speed && !state->lora.empty()) {
+    if (model.caption == Caption::layout && speed && !state->lora.empty()) {
         MagicOptions options;
         options.mode = "speed";
         options.temperature = 0;

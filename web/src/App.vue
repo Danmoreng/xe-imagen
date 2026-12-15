@@ -17,7 +17,10 @@ import {
   editingLayout,
   cacheSupported,
   flux,
-  fluxDefaults,
+  activeModel,
+  modelChoices,
+  modelDefaults,
+  modelProfile,
   chooseModel,
   hasStart,
   gpu,
@@ -194,7 +197,7 @@ async function editImage(image: ImageItem, edit = true) {
 }
 function reset() {
   const { prompt, referenceIds, mode, structured, layoutEdit, init, model } = draft
-  Object.assign(draft, defaults(), flux.value ? fluxDefaults : {}, { prompt, referenceIds, mode, structured, layoutEdit, init, model })
+  Object.assign(draft, defaults(), modelDefaults(model), { prompt, referenceIds, mode, structured, layoutEdit, init, model })
   batch.value = 1
 }
 function drag(e: PointerEvent) {
@@ -348,7 +351,7 @@ onUnmounted(() => {
       </nav>
       <div class="studio-status">
         <div class="model">
-          <span class="desk-dot" :class="{ online: connected }"></span>{{ flux ? 'FLUX.3 Image Klein' : 'Ideogram 4.6 Dev' }}
+          <span class="desk-dot" :class="{ online: connected }"></span>{{ activeModel.label }}
         </div>
 
         <details
@@ -375,7 +378,7 @@ onUnmounted(() => {
           <div class="gpu-menu island">
             <strong>GPU memory</strong>
             <p v-if="gpu.model && gpu.model !== 'none'">
-              Resident · {{ gpu.model === 'flux3' ? 'FLUX.3 Image Klein' : 'Ideogram 4.6 Dev' }}
+              Resident · {{ modelProfile(gpu.model).label }}
             </p>
             <p>
               {{
@@ -494,13 +497,13 @@ onUnmounted(() => {
                   </button>
                   <template v-if="!draft.structured">
                     <button
-                      v-if="options.magic_prompt || flux"
+                      v-if="options.magic_prompt || activeModel.caption === 'description'"
                       type="button"
                       class="desk-enhance-button"
                       :disabled="
                         gpuBlocked || !connected || busy || uploading || !draft.prompt.trim()
                       "
-                      :title="flux ? 'Write a detailed caption with Qwen3-VL' : 'Enhance prompt with the local Ideogram adapter'"
+                      :title="activeModel.caption === 'description' ? 'Write a detailed caption with Qwen3-VL' : 'Enhance prompt with the local Ideogram adapter'"
                       @click="expand"
                     >
                       <Icon name="sparkles" />Enhance
@@ -664,12 +667,13 @@ onUnmounted(() => {
                     <Icon name="undo" />Reset to defaults
                   </button>
                 </div>
-                <label class="desk-inline-field" v-if="options.models?.includes('flux3') || flux">
+                <label class="desk-inline-field" v-if="modelChoices.length > 1">
                   <span>Model</span>
                   <select id="image-model" :value="draft.model"
                     @change="chooseModel(($event.target as HTMLSelectElement).value)">
-                    <option value="ideogram">Ideogram 4.6 Dev</option>
-                    <option value="flux3" :disabled="!options.models?.includes('flux3')">FLUX.3 Image Klein</option>
+                    <option v-for="id in modelChoices" :key="id" :value="id" :disabled="!options.models?.includes(id)">
+                      {{ modelProfile(id).label }}
+                    </option>
                   </select>
                 </label>
                 <small v-if="flux">Up to 4096 × 4096 · Use Edit for reference-guided changes.</small>
@@ -736,7 +740,7 @@ onUnmounted(() => {
                       type="number"
                       v-model.number="canvas.width"
                       min="256"
-                      :max="flux ? 4096 : 8192"
+                      :max="activeModel.max_side"
                       step="16"
                       required
                   /></label>
@@ -754,7 +758,7 @@ onUnmounted(() => {
                       type="number"
                       v-model.number="canvas.height"
                       min="256"
-                      :max="flux ? 4096 : 8192"
+                      :max="activeModel.max_side"
                       step="16"
                       required
                   /></label>
@@ -769,7 +773,7 @@ onUnmounted(() => {
                   >
                 </div>
                 <Resolution
-                  :limit="flux ? 4096 : 8192"
+                  :limit="activeModel.max_side"
                   :width="canvas.width"
                   :height="canvas.height"
                   @resize="(width, height) => Object.assign(canvas, { width, height })"
@@ -778,13 +782,13 @@ onUnmounted(() => {
                   <label class="desk-inline-field"
                     ><span>Sampler</span
                     ><select id="sampler" v-model="draft.sampler">
-                      <option v-for="s in flux ? ['euler', 'er_sde'] : options.samplers" :key="s">{{ s }}</option>
+                      <option v-for="s in activeModel.samplers" :key="s">{{ s }}</option>
                     </select></label
                   >
                   <label class="desk-inline-field"
                     ><span>Scheduler</span
                     ><select id="scheduler" v-model="draft.scheduler">
-                      <option v-for="s in flux ? ['simple', 'custom'] : options.schedulers" :key="s">{{ s }}</option>
+                      <option v-for="s in activeModel.schedulers" :key="s">{{ s }}</option>
                     </select></label
                   >
                 </div>
@@ -799,7 +803,7 @@ onUnmounted(() => {
                       step="any"
                       min="0"
                       max="100"
-                      :disabled="flux"
+                      :disabled="!activeModel.guidance"
                       v-model.number="draft.cfg"
                       required
                   /></label>
@@ -822,7 +826,7 @@ onUnmounted(() => {
                       required
                   /></label>
                 </div>
-                <label v-if="!flux && draft.precision === 'speed'" class="desk-inline-field">
+                <label v-if="activeModel.adaptive_cache && draft.precision === 'speed'" class="desk-inline-field">
                   <span>Adaptive cache</span>
                   <select v-if="cacheSupported(draft)" id="adaptive-cache" v-model="draft.cacheThreshold">
                     <option :value="0">Off</option>
@@ -839,7 +843,7 @@ onUnmounted(() => {
                 <small v-if="cacheSupported(draft) && draft.cacheThreshold">
                   Experimental · Reuses transformer results and may change fine details.
                 </small>
-                <details v-if="!flux" :open="!!draft.negative">
+                <details v-if="activeModel.guidance" :open="!!draft.negative">
                   <summary>Negative prompt</summary>
                   <textarea
                     class="form-control"
@@ -956,7 +960,7 @@ onUnmounted(() => {
                       ? 'Locate regions'
                       : job.mode === 'magic'
                         ? 'Enhance · ' + job.decode_mode
-                        : (job.model === 'flux3' ? 'FLUX.3 · ' : '') + job.mode
+                        : (job.model && job.model !== 'ideogram' ? modelProfile(job.model).label + ' · ' : '') + job.mode
                 }}
                 · {{ job.width }} × {{ job.height }} · Seed {{ job.seed }}</small
               >

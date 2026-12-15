@@ -100,8 +100,8 @@ void test_unpack() {
         check(std::abs(input[i]-rectangle[i]) < 0.1f,"non-square VAE round trip");
     ReferenceTokens refs;
     ReferenceTokens flux;
-    flux.append(input,w,h,true);
-    flux.append(input,w,h,true);
+    flux.append(input,w,h,ReferenceLayout::individual);
+    flux.append(input,w,h,ReferenceLayout::individual);
     check(flux.rows()==2*17*19 && flux.grids[1]==std::array<int,2>{19,17},"FLUX reference grids");
     for (size_t i=0; i<input.size(); ++i)
         check(flux.features[input.size()+(i/128)*128+(i%32)*4+(i%128)/32]==xe2::f32_to_bf16_rn(input[i]),

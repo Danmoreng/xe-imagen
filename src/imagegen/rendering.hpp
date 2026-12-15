@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 xe-serve contributors
+#pragma once
+#include "decoder.hpp"
+#include "edit.hpp"
+#include "prompt.hpp"
+#include "request.hpp"
+#include <iomanip>
+#include <sstream>
+
+namespace xe2::imagegen {
+using Tokens = std::vector<int64_t>;
+using Latent = std::vector<float>;
+
+std::string hash_bytes(const void*, size_t);
+std::string image_digests(const std::vector<Request>&);
+PromptTokenizer prompt_tokenizer(const std::filesystem::path&);
+std::vector<std::string> checkpoint_identity(const std::filesystem::path& manifest,
+    const std::string& contents, const JsonVal& doc, std::initializer_list<const char*> tokenizer_files);
+std::string describe(const Request&, const Tokens&, const Tokens&, const Latent&);
+void write(const std::filesystem::path&, const std::string&);
+std::string rgb_hash(const Image&);
+void postprocess_image(const Request&, const Image& original, Image& image,
+                       const std::filesystem::path& output, const std::string& stem);
+
+template<typename T>
+std::string array(const std::vector<T>& values) {
+    std::ostringstream stream;
+    stream << '[' << std::setprecision(10);
+    for (size_t i = 0; i < values.size(); ++i) stream << (i?",":"") << values[i];
+    return stream.str()+"]";
+}
+
+// The current two models share a patchified 32-channel VAE. Other codecs
+// can use Generation directly without depending on this layout.
+struct LatentFormat {
+    std::array<float,128> scale{}, shift{};
+    LatentFormat() { scale.fill(1); }
+};
+
+struct EncodedImages {
+    Image first;
+    ReferenceTokens refs;
+    Latent init, mask;
+    void prepare(const Request&, Decoder&, SafetensorsStore&, const LatentFormat&,
+                 LastVaeInput&, ReferenceLayout);
+};
+} // namespace xe2::imagegen

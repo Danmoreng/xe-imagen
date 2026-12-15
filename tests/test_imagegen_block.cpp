@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 
+#include "imagegen/output.hpp"
 #include "imagegen/trajectory.hpp"
 #include <cstdio>
 #include <limits>

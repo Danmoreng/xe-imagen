@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "condition.hpp"
-#include "decoder.hpp"
-#include "edit.hpp"
-#include "progress.hpp"
-#include "request.hpp"
-#include "vae_tiles.hpp"
+#include "imagegen/compute.hpp"
+#include "imagegen/encoder.hpp"
+#include "imagegen/projection.hpp"
+#include "imagegen/trajectory.hpp"
+#include "imagegen/decoder.hpp"
+#include "imagegen/edit.hpp"
+#include "imagegen/progress.hpp"
+#include "imagegen/request.hpp"
+#include "imagegen/vae_tiles.hpp"
 #include "vram_reserve.hpp"
 #include <optional>
 
 namespace xe2::imagegen {
 // The image and caption streams share a 3072-wide residual. The early
 // blocks have independent weights. Joint blocks use separate image, reference and caption modulation spans.
-struct FluxState {
+struct FluxState final : ResidentModel {
+    Residency info() const override {
+        return {rt.alloc_device_bytes_.load(), 0, encoder_bytes, speed ? 2ULL : 1ULL, Flux3::profile.family};
+    }
     using Word = uint16_t;
     static constexpr int d = 3072, f = 9216, heads = 24;
     static constexpr int packed_min_rows = 4096;
@@ -311,14 +317,9 @@ struct FluxState {
     void project(Linear w, const Word *in, Word *out, int m, bool ready = false) {
         if (w.scales) {
             if (!ready) quantize(in, m, w.k);
-            const int tile = m >= 4096 ? 256 : 128;
-            rt.launch(prefill, w.n / 256, (m + tile - 1) / tile, 1, 2 * tile, 1, 1, codes, scales, w.w,
-                      w.scales, out, m, w.n, w.k);
+            projection::w8a8(rt, prefill, codes, scales, w.w, w.scales, out, m, w.n, w.k);
         } else if (w.packed) {
-            const bool tall = m >= 4096 && w.n == d;
-            const int tile = tall ? 256 : 128;
-            rt.launch(tall ? gpu.packed_tall : gpu.packed_gemm, w.n / (tall ? 256 : 512),
-                      (m + tile - 1) / tile, 1, 512, 1, 1, in, w.w, out, m, w.n, w.k);
+            projection::packed_bf16(rt, gpu.packed_gemm, gpu.packed_tall, in, w.w, out, m, w.n, w.k, d);
         } else
             rt.launch(gpu.mm, w.n / 64, (m + 63) / 64, 1, 128, 1, 1, in, w.w, out, m, w.n, w.k);
     }
@@ -428,7 +429,7 @@ struct FluxState {
         rt.sync();
         if (ids == previous && encoder_mode == job.encoder_mode) return true;
         previous.clear();
-        auto encoded = encode_flux(gpu, encoder, ids, &cache, job.encoder_mode);
+        auto encoded = encode_qwen3vl(QwenTower::vl4b, gpu, encoder, ids, &cache, job.encoder_mode);
         std::vector<Word> features(encoded.size());
         std::transform(encoded.begin(), encoded.end(), features.begin(), f32_to_bf16_rn);
         L0Runtime::DmaUnwindGuard transfer(rt);

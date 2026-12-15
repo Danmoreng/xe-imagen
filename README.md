@@ -2,7 +2,7 @@
 
 Run **Ideogram 4.6 Dev** and **FLUX.3 Image Klein** locally on the **Intel Arc Pro B70**. One C++20 executable includes a Vue web studio, an HTTP API and a command-line renderer. The engine runs OpenCL kernels through Level Zero and uses Intel XMX for the image transformer and text encoder.
 
-[Quick start](docs/QUICKSTART.md) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Build](#build-from-source) · [HTTP API](#http-example)
+[Quick start](docs/QUICKSTART.md) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Architecture](docs/ARCHITECTURE.md) · [Build](#build-from-source) · [HTTP API](#http-example)
 
 | Ideogram 4.6 Dev | FLUX.3 Image Klein |
 | :---: | :---: |
@@ -279,7 +279,7 @@ Use `"model":"flux3"` to select FLUX.3 Image Klein. Omitting `model` selects Ide
 | POST | `/v1/unload` | Release an idle session with `{}`. Preserve the current sleep state |
 | POST | `/v1/sleep` | Release and block GPU work with `{}` |
 | POST | `/v1/wake` | Allow on-demand work with `{}` or preload with a `mode` as above |
-| GET | `/v1/options` | Available models, modes, samplers, schedulers and supported relationship names |
+| GET | `/v1/options` | Available models, per-model defaults and limits in `model_profiles`, modes, samplers, schedulers and relationships |
 | GET | `/v1/gallery` | Shared image and reference metadata, revision and index status |
 | GET | `/v1/gallery/media/{id}.png`, `/v1/gallery/thumb/{id}.png`, `/v1/gallery/references/{id}.png` | Original, thumbnail or shared upload |
 | POST | `/v1/gallery/search` | Send `{"query":"a red umbrella"}` to rank indexed images by cosine similarity |

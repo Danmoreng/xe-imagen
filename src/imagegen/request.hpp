@@ -14,7 +14,7 @@ struct Request {
     std::string name = "image", prompt, negative;
     // A generation process owns a single resident DiT weight layout.
     std::string mode;
-    std::string model = "ideogram";
+    std::string model = default_model.id;
     bool resize_references = false;
     bool explicit_encoder = false;
     std::string encoder_mode = "tiled";
@@ -35,18 +35,6 @@ struct Request {
     std::filesystem::path magic_lora;
     MagicOptions magic;
     std::string original_prompt;
-    // Keep early layout formation in BF16. No precision switch on edits,
-    // abbreviated schedules, custom integration or transformer reuse.
-    bool staged_qk(float sigma) const {
-        // Four BF16 evaluations on the default twelve-step schedule.
-        return sigma <= 0.95f && model == "ideogram" && mode == "speed" && reference.empty() && init.empty() &&
-               cfg == 1 && sampling.sampler == "euler" && sampling.scheduler == "ideogram4" &&
-               sampling.steps >= 12 && sampling.denoise == 1 && reuse_steps.empty() && !cache_threshold;
-    }
-    bool uses_reference_cache() const {
-        return model == "flux3" && mode == "speed" && !reference.empty() && init.empty() &&
-               sampling.sampler == "euler" && sampling.scheduler == "simple" && sampling.steps >= 8;
-    }
     bool needs_negative() const { return cfg != 1 || requires_uncond(sampling.sampler); }
     // _sample_cfgpp_history keeps Comfy's unit-guidance optimization.
     // It substitutes the positive prediction when uncond is absent.

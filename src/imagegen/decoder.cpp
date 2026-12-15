@@ -221,7 +221,7 @@ std::vector<uint16_t> Decoder::encode_rgb(std::span<const float> input, int w, i
 }
 
 std::vector<uint16_t> Decoder::decode_tile(std::span<const Word> input, int w, int height) {
-    IdeogramGeometry shape(w,height);
+    Flux2VaeGeometry shape(w,height);
     if (input.size() != shape.latent_elements() || w*height > capacity)
         throw std::invalid_argument("invalid VAE decode size");
     branch = "decoder.";
@@ -259,7 +259,7 @@ std::vector<uint16_t> Decoder::decode_tile(std::span<const Word> input, int w, i
 }
 
 std::vector<uint16_t> Decoder::encode_tile(std::span<const float> rgb, int w, int height) {
-    IdeogramGeometry shape(w,height);
+    Flux2VaeGeometry shape(w,height);
     if (w*height > capacity || rgb.size() != size_t(w)*height*3)
         throw std::invalid_argument("invalid VAE encode size");
     branch = "encoder.";

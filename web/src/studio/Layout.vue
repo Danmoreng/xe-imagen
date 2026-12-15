@@ -4,6 +4,8 @@ import {
   layout as doc,
   draft,
   flux,
+  activeModel,
+  checkModelSize,
   options,
   relate,
   relating,
@@ -280,7 +282,7 @@ function replace(raw: unknown, name: string, prompt = '') {
 function size(w: number, h: number) {
   try {
     sizeCheck(w, h)
-    if (flux.value && Math.max(w, h) > 4096) throw new Error('FLUX.3 supports up to 4096 pixels per side.')
+    checkModelSize(w, h)
     change(() => Object.assign(doc.value, { width: w, height: h }))
   } catch (e) {
     error.value = String(e)
@@ -671,7 +673,7 @@ function select(index: number) {
               @change="setSize($event, 'height')"
           /></label>
         </div>
-        <Resolution :limit="flux ? 4096 : 8192" :width="doc.width" :height="doc.height" @resize="size" />
+        <Resolution :limit="activeModel.max_side" :width="doc.width" :height="doc.height" @resize="size" />
         <select
           aria-label="Canvas presets"
           class="form-select"

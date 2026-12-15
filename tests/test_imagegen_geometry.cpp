@@ -51,7 +51,7 @@ void test_vae_tiles() {
         verify(grid.y,h);
         for (auto x : grid.x)
             for (auto y : grid.y) {
-                (void)IdeogramGeometry(x.length,y.length);
+                (void)Flux2VaeGeometry(x.length,y.length);
                 check(x.length*y.length<=grid.capacity, "tile fits workspace");
             }
     }
@@ -117,7 +117,7 @@ void test_schedule() {
 }
 
 void test_latent() {
-    const IdeogramGeometry g(320, 256);
+    const Flux2VaeGeometry g(320, 256);
     std::vector<float> chw(g.latent_elements());
     std::iota(chw.begin(), chw.end(), 0.0f);
     const auto packed = g.pack_latent(chw);

@@ -28,11 +28,11 @@ int main() try {
     const auto speed = parse(R"({"prompt":"light","mode":"speed"})");
     require(speed.schedule.sigmas == single.schedule.sigmas && speed.schedule.eval_sigmas.size() == 12);
     for (size_t step = 0; step < speed.schedule.eval_sigmas.size(); ++step)
-        require(speed.staged_qk(speed.schedule.eval_sigmas[step]) == (step >= 4));
-    require(!single.staged_qk(0.5f));
+        require(Ideogram::staged_qk(speed, speed.schedule.eval_sigmas[step]) == (step >= 4));
+    require(!Ideogram::staged_qk(single, 0.5f));
     for (auto extra : {R"("reference":["x"])", R"("init":"x")", R"("cfg":2)", R"("denoise":0.5)",
                        R"("steps":8)", R"("sampler":"heun")", R"("scheduler":"simple")", R"("cache_threshold":0.081)"})
-        require(!parse(std::string(R"({"prompt":"test","mode":"speed",)") + extra + "}").staged_qk(0.5f));
+        require(!Ideogram::staged_qk(parse(std::string(R"({"prompt":"test","mode":"speed",)") + extra + "}"), 0.5f));
     const auto flux=parse(R"({"prompt":"light","model":"flux3"})");
     require(flux.sampling.steps==16 && flux.sampling.scheduler=="simple" && flux.schedule.sigmas.size()==17);
     require(flux.schedule.sigmas[0]==1 && flux.schedule.sigmas[8]==0.873896598815918f &&
@@ -60,16 +60,16 @@ int main() try {
     for (auto extra : {R"("cfg":2)", R"("sampler":"heun")", R"("scheduler":"ideogram4")", R"("steps":201)",
                        R"("reference":["1","2","3","4","5","6","7","8","9","10","11"])", R"("width":4112)", R"("cache_threshold":0.081)"})
         reject(std::string(R"({"prompt":"x","model":"flux3",)") + extra + "}");
-    require(!flux.uses_reference_cache());
+    require(!Flux3::uses_reference_cache(flux));
     const auto cached = parse(R"({"model":"flux3","prompt":"edit","mode":"speed","reference":"x"})");
-    require(cached.uses_reference_cache() && cached.schedule.sigmas == flux.schedule.sigmas);
+    require(Flux3::uses_reference_cache(cached) && cached.schedule.sigmas == flux.schedule.sigmas);
     reject(R"({"model":"flux3","prompt":"edit","reference":"x","mode":"speed","reference_cache":true})");
     reject(R"({"model":"flux3","prompt":"edit","reference":"x","mode":"speed","reference_cache":false})");
-    require(!parse(R"({"model":"flux3","prompt":"edit","mode":"quality","reference":"x"})").uses_reference_cache());
-    require(!parse(R"({"model":"flux3","prompt":"edit","mode":"speed"})").uses_reference_cache());
+    require(!Flux3::uses_reference_cache(parse(R"({"model":"flux3","prompt":"edit","mode":"quality","reference":"x"})")));
+    require(!Flux3::uses_reference_cache(parse(R"({"model":"flux3","prompt":"edit","mode":"speed"})")));
     for (auto extra : {R"("sampler":"er_sde")", R"("steps":7)", R"("init":"a")",
                        R"("scheduler":"custom","sigmas":[1,0.3,0])"})
-        require(!parse(std::string(R"({"model":"flux3","prompt":"edit","reference":"x","mode":"speed",)") + extra + "}").uses_reference_cache());
+        require(!Flux3::uses_reference_cache(parse(std::string(R"({"model":"flux3","prompt":"edit","reference":"x","mode":"speed",)") + extra + "}")));
     require(single.cache_threshold == 0);
     auto adaptive = parse(R"({"prompt":"test","cache_threshold":0.1,"mode":"speed"})");
     require(adaptive.cache_threshold == 0.1 && adaptive.reuse_steps.empty());

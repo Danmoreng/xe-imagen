@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
+#include "output.hpp"
 #include "condition.hpp"
 #include "decoder.hpp"
 #include "pixels.hpp"
@@ -291,7 +292,7 @@ int render(const fs::path& manifest, const fs::path& inputs, const std::string& 
                 l0_.free_device(cond.last, steps*hidden*2);
             }
             const auto ids = view<int64_t>(tensor(input,green?"token_ids_green":"token_ids","I64",{text_rows}));
-            auto features = encode(gpu, encoder, ids);
+            auto features = encode_qwen3vl(QwenTower::vl8b, gpu, encoder, ids);
             encoder_bytes = l0_.image_h2d_bytes_ - before;
             encoder_ms = elapsed_ms(run);
             encoder_peak = finish_phase();

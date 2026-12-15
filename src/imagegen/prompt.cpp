@@ -2,7 +2,7 @@
 // Copyright 2026 xe-serve contributors
 
 #include "prompt.hpp"
-#include "geometry.hpp"
+#include "qwen_geometry.hpp"
 #include "../json_mini.hpp"
 #include "../sha256.hpp"
 

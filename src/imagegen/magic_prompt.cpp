@@ -3,6 +3,7 @@
 // Modified for XE Imagen Magic Prompt decode modes.
 
 #include "magic_prompt.hpp"
+#include "models.hpp"
 #include "../sha256.hpp"
 
 #include <nlohmann/json.hpp>
@@ -265,8 +266,7 @@ MagicOptions magic_options(int count, char** args) {
         require(key == "--image" || seen.insert(key).second, "duplicate " + key);
         if (key == "--prompt") options.prompt = value;
         else if (key == "--model") {
-            require(value == "flux3" || value == "ideogram", "unknown caption model");
-            options.flux_caption = value == "flux3";
+            options.flux_caption = model_profile(value).caption == Caption::description;
         }
         else if (key == "--text-precision") options.text_precision = value;
         else if (key == "--draft") options.draft = value;

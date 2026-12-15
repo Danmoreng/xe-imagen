@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include "geometry.hpp"
+#include "flux2_vae_geometry.hpp"
+#include <algorithm>
 
 namespace xe2::imagegen {
 
@@ -27,7 +28,7 @@ struct VaeTiles {
     int count() const { return int(x.size()*y.size()); }
 
     VaeTiles(int w, int h, bool wide = false) {
-        (void)IdeogramGeometry(w,h);
+        (void)Flux2VaeGeometry(w,h);
         auto split = [wide,tiled=w*h>full_pixels](int n) {
             if (!tiled || n <= (wide ? 2048 : edge)) return std::vector<Span>{{0,n}};
             std::vector<Span> spans;

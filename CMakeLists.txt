@@ -7,21 +7,33 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Threads REQUIRED)
 add_executable(test_imagegen_layout_gpu EXCLUDE_FROM_ALL
-    tests/test_imagegen_layout_gpu.cpp src/imagegen/device.cpp
+    tests/test_imagegen_layout_gpu.cpp src/imagegen/device.cpp src/imagegen/backends/ideogram/block.cpp
     src/safetensors.cpp src/l0_runtime.cpp)
 target_compile_definitions(test_imagegen_layout_gpu PRIVATE XE_IMAGEGEN_METRICS)
 target_include_directories(test_imagegen_layout_gpu PRIVATE src)
 target_compile_options(test_imagegen_layout_gpu PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(test_imagegen_layout_gpu PRIVATE ze_loader Threads::Threads)
 
+set(BACKEND_PLANS
+    src/imagegen/backends/ideogram/plan.cpp
+    src/imagegen/backends/flux3/plan.cpp)
+set(BACKEND_REQUESTS
+    src/imagegen/backends/ideogram/request.cpp
+    src/imagegen/backends/flux3/request.cpp)
+
 add_executable(xe-imagen
     src/imagegen/main.cpp
     src/imagegen/device.cpp
+    src/imagegen/backends/ideogram/block.cpp
     src/imagegen/denoise.cpp
     src/imagegen/condition.cpp
     src/imagegen/decoder.cpp
     src/imagegen/encoder.cpp
     src/imagegen/generate.cpp
+    src/imagegen/rendering.cpp
+    src/imagegen/backends/ideogram/render.cpp
+    src/imagegen/backends/flux3/render.cpp
+    ${BACKEND_REQUESTS}
     src/imagegen/magic.cpp
     src/imagegen/magic_vision.cpp
     src/imagegen/magic_prompt.cpp
@@ -31,6 +43,7 @@ add_executable(xe-imagen
     src/imagegen/snapback.cpp
     src/imagegen/sampling.cpp
     src/imagegen/plan.cpp
+    ${BACKEND_PLANS}
     src/safetensors.cpp
     src/l0_runtime.cpp
 )
@@ -94,16 +107,17 @@ if(XE_TESTS)
         target_link_libraries(${test} PRIVATE Threads::Threads PNG::PNG ICU::uc ICU::i18n nlohmann_json::nlohmann_json)
         add_test(NAME ${test} COMMAND ${test})
     endfunction()
-    foreach(suite geometry convrot packed_cache)
+    foreach(suite geometry convrot packed_cache residency)
         cpu_suite(${suite})
     endforeach()
-    foreach(suite plan prompt snapback structured magic_prompt)
+    cpu_suite(plan src/imagegen/plan.cpp ${BACKEND_PLANS})
+    foreach(suite prompt snapback structured magic_prompt)
         cpu_suite(${suite} src/imagegen/${suite}.cpp)
     endforeach()
     cpu_suite(block src/safetensors.cpp)
     cpu_suite(pixels src/safetensors.cpp)
     cpu_suite(sampling src/imagegen/prompt.cpp src/imagegen/sampling.cpp)
-    cpu_suite(request src/imagegen/request.cpp src/imagegen/structured.cpp src/imagegen/snapback.cpp
+    cpu_suite(request ${BACKEND_REQUESTS} src/imagegen/request.cpp src/imagegen/structured.cpp src/imagegen/snapback.cpp
                       src/imagegen/sampling.cpp src/imagegen/prompt.cpp)
     if(JPEG_FOUND)
         cpu_suite(magic_vision src/imagegen/magic_vision.cpp)
