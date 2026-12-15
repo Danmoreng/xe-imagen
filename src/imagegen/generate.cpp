@@ -826,7 +826,8 @@ static int generate_flux(const fs::path &manifest, const std::string &kernels, c
                       << ",\"residual_cache_hits\":" << refs.residual_hits << ",\"residual_predictions\":" << refs.predictions
                       << ",\"int8_attention_blocks\":" << s.int8_attention_blocks << ",\"fused_norm_blocks\":" << s.fused_norm_blocks
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
-                      << ",\"denoise_ms\":" << elapsed_ms(sampling) << "}\n";
+                      << ",\"denoise_ms\":" << elapsed_ms(sampling)
+                      << ",\"latent_sha256\":\"" << hash_bytes(z.data(), z.size() * sizeof(float)) << "\"}\n";
             return 0;
         }
         const auto denoise = elapsed_ms(sampling);

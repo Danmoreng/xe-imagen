@@ -35,7 +35,7 @@ struct Resident {
              PackedCache* cache = nullptr) {
         auto& l0_ = gpu.l0_;
         auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
-        auto pack = gpu.qkv_prefill ? l0_.get_kernel(gpu.image, "id46_qkv_pack") : nullptr;
+        auto pack = gpu.qkv_prefill ? l0_.get_kernel(gpu.image, "id46_qkv_pack16") : nullptr;
         // The largest matrix is fused QKV. Reuse staging across layers.
         constexpr size_t codes_size = size_t(3)*hidden*hidden, scales_size = size_t(3)*hidden*sizeof(float);
         auto* codes = l0_.alloc_device(codes_size);
@@ -72,7 +72,7 @@ struct Resident {
                         gpu.transferred += bytes.size();
                     } else {
                         gpu.upload(source, w, codes);
-                        l0_.launch(pack, k/256, n, 1, 64, 1, 1, codes, packed, k);
+                        l0_.launch(pack, k/256, n/16, 1, 128, 1, 1, codes, packed, k);
                     }
                     continue;
                 }

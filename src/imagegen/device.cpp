@@ -94,9 +94,9 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
                    input, activation_codes, activation_scales);
     };
     auto project_i8 = [&](const char* key, uint16_t* output, int cols, int k) {
-        // On long rows the 12,288-wide down projection amortizes its
+        // On long rows the INT8 projections amortize their
         // weight reads over twice as many positions per workgroup.
-        const int rows = k == ffn && n >= 4096 ? 256 : 128;
+        const int rows = n >= 4096 ? 256 : 128;
         l0_.launch(qkv_prefill, cols/256, (n+rows-1)/rows, 1, 2*rows, 1, 1, activation_codes, activation_scales,
                    dev.at(key), dev.at(std::string(key)+"_scale"), output, n, cols, k);
     };
@@ -110,7 +110,8 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     if (!fuse_qk)
         l0_.launch(rotate, block_rope ? n*36 : n, block_rope ? 1 : 18, block_rope ? 1 : 2, 16, 1, 1, qkv,
                    dev.at("attention.norm_q.weight"), dev.at("attention.norm_k.weight"), rope);
-    constexpr int attn_sg = 16, queries = attn_sg * 8;
+    const bool wide_attention = speed_attention && use_shared_attention(n) && !use_i8_attention(n);
+    const int attn_sg = wide_attention ? 32 : 16, queries = attn_sg * 8;
     auto* attn_out = a;
     if (use_i8_attention(n)) {
         // The QKV projection has consumed the quantized activations. Reuse

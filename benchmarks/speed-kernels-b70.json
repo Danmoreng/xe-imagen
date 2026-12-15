@@ -1,0 +1,660 @@
+{
+  "date": "2026-12-15",
+  "device": "Intel Arc Pro B70",
+  "baseline_revision": "c2eae56",
+  "binary_sha256": {
+    "control": "b0417e6ffe04f58ea795f3b97b8d7a06ecd62778c6284ea68af8ca3a400cd7c6",
+    "candidate": "e241da192584b2d29b173927ea1d083fad2bc6e479efaa710f0a3ff6a9dd532d"
+  },
+  "comfy_revision": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "sampler": "euler",
+  "cfg": 1,
+  "denoise": 1,
+  "profile": "speed",
+  "timing": "Fresh processes with verified active model files in the OS cache. Include device setup through PNG. Prior and ComfyUI are archived measurements. Control and candidate are paired where control is present.",
+  "results": [
+    {
+      "model": "ideogram",
+      "name": "canal",
+      "width": 1920,
+      "height": 1280,
+      "seed": 25167,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "1db7c7f71daf568ff59dae1808c0551d17459d4e12af75b5aa77098b2047ea73",
+      "prior": {
+        "seconds": 26.584209,
+        "sampling_ms": 23337.06738,
+        "load_ms": 762.075503,
+        "peak_device_bytes": 13436959302
+      },
+      "control": {
+        "seconds": 26.156993,
+        "sampling_ms": 23330.25208,
+        "load_ms": 577.838313,
+        "peak_device_bytes": 13436959302
+      },
+      "candidate": {
+        "seconds": 25.135968,
+        "sampling_ms": 22335.8066,
+        "load_ms": 541.816448,
+        "peak_device_bytes": 13436959302
+      },
+      "comfy_seconds": 51.1561802,
+      "comfy_ssim": 0.859801477908,
+      "comfy_mae": 10.402838406,
+      "comfy_rgb_sha256": "99062a59d2ca0f9a572c3d43cb89248ba5386f88260ff2ce03e203fd04ee3ff7",
+      "native_rgb_sha256": "0921c89612f28d85a7c69b99cd5e9c15c5c88c4bb7c0c4ed9867c002512d94f8",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "radio",
+      "width": 1920,
+      "height": 1280,
+      "seed": 140703,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "8ae16ce1bcba23322ede4e180f5f610c70c9603a87926a2aa553c1291f382293",
+      "prior": {
+        "seconds": 26.178654,
+        "sampling_ms": 22955.27188,
+        "load_ms": 733.826853,
+        "peak_device_bytes": 13437115974
+      },
+      "control": {
+        "seconds": 25.830562,
+        "sampling_ms": 22938.58616,
+        "load_ms": 580.395343,
+        "peak_device_bytes": 13437115974
+      },
+      "candidate": {
+        "seconds": 24.97353,
+        "sampling_ms": 22182.90342,
+        "load_ms": 542.854363,
+        "peak_device_bytes": 13437115974
+      },
+      "comfy_seconds": 51.4019689,
+      "comfy_ssim": 0.985684765967,
+      "comfy_mae": 1.3335808648,
+      "comfy_rgb_sha256": "1fc80399ea810fa5d78ab2cf7a26b373ee344783d233efe5d44c7ad0c18507da",
+      "native_rgb_sha256": "ab6d42f79252f7952ac664306df3cf8fdc4584508491fd1cb95063bf5fc69f14",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "cliffs",
+      "width": 1920,
+      "height": 1280,
+      "seed": 702988,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "542d58f599d12c4c06f32a4d1734dcf491ed9731af5eb503a98e7b8b1f0aedbb",
+      "prior": {
+        "seconds": 26.547116,
+        "sampling_ms": 23292.13875,
+        "load_ms": 773.527582,
+        "peak_device_bytes": 13436756550
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 25.025699,
+        "sampling_ms": 22242.0313,
+        "load_ms": 545.495221,
+        "peak_device_bytes": 13436756550
+      },
+      "comfy_seconds": 51.1055026,
+      "comfy_ssim": 0.98292090182,
+      "comfy_mae": 2.01244696723,
+      "comfy_rgb_sha256": "05163501f50df6429e8aaf7aa97fc4db2dbf668dbca0029bbf9d9d9b02c3b184",
+      "native_rgb_sha256": "dd45451daf141fc41312918d745fb6267da9fa84590e5f9e0406395d4d079366",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "terraces",
+      "width": 1920,
+      "height": 1280,
+      "seed": 410593,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "1d02c24794f982b5e7c22a797a8439d625daa8d37806193b55e1d27fc1e666b2",
+      "prior": {
+        "seconds": 26.649763,
+        "sampling_ms": 23295.32917,
+        "load_ms": 818.327073,
+        "peak_device_bytes": 13436857926
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 25.052322,
+        "sampling_ms": 22272.81252,
+        "load_ms": 540.061397,
+        "peak_device_bytes": 13436857926
+      },
+      "comfy_seconds": 51.1285703,
+      "comfy_ssim": 0.933064204651,
+      "comfy_mae": 5.29719251845,
+      "comfy_rgb_sha256": "45f0608252a54ea939cadd8bc1c064e2ee8a63cd4b6f9c8e6717b11a7c4d1259",
+      "native_rgb_sha256": "93ecd0152ee9adf8b9f6d4449c8a494326ce65abe68988750cf5b5a26af7f7cd",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "forest",
+      "width": 1920,
+      "height": 1280,
+      "seed": 215302,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "eff3a914fa7e040971ad134c999aa1933be9e13ae81cbde183ce8a44e500e1ee",
+      "prior": {
+        "seconds": 26.56382,
+        "sampling_ms": 23310.90269,
+        "load_ms": 775.917957,
+        "peak_device_bytes": 13436876358
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 25.111422,
+        "sampling_ms": 22307.7928,
+        "load_ms": 552.348191,
+        "peak_device_bytes": 13436876358
+      },
+      "comfy_seconds": 51.0995095,
+      "comfy_ssim": 0.98472729097,
+      "comfy_mae": 2.56977701823,
+      "comfy_rgb_sha256": "9383cbc547892df76b03b615ebf1ba8ef4fd26d04c0e8c4b485d9a2507d004bc",
+      "native_rgb_sha256": "e6b070c96ccb5a8b8e62913920cc0862ceb10b207f26ab7a29b81b42d16c6f59",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "ferry",
+      "width": 1280,
+      "height": 1920,
+      "seed": 284192,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "15fedc8194021ae9aa5bf28e1b7868138462fe556dfcfa77d865bf153a43850e",
+      "prior": {
+        "seconds": 26.657473,
+        "sampling_ms": 23356.83683,
+        "load_ms": 776.334782,
+        "peak_device_bytes": 13437106758
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 25.081917,
+        "sampling_ms": 22298.06914,
+        "load_ms": 539.49165,
+        "peak_device_bytes": 13437106758
+      },
+      "comfy_seconds": 51.2597398,
+      "comfy_ssim": 0.965468986647,
+      "comfy_mae": 2.90845269097,
+      "comfy_rgb_sha256": "16d1f4fb643699f5e659d1c4d3a5976d6e2b0b5dfaf0b43c6438a586c0a2946d",
+      "native_rgb_sha256": "5d3a0e8b65c57632c00a4f5d19f5dd12ad9e2984a2785dc9a5619793559dd33e",
+      "native_ssim": 1
+    },
+    {
+      "model": "ideogram",
+      "name": "summit",
+      "width": 1280,
+      "height": 1920,
+      "seed": 781923,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "noise_sha256": "4959df23366f2a9ec1b120d7f33dcbef82013eff68f5d4734b3b80f6fd182602",
+      "prior": {
+        "seconds": 26.51472,
+        "sampling_ms": 23221.29496,
+        "load_ms": 777.601986,
+        "peak_device_bytes": 13436977734
+      },
+      "control": {
+        "seconds": 26.130092,
+        "sampling_ms": 23287.04092,
+        "load_ms": 585.490982,
+        "peak_device_bytes": 13436977734
+      },
+      "candidate": {
+        "seconds": 24.973738,
+        "sampling_ms": 22190.61909,
+        "load_ms": 544.556068,
+        "peak_device_bytes": 13436977734
+      },
+      "comfy_seconds": 51.0812507,
+      "comfy_ssim": 0.793681041275,
+      "comfy_mae": 15.1125236003,
+      "comfy_rgb_sha256": "0a309936f15c6aae3ba9160b394a92abf4694003e63f34264f6c2cfa4494a1dd",
+      "native_rgb_sha256": "f61bc390c9283be08ceccbd7d348352f0f98e5174b016c61e7486e58cccad33c",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "canal",
+      "width": 1920,
+      "height": 1280,
+      "seed": 25167,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "1db7c7f71daf568ff59dae1808c0551d17459d4e12af75b5aa77098b2047ea73",
+      "prior": {
+        "seconds": 18.689651,
+        "sampling_ms": 15992.6,
+        "load_ms": 994.228,
+        "peak_device_bytes": 22855949894
+      },
+      "control": {
+        "seconds": 18.604201,
+        "sampling_ms": 16010.1,
+        "load_ms": 888.4,
+        "peak_device_bytes": 22855949894
+      },
+      "candidate": {
+        "seconds": 17.783531,
+        "sampling_ms": 15223.2,
+        "load_ms": 854.696,
+        "peak_device_bytes": 22855949894
+      },
+      "comfy_seconds": 35.8704784,
+      "comfy_ssim": 0.986369558464,
+      "comfy_mae": 1.9361182997,
+      "comfy_rgb_sha256": "6177e5bd1be262372daca630f506ad019cb24b6bfdc8b558afbf066edf037d8f",
+      "native_rgb_sha256": "c9595ac1a80f4a935381c1459a418e9268b1badc05db68512f7f9e4099349ee0",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "radio",
+      "width": 1920,
+      "height": 1280,
+      "seed": 140703,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "8ae16ce1bcba23322ede4e180f5f610c70c9603a87926a2aa553c1291f382293",
+      "prior": {
+        "seconds": 18.532937,
+        "sampling_ms": 15869.1,
+        "load_ms": 935.083,
+        "peak_device_bytes": 22855949894
+      },
+      "control": {
+        "seconds": 18.538527,
+        "sampling_ms": 15888.3,
+        "load_ms": 923.935,
+        "peak_device_bytes": 22855949894
+      },
+      "candidate": {
+        "seconds": 17.76002,
+        "sampling_ms": 15188.8,
+        "load_ms": 863.966,
+        "peak_device_bytes": 22855949894
+      },
+      "comfy_seconds": 35.8841615,
+      "comfy_ssim": 0.974439548288,
+      "comfy_mae": 2.25082356771,
+      "comfy_rgb_sha256": "18030e773f3ae7dd03ba9cda1be05886d6388762bced73a1c195d7f1899cce68",
+      "native_rgb_sha256": "3f1e2d0b535a21e3600699a8ffd9f79c08b3cda88bdc1376cbee6c904b43361a",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "cliffs",
+      "width": 1920,
+      "height": 1280,
+      "seed": 702988,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "542d58f599d12c4c06f32a4d1734dcf491ed9731af5eb503a98e7b8b1f0aedbb",
+      "prior": {
+        "seconds": 18.698821,
+        "sampling_ms": 15980.8,
+        "load_ms": 1019.07,
+        "peak_device_bytes": 22855949894
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 17.76872,
+        "sampling_ms": 15209.3,
+        "load_ms": 854.886,
+        "peak_device_bytes": 22855949894
+      },
+      "comfy_seconds": 35.8170394,
+      "comfy_ssim": 0.991600556407,
+      "comfy_mae": 1.18782348633,
+      "comfy_rgb_sha256": "fb4f5da76fa07385e27128efeea720a8c2960016212234e24ee4355f53a30b23",
+      "native_rgb_sha256": "f53d845f83b751e40cc81f72656ddd9a8d8091bfc0a4875f9172d5719864fee2",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "terraces",
+      "width": 1920,
+      "height": 1280,
+      "seed": 410593,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "1d02c24794f982b5e7c22a797a8439d625daa8d37806193b55e1d27fc1e666b2",
+      "prior": {
+        "seconds": 18.681412,
+        "sampling_ms": 15984.4,
+        "load_ms": 998.124,
+        "peak_device_bytes": 22855949894
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 17.79896,
+        "sampling_ms": 15205.5,
+        "load_ms": 883.202,
+        "peak_device_bytes": 22855949894
+      },
+      "comfy_seconds": 35.7717898,
+      "comfy_ssim": 0.982986934554,
+      "comfy_mae": 1.86940633138,
+      "comfy_rgb_sha256": "50ca37518f64341a6f7d749049a675016ff6be04d344195b054cb239e5586a05",
+      "native_rgb_sha256": "ed4908b2b4e707ee780b66b023d1d77287b672ae0b3970bc38afe8a6233ba2b3",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "forest",
+      "width": 1920,
+      "height": 1280,
+      "seed": 215302,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "eff3a914fa7e040971ad134c999aa1933be9e13ae81cbde183ce8a44e500e1ee",
+      "prior": {
+        "seconds": 18.738433,
+        "sampling_ms": 16037.7,
+        "load_ms": 1000.02,
+        "peak_device_bytes": 22855949894
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 17.783732,
+        "sampling_ms": 15217.7,
+        "load_ms": 856.081,
+        "peak_device_bytes": 22855949894
+      },
+      "comfy_seconds": 35.797023,
+      "comfy_ssim": 0.993440914978,
+      "comfy_mae": 1.19855400933,
+      "comfy_rgb_sha256": "0efe4b9763722a6f7387b31383d346e366b27322a9b7ce340b019818d0e4b82a",
+      "native_rgb_sha256": "cbb1a6eeb030a2722bfc55b76bc20d6b5d718a92ab52a13f1fa2ad7c2e908038",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "ferry",
+      "width": 1280,
+      "height": 1920,
+      "seed": 284192,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "15fedc8194021ae9aa5bf28e1b7868138462fe556dfcfa77d865bf153a43850e",
+      "prior": {
+        "seconds": 18.699451,
+        "sampling_ms": 16004.1,
+        "load_ms": 991.488,
+        "peak_device_bytes": 22855949894
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 17.771713,
+        "sampling_ms": 15204.9,
+        "load_ms": 857.068,
+        "peak_device_bytes": 22855949894
+      },
+      "comfy_seconds": 35.757285,
+      "comfy_ssim": 0.98100086526,
+      "comfy_mae": 1.76255683051,
+      "comfy_rgb_sha256": "5c4a0bf2e4453187791c636ea908291fbb36596d634cefb32af45e82a7a27760",
+      "native_rgb_sha256": "d3d2bb4a5e2cadd1edb24fb780e228bdfb32c32e5d8b4acd84412ef083a20876",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "summit",
+      "width": 1280,
+      "height": 1920,
+      "seed": 781923,
+      "steps": 16,
+      "scheduler": "simple",
+      "noise_sha256": "4959df23366f2a9ec1b120d7f33dcbef82013eff68f5d4734b3b80f6fd182602",
+      "prior": {
+        "seconds": 18.703667,
+        "sampling_ms": 16006,
+        "load_ms": 995.802,
+        "peak_device_bytes": 22855949894
+      },
+      "control": {
+        "seconds": 18.591866,
+        "sampling_ms": 16000.4,
+        "load_ms": 891.658,
+        "peak_device_bytes": 22855949894
+      },
+      "candidate": {
+        "seconds": 17.765015,
+        "sampling_ms": 15204.6,
+        "load_ms": 854.579,
+        "peak_device_bytes": 22855949894
+      },
+      "comfy_seconds": 35.8078128,
+      "comfy_ssim": 0.99461741329,
+      "comfy_mae": 0.80269124349,
+      "comfy_rgb_sha256": "d78c5c06b2a181bb23088ec608be9c8117482305bbab3961090884ebf79c7e43",
+      "native_rgb_sha256": "fe0966e9d25b38486e9c64553e21697586f065aaa176a1ea66be3b5d8ba85b59",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "fullcoat",
+      "width": 1280,
+      "height": 1920,
+      "seed": 952881,
+      "steps": 16,
+      "scheduler": "simple",
+      "prompt": "Change the entire saffron yellow trench coat in the supplied photograph to rich saturated cobalt blue, including the belt, collar, folds, cuffs and windblown hem. Preserve the fabric texture, highlights and dark shadows. Keep the same woman, her face, hair, earring, black trousers, boots, pose, crop, limestone terrace, blue sea and light exactly as in the original photograph. The only change is the color of the coat.",
+      "reference_png_sha256": [
+        "289aa83fd983154f65639b81dc8ca1169bea86eba635c50482fed90f1d84e753"
+      ],
+      "reference_rows": 9600,
+      "reference_cache_hits": 11,
+      "residual_cache_hits": 11,
+      "old_cache_bytes": 355860480,
+      "new_cache_bytes": 298721280,
+      "noise_sha256": "95a6ebfcd27e0dea2065645394d2accb660beeac4ac9d454a3cb71d6ef5e058b",
+      "prior": {
+        "seconds": 18.049391,
+        "sampling_ms": 14340,
+        "load_ms": 1285.99,
+        "peak_device_bytes": 23211810374
+      },
+      "control": {
+        "seconds": 17.693574,
+        "sampling_ms": 14389,
+        "load_ms": 895.331,
+        "peak_device_bytes": 23211810374
+      },
+      "candidate": {
+        "seconds": 16.826068,
+        "sampling_ms": 13568,
+        "load_ms": 851.915,
+        "peak_device_bytes": 23154671174
+      },
+      "comfy_seconds": 77.09902237200004,
+      "comfy_ssim": 0.964702981554,
+      "comfy_mae": 2.90385904948,
+      "comfy_rgb_sha256": "c4aea831baaf20fe9fb0a7ada97ec4c01c42bbbe38bdeabd38590b7fa936e668",
+      "native_rgb_sha256": "38f4c4a1104fd057379ca5fd60b794794dc369a1ec6b877a4659777072164c19",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "snow",
+      "width": 1920,
+      "height": 1280,
+      "seed": 321096,
+      "steps": 16,
+      "scheduler": "simple",
+      "prompt": "Transform the supplied watercolor of the Venetian canal into a quiet winter scene at blue hour. Keep the layout, bridge, boat, poles, shutters, people and red umbrella in the same positions. Add a thin layer of snow to every roof and the top of the bridge, with a few soft falling snowflakes in the air. Warm yellow lamps and lit windows reflect in the deep blue water. Preserve the handmade watercolor washes, granulated pigment and irregular exposed paper edges. The canal remains open water. No text.",
+      "reference_png_sha256": [
+        "e114f060abd608ef2746d93205a187e19c5136c4ef8d0ca28848e4a7c8da9eba"
+      ],
+      "reference_rows": 9600,
+      "reference_cache_hits": 11,
+      "residual_cache_hits": 11,
+      "old_cache_bytes": 355860480,
+      "new_cache_bytes": 298721280,
+      "noise_sha256": "66d0dd72fc55825253eb78bbbdf42a418c968b8bdbbd9a7312ea26f00ed9ad0c",
+      "prior": {
+        "seconds": 18.080917,
+        "sampling_ms": 14308.5,
+        "load_ms": 1317.25,
+        "peak_device_bytes": 23211810374
+      },
+      "control": {
+        "seconds": 17.7247,
+        "sampling_ms": 14417.8,
+        "load_ms": 885.623,
+        "peak_device_bytes": 23211810374
+      },
+      "candidate": {
+        "seconds": 16.89575,
+        "sampling_ms": 13618.3,
+        "load_ms": 858.105,
+        "peak_device_bytes": 23154671174
+      },
+      "comfy_seconds": 77.22839254100109,
+      "comfy_ssim": 0.952740357268,
+      "comfy_mae": 6.29160169813,
+      "comfy_rgb_sha256": "f75d92914cdef2261f67b8a2ea317a71f7691651b4384865b7ef721dfb1645cb",
+      "native_rgb_sha256": "b0e9a0a1a3212e6a6451b31b1633328494b68afb1a11ee09fb9ea1151b226d40",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "portrait",
+      "width": 1280,
+      "height": 1920,
+      "seed": 602912,
+      "steps": 16,
+      "scheduler": "simple",
+      "prompt": "Replace the indigo headband with a deep emerald green velvet headband. Preserve her facial expression, smile, silver curls, earrings, apron, violin, lighting and workshop. Change the headband only.",
+      "reference_png_sha256": [
+        "73b3b155064e53ba48c5fba2456aad6630798c0ba3b5fab363037a416714a24c"
+      ],
+      "reference_rows": 9600,
+      "reference_cache_hits": 11,
+      "residual_cache_hits": 11,
+      "old_cache_bytes": 354877440,
+      "new_cache_bytes": 297738240,
+      "noise_sha256": "1916780d02f6fdf5d184f0de1f5bc9e527e85f9d7de19f283b1c8d8809ce315c",
+      "prior": {
+        "seconds": 17.900695,
+        "sampling_ms": 14311.1,
+        "load_ms": 1197.94,
+        "peak_device_bytes": 23210827334
+      },
+      "control": {
+        "seconds": 17.598451,
+        "sampling_ms": 14320.3,
+        "load_ms": 887.651,
+        "peak_device_bytes": 23210827334
+      },
+      "candidate": {
+        "seconds": 16.737196,
+        "sampling_ms": 13475.2,
+        "load_ms": 864.957,
+        "peak_device_bytes": 23153688134
+      },
+      "comfy_seconds": 76.78297338699485,
+      "comfy_ssim": 0.960372462847,
+      "comfy_mae": 3.35093166775,
+      "comfy_rgb_sha256": "a1f43f9407666f4c00eb3cf6e460be6d3e49bcc40b4a37672b668b79bb86c7ee",
+      "native_rgb_sha256": "2ae53199f118726007f3ddababbd992b71308d2c34b087ad0eb07f506e495fdc",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "travel",
+      "width": 1920,
+      "height": 1280,
+      "seed": 116258,
+      "steps": 16,
+      "scheduler": "simple",
+      "prompt": "Create a cinematic wide advertising photograph of the compact orange radio from the first image set on the shore of the glacial lagoon from the second image. Place the radio prominently on wet black volcanic sand in the lower right, occupying about a third of the frame width. Reproduce its orange enamel case, round perforated grille, glass dial reading “FM 87.5”, twin silver knobs, angled antenna and cream strap. Remove the studio floor and the teal ball. A jagged piece of translucent blue glacial ice is visible on the left. Keep the distant snowy mountain silhouette, peach dawn light and cold blue water from the second picture. A soft broken orange reflection appears on the wet sand directly beneath the radio. The shadows and highlights on the radio match the cool outdoor light. Low camera position, natural depth of field, no people, no added text.",
+      "reference_png_sha256": [
+        "787dc6ecf81b2891623355a5fb49c1d4c7c2cef93dc177ffd68458ad1520fd82",
+        "8d8fa71d0c5421971ec132358d2e180b13e9dbbae2d4e80263485346da18a519"
+      ],
+      "reference_rows": 6496,
+      "reference_cache_hits": 8,
+      "residual_cache_hits": 8,
+      "old_cache_bytes": 280559616,
+      "new_cache_bytes": 241895424,
+      "noise_sha256": "9cbd60a65d14831d4bbcdebecbdd98108011cc5723c0acb4d14b808c6e2075e0",
+      "prior": {
+        "seconds": 19.912195,
+        "sampling_ms": 16581.5,
+        "load_ms": 1194.54,
+        "peak_device_bytes": 23136509510
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 18.712225,
+        "sampling_ms": 15719.2,
+        "load_ms": 857.747,
+        "peak_device_bytes": 23097845318
+      },
+      "comfy_seconds": 63.20957848499529,
+      "comfy_ssim": 0.967043606618,
+      "comfy_mae": 3.48861450195,
+      "comfy_rgb_sha256": "827ea767165af1f7a6d01e45b87637e146938c1045595afe13a59b45cdd25d67",
+      "native_rgb_sha256": "34df7b34077e48d924483aa5ba1917cd55f43ed7bd5c8f544e10e4bdce809c95",
+      "native_ssim": 1
+    },
+    {
+      "model": "flux3",
+      "name": "wash",
+      "width": 1280,
+      "height": 1920,
+      "seed": 93171,
+      "steps": 16,
+      "scheduler": "simple",
+      "prompt": "Paint an intimate vertical watercolor portrait of the woman violin maker from the first image. Retain the shape of her face, expression, dark blue headband, silver curls, ochre apron, tiny brass earrings and the carved violin scroll beside her cheek. Keep the same framing and the quiet workshop background. Use the second image only as a reference for the watercolor technique. Reinterpret the portrait in translucent layered washes, broken dry-brush edges, granular pigment, delicate graphite lines and small reserved highlights of white paper. Let the edges of the painting fade to bare ivory paper. There is no canal, boat, bridge, umbrella or cityscape in this portrait.",
+      "reference_png_sha256": [
+        "07afe1a508557f3ecfae585521fdf605e27f241d57267d0b991fdf78089f67d4",
+        "7890fef8755531b050954efa92b1b7a39ab6346ccc4f9600be16d2a215040671"
+      ],
+      "reference_rows": 4800,
+      "reference_cache_hits": 8,
+      "residual_cache_hits": 8,
+      "old_cache_bytes": 237895680,
+      "new_cache_bytes": 209326080,
+      "noise_sha256": "ad9d0c5d5c8456e7f984f847e86db9e2f0c08c1c18ca200762b62ee472e650eb",
+      "prior": {
+        "seconds": 17.635323,
+        "sampling_ms": 14431.5,
+        "load_ms": 1197.84,
+        "peak_device_bytes": 23093845574
+      },
+      "control": null,
+      "candidate": {
+        "seconds": 16.666403,
+        "sampling_ms": 13785,
+        "load_ms": 879.162,
+        "peak_device_bytes": 23065275974
+      },
+      "comfy_seconds": 55.832861032002256,
+      "comfy_ssim": 0.963354123108,
+      "comfy_mae": 3.81807807075,
+      "comfy_rgb_sha256": "b25669dae06133774e1849adbd212a8d108717808d6976dcc11f5b694069bd44",
+      "native_rgb_sha256": "6fdcc8168812ef28ba2400be12bc4fe552d662373f520112ec98ce62fa0b0021",
+      "native_ssim": 1
+    }
+  ]
+}

@@ -100,7 +100,9 @@ try {
       assert.equal(row.fused_norm_blocks, row.transformer_blocks)
       assert.equal(row.residual_cache_hits, 8)
       assert.equal(row.residual_predictions, 8)
-      assert.equal(row.reference_cache_bytes, (4 * row.reference_rows + 2 * (48 * 48 + 80)) * 3072 * 2)
+      const kvBytes = row.reference_rows * (3072 * 3 + 24 * 4)
+      const residualBytes = (48 * 48 + 80) * 3072 * 2
+      assert.equal(row.reference_cache_bytes, 2 * (kvBytes + residualBytes))
       assert.equal(row.reference_rows, result.reference_rows)
       assert.equal(row.references_scaled, false)
       assert.equal(row.denoiser_calls, reuse.steps)
@@ -120,14 +122,20 @@ try {
       assert.equal(row.residual_predictions, predictions)
       assert.equal(row.denoiser_calls, job.steps)
       assert.equal(row.transformer_blocks, 43 * job.steps - 5 * hits - 26 * residual)
-      // Only the joint sequence is long enough with a single 768px reference.
+      // Only the joint sequence can cross the packing threshold with this reference.
       const speed = job.mode === 'speed'
-      assert.equal(row.int8_attention_blocks, speed ? 28 * job.steps - 26 * residual : 0)
+      const packed = speed && job.width * job.height / 256 + row.reference_rows + 80 >= 4096
+      assert.equal(row.int8_attention_blocks, packed ? 28 * job.steps - 26 * residual : 0)
       assert.equal(row.fused_norm_blocks, speed ? row.transformer_blocks : 0)
       if (!hits) assert.equal(row.reference_cache_bytes, 0)
+      if (hits && !residual) {
+        const bytesPerRow = packed ? 3072 * 3 + 24 * 4 : 3072 * 4
+        assert.equal(row.reference_cache_bytes, 28 * row.reference_rows * bytesPerRow)
+      }
     }
     await checkEdit(single, 11, 11, 8)
     await checkEdit({ ...single, steps: 8 }, 3, 0)
+    await checkEdit({ ...single, width: 512, height: 512, steps: 8 }, 3, 0)
     const firstEdit = await renderCached()
     const stopped = await call('/v1/images', reuse, 202)
     await waitFor(stopped.id, j => j.progress.phase === 'sampling' && j.progress.step >= 3)

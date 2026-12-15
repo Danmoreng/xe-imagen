@@ -2,7 +2,7 @@
 
 The experimental inference path targets the distilled INT8 ConvRot checkpoint on Intel Arc Pro B70. Follow the [quick start](QUICKSTART.md#optional-flux3-image-klein) to install the two additional files and the [manifest](../tools/imagegen/flux3-int8.json). Model files are separate downloads under the provider's terms.
 
-See [seven shared scenes](../benchmarks/SHOWCASE.md) for the latest text-to-image measurements, full prompts and matching Ideogram results.
+See the [Speed kernel comparison](../benchmarks/SPEED-KERNELS.md) for the latest results and [seven shared scenes](../benchmarks/SHOWCASE.md) for full prompts and matching Ideogram renders.
 
 ## Generate
 
@@ -45,13 +45,15 @@ Speed uses the cache for reference edits with Euler, Simple, at least eight step
 
 The default 16-step schedule supports an additional optimization for two references or a single reference with the same token count as the output.
 
-- The first and last joint blocks store reference keys after rotary embedding and BF16 values. Both blocks still run on every step with all reference tokens.
+- The first and last joint blocks cache rotated keys and BF16 values. At 4,096 keys or more, the cache stores the packed INT8 keys and per-head FP32 scales used for attention. Shorter sequences store BF16 keys. Both blocks still run on every step with all reference tokens.
 - The 26 interior blocks produce a combined change to the image and caption, called a residual. Speed stores the last two residuals in BF16. On a hit, it estimates the new residual and adds it to the current output of the first joint block. With one available residual it uses that value directly. With two, it adds 80% of the observed change per step multiplied by the number of steps since the latest refresh. The estimate uses FP32 arithmetic and rounds the result to BF16.
 - Single inputs refresh on steps 1, 2, 6, 11 and 16. Pairs refresh on steps 1, 2, 3, 5, 7, 10, 13 and 16. If only one residual fits, Speed falls back to the earlier schedule with six or nine full evaluations, respectively. Other eligible configurations reuse only reference keys and values across all 28 joint blocks.
 
 The report counts steps with reused reference features in `reference_cache_hits`. The subset that also reused the interior blocks appears in `residual_cache_hits`. The number of estimates using two residuals appears in `residual_predictions`. Temporary storage is reported in `reference_cache_bytes`. For 9,600 image tokens, 9,600 reference tokens and 160 padded text tokens, this takes about 0.33 GiB, up from 0.28 GiB with one residual. Studio history shows the number of hits.
 
 ### Full-resolution Speed edits
+
+The [15 December kernel tests](../benchmarks/SPEED-KERNELS.md) repeat all five edits with the new cache layout. The table below records the earlier 14 December comparison.
 
 One fresh process per image on an Intel Arc Pro B70. Times include loading through PNG output. All runs used FLUX.3 Image Klein INT8 ConvRot, CFG 1, 16 Euler steps, Simple and identical input files, token IDs, seed noise and FP32 sigma values. Prior Speed (4c38ffe) used two separate subgroup votes in the sparse attention kernel. The new Speed kernel uses a shared maximum and checks borderline scores in the original comparison order. Each timing is one observation. Both SSIM columns compare against ComfyUI at full resolution using RGB, an 11 × 11 Gaussian window and σ = 1.5.
 
@@ -169,9 +171,9 @@ The decoder uses nine overlapping 2048 × 2048 windows at this size. In an earli
 
 - Qwen3-VL 4B reuses the native tokenizer and encoder kernels. Right padding extends the sequence to a multiple of 80. The encoder masks padding keys and assigns their rotary position to 1. The image transformer consumes all rows from eight hidden-state taps.
 - The output image, references and text each use five early blocks, followed by 28 joint blocks. The reference branch runs only when pictures are attached. Each reference has its own negative index in the fourth rotary axis. The distilled flow map uses both the current and target times. The uncached path reuses the caption projection and reruns the text and active reference blocks at each evaluation. The final joint block only emits image outputs because the prediction head discards the other rows. A single-entry VAE cache compares the exact preprocessed input pixels.
-- Each FLUX.3 attention workgroup uses 512 threads to process up to 256 queries. It stages 64 keys and values per head in double-buffered local memory. Quality uses BF16. Speed switches to per-row, per-head INT8 queries and keys for sequences with at least 4096 keys. Values and cached reference features stay BF16. The FFN workspace holds packed queries, keys and FP32 scales after SwiGLU finishes.
+- Each FLUX.3 attention workgroup uses 512 threads for up to 512 packed queries or 256 BF16 queries. Each subgroup processes two independent groups of eight queries in the packed path. It stages 64 keys and values per head in double-buffered local memory. Quality uses BF16. Speed switches to per-row, per-head INT8 queries and keys for sequences with at least 4096 keys. Values stay BF16. The reference cache uses the same precision as attention. The FFN workspace holds packed queries, keys and FP32 scales after SwiGLU finishes.
 - In Speed edits, a packed attention tile skips the softmax and value update only if every score in the 8 × 16 tile is at least six below its query's running maximum. This bounds individual contributions but many small terms can add up. Text-only jobs keep all tiles.
-- Quality expands the quantized transformer matrices to BF16. Speed fuses normalization, modulation, Hadamard rotation and quantization for the shared QKV and SwiGLU input. Reports count packed attention and fused input blocks in `int8_attention_blocks` and `fused_norm_blocks`. Both modes use the Flux.2 VAE. Euler keeps the FP32 latent on the GPU. ER SDE uses the host integrator.
+- Quality expands the quantized transformer matrices to BF16. Speed fuses normalization, modulation, Hadamard rotation and quantization for the shared QKV and SwiGLU input. Adjacent joint blocks can also combine a residual update with input preparation for the next block. This path stops at a residual prediction. Reports count packed attention and fused input blocks in `int8_attention_blocks` and `fused_norm_blocks`. Both modes use the Flux.2 VAE. Euler keeps the FP32 latent on the GPU. ER SDE uses the host integrator.
 
 ## B70 comparison
 

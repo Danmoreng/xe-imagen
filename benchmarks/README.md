@@ -1,6 +1,6 @@
 # Intel Arc Pro B70 comparison
 
-See [seven scenes in Ideogram and FLUX.3](SHOWCASE.md) for the latest paired text-to-image benchmarks. The original warm Ideogram batch follows.
+See the [Speed kernel measurements](SPEED-KERNELS.md) for text and reference edits, and [seven scenes in Ideogram and FLUX.3](SHOWCASE.md) for the full comparison with Quality. The original warm Ideogram batch follows.
 
 ## Ideogram 4.6 Dev · Warm batch
 

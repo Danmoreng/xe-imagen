@@ -16,6 +16,7 @@ namespace xe2::imagegen {
 struct FluxState {
     using Word = uint16_t;
     static constexpr int d = 3072, f = 9216, heads = 24;
+    static constexpr int packed_min_rows = 4096;
     static constexpr int max_text = 2048, max_rows = 65536 + 40960 + max_text;
     struct Linear {
         Word *w{};
@@ -94,7 +95,10 @@ struct FluxState {
         void prepare(int rows, int nr, int nt, size_t steps, uint64_t limit, size_t references) {
             // Moving the caption behind the reference must be a disjoint copy.
             if (nr < nt || !nr) return;
-            const size_t layer = size_t(nr) * 2 * d * sizeof(Word);
+            // The cache is used only in Speed. Its layout must match every
+            // joint block, including hits with fewer queries than keys.
+            const bool packed = rows + nr + nt >= packed_min_rows;
+            const size_t layer = size_t(nr) * (packed ? 3 * d + heads * sizeof(float) : 2 * d * sizeof(Word));
             const bool multi = references > 1;
             const bool interior = steps == 16 && ((references == 1 && rows == nr) || references == 2);
             const size_t extra = interior ? size_t(rows + nt) * d * sizeof(Word) : 0;
@@ -185,7 +189,7 @@ struct FluxState {
         gpu.upload(dit, t, codes);
         if (fast && speed) {
             auto *p = words(t.nbytes / 2);
-            rt.launch(pack, k / 256, n, 1, 64, 1, 1, codes, p, k);
+            rt.launch(pack, k / 256, n / 16, 1, 128, 1, 1, codes, p, k);
             return {p, gpu.upload(dit, s), n, k, false};
         }
         auto *p = words(t.nbytes);
@@ -222,7 +226,7 @@ struct FluxState {
         euler = kernel("flux3_euler");
         quant = kernel("flux3_quant");
         conv = kernel("id46_convrot");
-        pack = kernel("id46_qkv_pack");
+        pack = kernel("id46_qkv_pack16");
         norm = kernel("flux3_norm");
         qk = kernel("flux3_qk");
         const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").i64);
@@ -230,8 +234,8 @@ struct FluxState {
         if (capacity > reserve) cache_limit = capacity - reserve;
         attention = kernel("flux3_attention");
         if (speed) {
-            norm_quant = kernel("flux3_norm_quant");
-            pack_qk = kernel("flux3_pack_qk");
+            norm_quant = kernel("flux3_update_quant");
+            pack_qk = kernel("flux3_pack_cached");
             attention_i8 = kernel("flux3_attention_i8");
             attention_i8_dense = kernel("flux3_attention_i8_dense");
             ref_kv = kernel("flux3_ref_kv");
@@ -307,7 +311,7 @@ struct FluxState {
     void project(Linear w, const Word *in, Word *out, int m, bool ready = false) {
         if (w.scales) {
             if (!ready) quantize(in, m, w.k);
-            const int tile = w.k == f && m >= 4096 ? 256 : 128;
+            const int tile = m >= 4096 ? 256 : 128;
             rt.launch(prefill, w.n / 256, (m + tile - 1) / tile, 1, 2 * tile, 1, 1, codes, scales, w.w,
                       w.scales, out, m, w.n, w.k);
         } else if (w.packed) {
@@ -318,31 +322,35 @@ struct FluxState {
         } else
             rt.launch(gpu.mm, w.n / 64, (m + 63) / 64, 1, 128, 1, 1, in, w.w, out, m, w.n, w.k);
     }
-    void block(const Block &b, Word *state, int n, int split, const Word *mi, const Word *mt,
-               const float *pos, int refs = 0, Word *kv = nullptr, bool reuse = false, bool final = false) {
+    // Return true only if the next block can consume codes and scales directly.
+    bool block(const Block &b, Word *state, int n, int split, const Word *mi, const Word *mt,
+               const float *pos, int refs = 0, Word *kv = nullptr, bool reuse = false, bool final = false,
+               bool ready = false, const Block *next = nullptr) {
         // On cache hits the residual and queries are [image, caption].
         // Keys and values still use [image, reference, caption] in full.
         const int keys = n + (reuse ? nr : 0);
         const bool fused = speed && b.qkv.scales && b.gu.scales;
-        if (fused)
-            rt.launch(norm_quant, n, 1, 1, 256, 1, 1, state, mi, mt, codes, scales, split, mods + 6 * d, split + refs);
-        else
+        if (!ready && fused)
+            rt.launch(norm_quant, n, 1, 1, 256, 1, 1, state, static_cast<Word *>(nullptr),
+                      static_cast<Word *>(nullptr), mi, mt, codes, scales, split, mods + 6 * d, split + refs);
+        else if (!ready)
             rt.launch(norm, n, 1, 1, 256, 1, 1, state, mi, mt, a, split, mods + 6 * d, split + refs);
         project(b.qkv, a, gpu.qkv, n, fused);
-        const bool packed_attention = speed && keys >= 4096;
-        // Cached blocks need rotated BF16 keys before saving or restoring
-        // the reference. Otherwise fold rotation into the packing pass.
-        if (!packed_attention || kv)
+        const bool packed_attention = speed && keys >= packed_min_rows;
+        // The packed kernel rotates queries and keys and handles the cache
+        // in one pass. Short sequences use the original BF16 K/V cache.
+        if (!packed_attention)
             rt.launch(qk, 48, reuse ? split : n, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos);
         if (kv) {
             auto *tail = gpu.qkv + size_t(split)*3*d;
             if (reuse) {
-                // Rotate caption rows at their original positions and copy
-                // them behind the reference before restoring only K and V.
-                rt.launch(qk, 48, nt, 1, 16, 1, 1, tail, b.qnorm, b.knorm, pos + (split+nr)*128);
+                // Keep the compact query rows and move a copy of the caption
+                // behind the reference for the full K/V stream.
+                if (!packed_attention)
+                    rt.launch(qk, 48, nt, 1, 16, 1, 1, tail, b.qnorm, b.knorm, pos + (split + nr) * 128);
                 rt.d2d(tail + size_t(nr)*3*d, tail, size_t(nt)*3*d*2);
             }
-            rt.launch(ref_kv, 3, nr, 1, 256, 1, 1, tail, kv, int(reuse));
+            if (!packed_attention) rt.launch(ref_kv, 3, nr, 1, 256, 1, 1, tail, kv, int(reuse));
         }
         // Only image outputs survive the last joint block. Keep all keys and values.
         if (final) n = split;
@@ -360,26 +368,32 @@ struct FluxState {
             project({b.gu.w + size_t(f) * d, nullptr, f, d, false}, a, up, n);
             rt.launch(gpu.swiglu, n * f / 256, 1, 1, 256, 1, 1, gu, up);
         }
-        // 32 subgroups produce eight queries each and share 64 K/V rows.
+        // Each of 32 subgroups processes 16 packed or 8 BF16 queries.
         if (packed_attention) {
             // SwiGLU is done with codes. Both INT8 planes and scales fit
             // in the existing FFN workspace, including 16-row padding.
             static_assert(max_rows % 16 == 0 && heads * (2 * 128 + 2 * sizeof(float)) <= f);
             const int pitch = (keys + 15) & ~15;
             rt.launch(pack_qk, 2 * heads, pitch, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos,
-                      codes, keys, n, int(kv != nullptr));
+                      codes, keys, n, kv, split, nr, int(reuse));
             // Skipping low-probability tiles caused drift on text-only jobs.
-            rt.launch(nr ? attention_i8 : attention_i8_dense, (n + 255) / 256, heads, 1, 512, 1, 1,
+            rt.launch(nr ? attention_i8 : attention_i8_dense, (n + 511) / 512, heads, 1, 512, 1, 1,
                       gpu.qkv, a, keys, codes);
         } else {
             rt.launch(attention, (n + 255) / 256, heads, 1, 512, 1, 1, gpu.qkv, a, keys);
         }
         project(b.attn, a, attn, n);
         project(b.down, gu, tmp, n);
-        rt.launch(add, n * d / 256, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, split, mods + 6 * d, split + refs);
+        const bool prepare = next && speed && next->qkv.scales && next->gu.scales;
+        if (prepare)
+            rt.launch(norm_quant, n, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, codes, scales, split,
+                      mods + 6 * d, split + refs);
+        else
+            rt.launch(add, n * d / 256, 1, 1, 256, 1, 1, state, attn, tmp, mi, mt, split, mods + 6 * d, split + refs);
         int8_attention_blocks += packed_attention;
         fused_norm_blocks += fused;
         ++blocks;
+        return prepare;
     }
 
     bool prepare(const std::vector<int64_t> &ids, const Request &job, const ReferenceTokens &refs) {
@@ -479,11 +493,15 @@ struct FluxState {
         rt.d2d(x + (rows + active) * d, text, nt * d * 2);
         project(joint_img, vec, mods, 1);
         project(joint_txt, vec + d, mods + 3 * d, 1);
-        auto joint = [&](size_t i) {
-            block(joint_blocks[i], x, rows + active + nt, rows, mods, mods + 3 * d, rope, active,
-                  refs ? refs->kv[i] : nullptr, reuse, i + 1 == joint_blocks.size());
-        };
         auto *delta = refs ? refs->delta : nullptr;
+        bool ready = false;
+        auto joint = [&](size_t i) {
+            // A residual prediction modifies x between the two live blocks.
+            // Never reuse quantized inputs across that boundary.
+            const Block *next = !(delta && reuse) && i + 1 < joint_blocks.size() ? &joint_blocks[i + 1] : nullptr;
+            ready = block(joint_blocks[i], x, rows + active + nt, rows, mods, mods + 3 * d, rope, active,
+                          refs ? refs->kv[i] : nullptr, reuse, i + 1 == joint_blocks.size(), ready, next);
+        };
         joint(0);
         if (delta && reuse) {
             // On a hit the image and caption already occupy consecutive rows.

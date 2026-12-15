@@ -17,6 +17,90 @@ void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+// Exercise a partial 512-query group and partial K panel. A packed cache
+// hit must restore exactly the same attention inputs as a fresh rotation.
+void flux_reference(Device& gpu) {
+    constexpr int d = 3072, split = 512, nr = 48, nt = 24;
+    constexpr int rows = split + nr + nt, pitch = (rows + 15) & ~15;
+    constexpr int live = split + nt, kv_bytes = nr * (3*d + 24*4);
+    auto& rt = gpu.l0_;
+    auto pack = rt.get_kernel(gpu.image,"flux3_pack_cached");
+    auto attention = rt.get_kernel(gpu.image,"flux3_attention_i8");
+    auto* cache = gpu.a;
+    auto* gain = cache + kv_bytes/2 + 32;
+    auto* rope = reinterpret_cast<float*>(gain+128);
+    auto* out = reinterpret_cast<uint16_t*>(rope + rows*128);
+    auto* codes = reinterpret_cast<uint32_t*>(gpu.h);
+    std::mt19937 rng(173);
+    std::vector<uint16_t> qkv(rows*3*d), weights(128, f32_to_bf16_rn(1.f));
+    std::vector<float> positions(rows*128);
+    for (auto& x : qkv) x = f32_to_bf16_rn((int(rng()%129)-64)/32.f);
+    for (auto& f : positions) f = (int(rng()%257)-128)/128.f;
+    std::vector<uint16_t> full(rows*d), hit(live*d);
+    std::array<uint16_t,32> guard, check;
+    guard.fill(0x5aa5);
+    L0Runtime::DmaUnwindGuard drain(rt);
+    rt.h2d(cache+kv_bytes/2,guard.data(),sizeof(guard));
+    rt.h2d(gain,weights.data(),weights.size()*2);
+    rt.h2d(rope,positions.data(),positions.size()*4);
+    auto run = [&](bool reuse, std::vector<uint16_t>& y) {
+        rt.h2d(gpu.qkv,qkv.data(),qkv.size()*2);
+        rt.launch(pack,48,pitch,1,16,1,1,gpu.qkv,gain,gain,rope,codes,rows,
+                  reuse ? live : rows,cache,split,nr,int(reuse));
+        rt.launch(attention,2,24,1,512,1,1,gpu.qkv,out,rows,codes);
+        rt.d2h(y.data(),out,y.size()*2);
+        rt.sync();
+    };
+    run(false,full);
+    // Duplicate the caption behind the image and poison discarded K/V.
+    // The full-size copy at the end still supplies caption K/V.
+    std::fill_n(qkv.begin()+split*3*d,nr*3*d,0);
+    for (int i=0; i<nt; ++i)
+        std::copy_n(qkv.begin()+(split+nr+i)*3*d,d,qkv.begin()+(split+i)*3*d);
+    run(true,hit);
+    rt.d2h(check.data(),cache+kv_bytes/2,sizeof(check));
+    rt.sync();
+    require(check==guard, "packed reference cache overrun");
+    require(std::equal(hit.begin(),hit.begin()+split*d,full.begin()),"FLUX cached image attention drift");
+    require(std::equal(hit.begin()+split*d,hit.end(),full.begin()+(split+nr)*d),"FLUX caption RoPE drift");
+}
+
+// Compare fused output, including BF16 rounding and the H256 scales,
+// with the original three launches over image, reference and caption.
+void flux_update(Device& gpu) {
+    constexpr int d = 3072, n = 39, size = n*d;
+    auto& rt = gpu.l0_;
+    auto* attn = gpu.qkv;
+    auto* mlp = attn+size;
+    auto* mi = mlp+size;
+    auto* mt = mi+3*d;
+    auto* mr = mt+3*d;
+    auto* codes = gpu.a + size;
+    auto* scales = reinterpret_cast<float*>(codes + size/2);
+    std::vector<uint16_t> x(size), inputs(2*size+9*d);
+    std::mt19937 rng(471);
+    for (auto* values : {&x,&inputs})
+        for (auto& v : *values) v = f32_to_bf16_rn((int(rng()%513)-256)/128.f);
+    std::vector<uint16_t> original(size+size/2+2*n), fused(original.size());
+    L0Runtime::DmaUnwindGuard drain(rt);
+    rt.h2d(attn,inputs.data(),inputs.size()*2);
+    auto read = [&](std::vector<uint16_t>& y) {
+        rt.d2h(y.data(),gpu.h,size*2);
+        rt.d2h(y.data()+size,codes,size+4*n);
+        rt.sync();
+    };
+    rt.h2d(gpu.h,x.data(),size*2);
+    rt.launch(rt.get_kernel(gpu.image,"flux3_add"),size/256,1,1,256,1,1,gpu.h,attn,mlp,mi,mt,17,mr,29);
+    rt.launch(rt.get_kernel(gpu.image,"flux3_norm"),n,1,1,256,1,1,gpu.h,mi,mt,gpu.a,17,mr,29);
+    rt.launch(rt.get_kernel(gpu.image,"flux3_quant"),n,1,1,192,1,1,gpu.a,codes,scales,d);
+    read(original);
+    rt.h2d(gpu.h,x.data(),size*2);
+    rt.launch(rt.get_kernel(gpu.image,"flux3_update_quant"),n,1,1,256,1,1,
+              gpu.h,attn,mlp,mi,mt,codes,scales,17,mr,29);
+    read(fused);
+    require(original==fused,"FLUX fused residual or quantization mismatch");
+}
+
 void cache_probe(Device& gpu) {
     auto& rt = gpu.l0_;
     const auto kernel = rt.get_kernel(gpu.image,"id46_cache_probe");
@@ -446,7 +530,7 @@ void attention(Device& gpu, int rows, std::mt19937& rng) {
     l0_.sync();
     require(output == ref, "shared attention mismatch");
     const auto fast = l0_.get_kernel(gpu.image, "id46_attention_speed");
-    l0_.launch(fast,(rows+127)/128,18,1,256,1,1,gpu.qkv,gpu.h,rows);
+    l0_.launch(fast,(rows+255)/256,18,1,512,1,1,gpu.qkv,gpu.h,rows);
     l0_.d2h(output.data(), gpu.h, count*2);
     l0_.sync();
     require(compare(output,ref).relative_l2 < 0.001, "speed attention drift");
@@ -705,7 +789,7 @@ void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto quant = k == hidden ? l0_.get_kernel(gpu.image, "id46_qkv_quant")
                                    : l0_.get_kernel(gpu.image, "id46_down_quant");
-    const auto pack = l0_.get_kernel(gpu.image, "id46_qkv_pack");
+    const auto pack = l0_.get_kernel(gpu.image, "id46_qkv_pack16");
     const auto tiers = l0_.load_module(dir, "qwen4_i8_tiers");
     const auto prefill = l0_.get_kernel(tiers, "qwen4_i8_row_w8a8_prefill");
     constexpr int samples = 1+k/256, n = 512;
@@ -755,7 +839,7 @@ void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
     l0_.h2d(gpu.h, weights.data(), weights.size());
     l0_.h2d(sw, scales.data(), n*4);
     l0_.launch(quant,rows,1,1,k == hidden ? 288 : 384,1,1,gpu.a,a8,sx);
-    l0_.launch(pack,k/256,n,1,64,1,1,gpu.h,packed,k);
+    l0_.launch(pack,k/256,n/16,1,128,1,1,gpu.h,packed,k);
     l0_.launch(prefill,n/256,(rows+127)/128,1,256,1,1,a8,sx,packed,sw,gpu.qkv,rows,n,k);
     if constexpr (k == ffn) {
         std::vector<uint16_t> both(rows*n*2);
@@ -804,6 +888,9 @@ int main(int argc, char** argv) try {
     const bool q8 = argc == 3 && std::string(argv[2]) == "--qkv-w8a8";
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
     Device gpu(5400,argv[1]);
+    flux_reference(gpu);
+    flux_update(gpu);
+    std::cout << "PASS FLUX packed reference attention and fused residual quantization\n";
     cache_probe(gpu);
     std::cout << "PASS first-block cache probe with caption and uneven patches\n";
     middle_residual(gpu);

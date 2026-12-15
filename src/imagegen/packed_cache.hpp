@@ -23,7 +23,7 @@ namespace xe2::imagegen {
 
 // Optional local cache of model weights. Only use after full checkpoint
 // validation. One private file per matrix, one live mapping per loader.
-// The payload is exactly id46_qkv_pack's [N/16,K/4,16,4] byte permutation.
+// The payload is exactly id46_qkv_pack16's [N/16,K/4,16,4] byte permutation.
 // Two trailing SHA-256 digests bind it to its identity and cover every byte.
 class PackedCache {
     struct Fd {

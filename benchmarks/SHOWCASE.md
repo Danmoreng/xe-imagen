@@ -2,7 +2,7 @@
 
 On 14 December 2026 we rendered seven plain prompts with Ideogram 4.6 Dev and FLUX.3 Image Klein. Each scene uses the same dimensions, seed and initial noise across both models. Each XE Imagen result has a ComfyUI reference made with the same model, prompt tokens, schedule and initial noise. The models use different text encoders and sampling defaults.
 
-[Image pairs](../README.md#seven-scenes-in-two-models) · [Workload](showcase.json) · [Measurements and hashes](showcase-b70.json) · [Earlier warm runs](README.md)
+[15 December Speed kernel update](SPEED-KERNELS.md) · [Image pairs](../README.md#seven-scenes-in-two-models) · [Workload](showcase.json) · [Measurements and hashes](showcase-b70.json) · [Earlier warm runs](README.md)
 
 ![Mean elapsed seconds, time saved and SSIM](../docs/assets/showcase-time.svg)
 
@@ -167,4 +167,4 @@ c++ -O3 -std=c++20 benchmarks/ssim.cpp -lpng -o "$out/ssim"
 node benchmarks/showcase.mjs
 ```
 
-The last command checks the workload and manifest digests, then redraws both figures from the recorded data without using the GPU.
+The last command checks the workload and manifest digests, then redraws the original figures and the updated Speed comparison from the recorded data without using the GPU.

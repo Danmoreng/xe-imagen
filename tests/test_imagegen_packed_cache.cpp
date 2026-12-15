@@ -29,7 +29,7 @@ struct Temp {
 using Bytes = std::vector<uint8_t>;
 Bytes reference(const Bytes& data, size_t n, size_t k) {
     Bytes out(data.size());
-    // Independent byte-wise form of id46_qkv_pack's uint32 permutation.
+    // Independent byte-wise form of id46_qkv_pack16's uint32 permutation.
     for (size_t r = 0; r < n; ++r)
         for (size_t c = 0; c < k; ++c)
             out[(((r/16)*(k/4) + c/4)*16 + r%16)*4 + c%4] = data[r*k+c];

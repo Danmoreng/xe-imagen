@@ -54,33 +54,62 @@ function figure(name, height, title, description, body) {
   writeFileSync(file('../docs/assets/' + name + '.svg'), svg)
 }
 
-const times = [
-  text(40, 145, 'Mean of seven scenes per model · One fresh process per image · Lower is faster', 20, secondary),
-  line(171), text(40, 207, 'MODEL / MODE', 17, faint),
-  text(328, 207, 'LOAD THROUGH PNG', 17, faint),
-  text(905, 207, 'TIME SAVED', 17, faint, 500, 'end'),
-  text(1080, 207, 'RGB SSIM', 17, faint, 500, 'end')
-]
-const max = Math.max(...Object.keys(models).flatMap(m => Object.keys(modes).map(k => mean(m, k, 'seconds'))))
-for (const [i, [model, label]] of Object.entries(models).entries()) {
-  const y = 247 + i * 206
-  const baseline = mean(model, 'comfy', 'seconds')
-  const steps = data.models[model].steps
-  times.push(text(40, y, label, 23, primary, 700), text(328, y, steps + ' Euler steps', 18, secondary))
-  for (const [j, [key, mode]] of Object.entries(modes).entries()) {
-    const t = mean(model, key, 'seconds')
-    const width = Math.round(t / max * 346)
-    const color = colors[key], bottom = y + 44 + 44 * j
-    times.push(text(60, bottom, mode, 20, color, 600), bar(328, bottom - 16, width, 16, color),
-      text(688, bottom, t.toFixed(2) + ' s', 20),
-      text(905, bottom, j ? ((1 - t / baseline) * 100).toFixed(1) + '%' : '—', 21, color, 700, 'end'),
-      text(1080, bottom, j ? mean(model, key, 'ssim').toFixed(4) : 'Reference', 20, color, 600, 'end'))
+function timeFigure(updated) {
+  const times = [
+    text(40, 145, 'Mean of seven scenes per model · One fresh process per image · Lower is faster', 20, secondary),
+    line(171), text(40, 207, 'MODEL / MODE', 17, faint),
+    text(328, 207, 'LOAD THROUGH PNG', 17, faint),
+    text(905, 207, 'TIME SAVED', 17, faint, 500, 'end'),
+    text(1080, 207, 'RGB SSIM', 17, faint, 500, 'end')
+  ]
+  const max = Math.max(...Object.keys(models).flatMap(m => Object.keys(modes).map(k => mean(m, k, 'seconds'))))
+  for (const [i, [model, label]] of Object.entries(models).entries()) {
+    const y = 247 + i * 206
+    const baseline = mean(model, 'comfy', 'seconds')
+    const steps = data.models[model].steps
+    times.push(text(40, y, label, 23, primary, 700), text(328, y, steps + ' Euler steps', 18, secondary))
+    for (const [j, [key, mode]] of Object.entries(modes).entries()) {
+      const t = updated && key === 'speed' ? updated[model] : mean(model, key, 'seconds')
+      const width = Math.round(t / max * 346)
+      const color = colors[key], bottom = y + 44 + 44 * j
+      times.push(text(60, bottom, mode, 20, color, 600), bar(328, bottom - 16, width, 16, color),
+        text(688, bottom, t.toFixed(2) + ' s', 20),
+        text(905, bottom, j ? ((1 - t / baseline) * 100).toFixed(1) + '%' : '—', 21, color, 700, 'end'),
+        text(1080, bottom, j ? mean(model, key, 'ssim').toFixed(4) : 'Reference', 20, color, 600, 'end'))
+    }
+    times.push(line(y + 160))
   }
-  times.push(line(y + 160))
+  const note = updated
+    ? 'Speed measured 15 Dec 2026 · Quality and ComfyUI measured 14 Dec 2026'
+    : 'Time saved and mean SSIM use the ComfyUI results for the same model.'
+  times.push(text(40, 649, note, 19, secondary))
+  figure(updated ? 'speed-kernels-time' : 'showcase-time', 680, 'Time to generate one image',
+    'Horizontal bars on a shared scale show mean elapsed seconds, including model loading, for ComfyUI and both XE Imagen profiles.', times)
 }
-times.push(text(40, 649, 'Time saved and mean SSIM use the ComfyUI results for the same model.', 19, secondary))
-figure('showcase-time', 680, 'Time to generate one image',
-  'Horizontal bars on a shared scale show mean elapsed seconds, including model loading, for ComfyUI and both XE Imagen profiles.', times)
+
+timeFigure()
+
+// The later run kept every RGB pixel. Reuse the original SSIM plot only
+// after checking each input, output and baseline against the paired data.
+const current = json('speed-kernels-b70.json')
+const speed = {}
+for (const model of Object.keys(models)) {
+  const cases = current.results.filter(r => r.model === model && !r.reference_rows)
+  assert.equal(cases.length, jobs.length)
+  for (const [i, r] of cases.entries()) {
+    const original = rows[i]
+    assert.equal(r.name, original.name)
+    assert.equal(r.seed, original.seed)
+    assert.equal(r.noise_sha256, original.noise_sha256)
+    assert.equal(r.native_rgb_sha256, original[model].speed.rgb_sha256)
+    assert.equal(r.comfy_rgb_sha256, original[model].comfy.rgb_sha256)
+    assert.equal(r.comfy_ssim, original[model].speed.ssim)
+    assert.equal(r.native_ssim, 1)
+    assert(Number.isFinite(r.candidate.seconds) && r.candidate.seconds > 0)
+  }
+  speed[model] = cases.reduce((sum, r) => sum + r.candidate.seconds, 0) / cases.length
+}
+timeFigure(speed)
 
 const scores = [
   text(40, 145, 'Full-resolution RGB SSIM · Higher means closer to the same model in ComfyUI', 20, secondary), line(171),
