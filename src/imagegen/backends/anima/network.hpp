@@ -44,7 +44,6 @@ struct Network final : ResidentModel {
     ze_module_handle_t module;
     std::vector<std::string> identity;
     bool speed = false;
-    const bool uniform;
     SafetensorsStore dit;
     std::string dit_prefix;
     uint64_t base_bytes, extra_bytes, limit, max_alloc;

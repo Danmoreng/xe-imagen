@@ -1,0 +1,700 @@
+{
+  "comparison_commit": "229496d",
+  "sha256": "81464aa2f6fd13f8dd3d499e2c00acfb6e03dec28bffad752e143ff89ef3e7ee",
+  "timing": {
+    "quality": {
+      "cold_s": {
+        "split": [
+          2.66498,
+          2.64414,
+          2.63605,
+          2.64069,
+          2.63922
+        ],
+        "uniform": [
+          2.62686,
+          2.63665,
+          2.63823,
+          2.63438,
+          2.63516
+        ],
+        "split_median": 2.64069,
+        "uniform_median": 2.63516,
+        "paired_delta_pct": [
+          -1.4304047,
+          -0.2832679,
+          0.0826995,
+          -0.2389527,
+          -0.1538333
+        ],
+        "median_delta_pct": -0.2389527
+      },
+      "warm_s": {
+        "split": [
+          2.0148857,
+          2.03325,
+          2.0331652,
+          2.03383,
+          2.0333443
+        ],
+        "uniform": [
+          2.0263448,
+          2.0307071,
+          2.0331948,
+          2.033471,
+          2.0327581
+        ],
+        "split_median": 2.03325,
+        "uniform_median": 2.0327581,
+        "paired_delta_pct": [
+          0.5687195,
+          -0.1250637,
+          0.0014521,
+          -0.0176538,
+          -0.0288289
+        ],
+        "median_delta_pct": -0.0176538
+      },
+      "warm_denoise_ms": {
+        "split": [
+          1874.9755238,
+          1892.5277143,
+          1892.412619,
+          1893.064619,
+          1892.6414286
+        ],
+        "uniform": [
+          1886.0919524,
+          1890.0084286,
+          1892.4582381,
+          1892.7755238,
+          1892.264
+        ],
+        "split_median": 1892.5277143,
+        "uniform_median": 1892.264,
+        "paired_delta_pct": [
+          0.5928839,
+          -0.1331175,
+          0.0024106,
+          -0.0152713,
+          -0.0199419
+        ],
+        "median_delta_pct": -0.0152713
+      }
+    },
+    "speed": {
+      "cold_s": {
+        "split": [
+          2.64674,
+          2.63733,
+          2.63948,
+          2.64605,
+          2.64253
+        ],
+        "uniform": [
+          2.63953,
+          2.64851,
+          2.64162,
+          2.64411,
+          2.64187
+        ],
+        "split_median": 2.64253,
+        "uniform_median": 2.64187,
+        "paired_delta_pct": [
+          -0.2724106,
+          0.4239136,
+          0.0810766,
+          -0.0733168,
+          -0.0249761
+        ],
+        "median_delta_pct": -0.0249761
+      },
+      "warm_s": {
+        "split": [
+          1.7982206,
+          1.8006323,
+          1.8008616,
+          1.8014904,
+          1.799875
+        ],
+        "uniform": [
+          1.7961831,
+          1.7979934,
+          1.7997451,
+          1.7984764,
+          1.8002387
+        ],
+        "split_median": 1.8006323,
+        "uniform_median": 1.7984764,
+        "paired_delta_pct": [
+          -0.1133051,
+          -0.146557,
+          -0.0619994,
+          -0.1673059,
+          0.0202051
+        ],
+        "median_delta_pct": -0.1133051
+      },
+      "warm_denoise_ms": {
+        "split": [
+          1660.518,
+          1662.751381,
+          1662.904,
+          1663.499619,
+          1662.0009524
+        ],
+        "uniform": [
+          1658.6989048,
+          1660.4203333,
+          1661.9190952,
+          1660.8870952,
+          1662.4527143
+        ],
+        "split_median": 1662.751381,
+        "uniform_median": 1660.8870952,
+        "paired_delta_pct": [
+          -0.1095499,
+          -0.1401922,
+          -0.059228,
+          -0.1570499,
+          0.0271818
+        ],
+        "median_delta_pct": -0.1095499
+      }
+    }
+  },
+  "scores": [
+    {
+      "name": "quality-island",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.9809473,
+      "mae": 2.9238213,
+      "ms_ssim": 0.9969572,
+      "downsample": 3,
+      "reference_rgb_sha256": "533a5670e01b98975e8abde28b68db35963ce079f9c1633883fe22e404bd27f6",
+      "candidate_rgb_sha256": "a414770d9885366e2e9fe118479c176a26d0945a563000d5853820819334887c",
+      "lpips_squeeze": 0.0059836
+    },
+    {
+      "name": "quality-botanist",
+      "width": 768,
+      "height": 1152,
+      "ssim": 0.9697788,
+      "mae": 3.2726113,
+      "ms_ssim": 0.9941751,
+      "downsample": 3,
+      "reference_rgb_sha256": "0f11afebe355cc28840012b7ca75c32098a5db2773111e5c062891490d7345d5",
+      "candidate_rgb_sha256": "905cd2fd99cd31a303f7a6eb796f459efc3b164bf3fc5f7b809e472791b897d5",
+      "lpips_squeeze": 0.014707
+    },
+    {
+      "name": "quality-observatory",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.9209884,
+      "mae": 7.2615066,
+      "ms_ssim": 0.9784061,
+      "downsample": 3,
+      "reference_rgb_sha256": "a3517136f85ece324c4f9b06a6a33df1fe1b92628a77756246cb512a065ffa02",
+      "candidate_rgb_sha256": "d061ebfc6dfa0eb7566ac8c8bfffebf9567d4e72562a1aa81a8d33c5e5f20798",
+      "lpips_squeeze": 0.031445
+    },
+    {
+      "name": "quality-harbor",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.96839,
+      "mae": 2.7839312,
+      "ms_ssim": 0.9923227,
+      "downsample": 3,
+      "reference_rgb_sha256": "ecb7c0dd0e087569a307f14ad79822c770f4ff3ed80ecb00ed7a47beb5afd40c",
+      "candidate_rgb_sha256": "4144dc71c46794ff7dda2702cf025d80ce3e922aa9dde7318f678ea5b0c57ba3",
+      "lpips_squeeze": 0.0127488
+    },
+    {
+      "name": "quality-portrait",
+      "width": 640,
+      "height": 960,
+      "ssim": 0.9928346,
+      "mae": 0.8621506,
+      "ms_ssim": 0.9991042,
+      "downsample": 3,
+      "reference_rgb_sha256": "a09ce2a982d4f9c3e93acc679f13025471d0c0b030c11d54b1106842cb8b450e",
+      "candidate_rgb_sha256": "4361d8a84a180fe5a9865fcaaced69be60c6752345c58df9fa524a00022c121b",
+      "lpips_squeeze": 0.0032557
+    },
+    {
+      "name": "quality-radio",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.9701468,
+      "mae": 2.4952637,
+      "ms_ssim": 0.9916529,
+      "downsample": 3,
+      "reference_rgb_sha256": "518a4325817ddd42ddb7405e0950775377295b79c5ba9cfdfa5c274c2e74bf2d",
+      "candidate_rgb_sha256": "af23688707ea84690e19861a26bef393f6127caf33cfdb9921cf4d2dd0894c1a",
+      "lpips_squeeze": 0.013244
+    },
+    {
+      "name": "quality-night",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.9371294,
+      "mae": 6.2459473,
+      "ms_ssim": 0.9878392,
+      "downsample": 3,
+      "reference_rgb_sha256": "0a444bab3349555554a692a7d150ee02f6e104248933edd49521e6b8460cc083",
+      "candidate_rgb_sha256": "82265b9f5c2812a8099c735f796d9864276c7eebcee8a4e5c6b950b62691c813",
+      "lpips_squeeze": 0.0175045
+    },
+    {
+      "name": "quality-dunes",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.9944583,
+      "mae": 1.0458322,
+      "ms_ssim": 0.9993586,
+      "downsample": 3,
+      "reference_rgb_sha256": "9e404fa0ffe45e2167ed64e174565797eb3177d5f9bab68db1cdae9a2cb77110",
+      "candidate_rgb_sha256": "70f73d96bda44f1c48f60c4dda3e27a986b6d9bf06ceee7884f4d1634f0245b8",
+      "lpips_squeeze": 0.0023715
+    },
+    {
+      "name": "quality-falcon",
+      "width": 768,
+      "height": 1152,
+      "ssim": 0.9715501,
+      "mae": 2.1407011,
+      "ms_ssim": 0.9879243,
+      "downsample": 3,
+      "reference_rgb_sha256": "f0c5678bfe05828c9beb6026d3f1c1d5c1348f71ac404b282d52aa69e62b8bdd",
+      "candidate_rgb_sha256": "c08638a2ce567617bc97b2b6fbf01fe0d58fc7fd9dbf2d6c301acea718377921",
+      "lpips_squeeze": 0.0103107
+    },
+    {
+      "name": "quality-reef",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.9209458,
+      "mae": 4.6431316,
+      "ms_ssim": 0.9635226,
+      "downsample": 3,
+      "reference_rgb_sha256": "19bb12efce2c5d913f71a4850baf172b9b98cf0700a37be79c5e756b6b3cb0bc",
+      "candidate_rgb_sha256": "443350b40863c6376b6ef8cd33c97033d73a1abcdf2be40ba394592988298286",
+      "lpips_squeeze": 0.0344348
+    },
+    {
+      "name": "quality-cafe",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.834119,
+      "mae": 9.8790641,
+      "ms_ssim": 0.9216616,
+      "downsample": 3,
+      "reference_rgb_sha256": "03dbb173c5b0b48e95ba8995a51fd1b4039506f8cb6fe2e3cad903b59492cfc6",
+      "candidate_rgb_sha256": "3e1545040306644b20d7877c541ffbfedd9932a6ea0f263ffe03ae44f5c9c259",
+      "lpips_squeeze": 0.0597563
+    },
+    {
+      "name": "quality-holdout-printshop",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9974725,
+      "mae": 0.2526426,
+      "ms_ssim": 0.9996999,
+      "downsample": 4,
+      "reference_rgb_sha256": "a08e0514bc2152637641e78795c09b24e03be771d90a9da28c08f1007694ab2d",
+      "candidate_rgb_sha256": "2ef56154e35a354886f48742be4cb3212f07bfcbbf0abdfda98b0df913c0b7cc",
+      "ocr_expected": "NORTH PIER",
+      "reference_ocr": "NORTH PIER J",
+      "reference_cer": 0.2,
+      "reference_contains_text": true,
+      "candidate_ocr": "NORTH PIER J",
+      "candidate_cer": 0.2,
+      "candidate_contains_text": true,
+      "lpips_squeeze": 0.0017936
+    },
+    {
+      "name": "quality-holdout-lightbox",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9961199,
+      "mae": 0.4967448,
+      "ms_ssim": 0.9997748,
+      "downsample": 4,
+      "reference_rgb_sha256": "ac39c085d743ed47702ed917fb00242bf50c8bcfbd51472e2b8e6d813921ff27",
+      "candidate_rgb_sha256": "04e81ea10215d75bbb505a631a84d82a6dd2d4cad53a9480f5e97c30f681f6f1",
+      "ocr_expected": "LUNA 24",
+      "reference_ocr": "LUNNA —— —= _—",
+      "reference_cer": 1.2857143,
+      "reference_contains_text": false,
+      "candidate_ocr": "LUNNA R ——",
+      "candidate_cer": 0.7142857,
+      "candidate_contains_text": false,
+      "lpips_squeeze": 0.0027993
+    },
+    {
+      "name": "quality-holdout-watch",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.8955152,
+      "mae": 10.6934004,
+      "ms_ssim": 0.9005081,
+      "downsample": 4,
+      "reference_rgb_sha256": "9b2a616eddb9c4146a41ea628fc2b320b7e084a97979200bdbe63481e55eefac",
+      "candidate_rgb_sha256": "040d23c7b795fd3183d99cdfdbea46863f56e614184894677d0a0fb57819ee2e",
+      "lpips_squeeze": 0.0752229
+    },
+    {
+      "name": "quality-holdout-reef",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9786023,
+      "mae": 1.6171465,
+      "ms_ssim": 0.9951355,
+      "downsample": 4,
+      "reference_rgb_sha256": "7330472100aea6878deeb3e2b643c513e3d7e3f874b8a90f006047de829fee64",
+      "candidate_rgb_sha256": "c522a9540a090b21f2b967f3bae7b01fc05f24d32ccec729131c714f384ac498",
+      "lpips_squeeze": 0.008462
+    },
+    {
+      "name": "quality-holdout-arches",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.6997305,
+      "mae": 29.1275419,
+      "ms_ssim": 0.8882252,
+      "downsample": 4,
+      "reference_rgb_sha256": "592f8a78da1c9a6d54d4c7bea656cc600df760017d986bbe53b31a31036bfbf7",
+      "candidate_rgb_sha256": "da6170ace975ec81a3ccee02f166d04e8e4fd0170f38e26d634eebee2a8bc36a",
+      "lpips_squeeze": 0.1130453
+    },
+    {
+      "name": "quality-holdout-frost",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9825295,
+      "mae": 1.4768565,
+      "ms_ssim": 0.9936084,
+      "downsample": 4,
+      "reference_rgb_sha256": "95d2f3f5206824e4461994f985a7438b1ed59ccdac6c83b39f0f3b716220fe6f",
+      "candidate_rgb_sha256": "82b10c3de2504af838e8c468ab282ce29e35dc03c125cacea8d780d0a7eaada4",
+      "lpips_squeeze": 0.0088455
+    },
+    {
+      "name": "quality-holdout-nocturne",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9918068,
+      "mae": 0.5659351,
+      "ms_ssim": 0.9983282,
+      "downsample": 4,
+      "reference_rgb_sha256": "84fc39de3f46645b001e1e909f7b8793d413e599814f5d7b592b639b5ff0e782",
+      "candidate_rgb_sha256": "55bff696afc373a9b240c1fcfb75907f05e4e79446b301271c9e8aa143388553",
+      "lpips_squeeze": 0.0071517
+    },
+    {
+      "name": "quality-holdout-tea",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9463257,
+      "mae": 4.4359179,
+      "ms_ssim": 0.9799709,
+      "downsample": 4,
+      "reference_rgb_sha256": "ffc511ee2cf488697dc28034bb744791d832e99634504defd8c19e85f1d8923e",
+      "candidate_rgb_sha256": "6880489eadf9d6f44f0099b49dc2ab9a927d54a65cea8531e97a73c0cf2ce159",
+      "lpips_squeeze": 0.0208443
+    },
+    {
+      "name": "quality-holdout-marathon",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9819336,
+      "mae": 2.3684753,
+      "ms_ssim": 0.9952462,
+      "downsample": 4,
+      "reference_rgb_sha256": "30029e5c43ff68a384442516377c53c5632b21c28df7d62a6ecd9d6c2f891e61",
+      "candidate_rgb_sha256": "843b729db3fff4090dc5924ded48baca25dfc4b67b7e196c18547c3fcfb90fed",
+      "lpips_squeeze": 0.0087135
+    },
+    {
+      "name": "quality-holdout-weave",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9255411,
+      "mae": 5.9638478,
+      "ms_ssim": 0.9792301,
+      "downsample": 4,
+      "reference_rgb_sha256": "bd697b0f3da97f08dace3ac87d128fb532277775c524efe8c681b4b3932479ec",
+      "candidate_rgb_sha256": "48597b946cde8e14302ae7de159a3a3f332014efc552138d741d5f16766f9088",
+      "lpips_squeeze": 0.0291475
+    },
+    {
+      "name": "speed-island",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.9750661,
+      "mae": 3.6285427,
+      "ms_ssim": 0.9955903,
+      "downsample": 3,
+      "reference_rgb_sha256": "6e5409fc6e7ad2e17b4b3ecd295f8cbe347c58657918e5da13df9511a43325c6",
+      "candidate_rgb_sha256": "187016c7f5283db7b4439e1bcc8279d6063c06eb8c2e46739acaba9e5bcee96b",
+      "lpips_squeeze": 0.0077417
+    },
+    {
+      "name": "speed-botanist",
+      "width": 768,
+      "height": 1152,
+      "ssim": 0.9638498,
+      "mae": 3.7715899,
+      "ms_ssim": 0.9930801,
+      "downsample": 3,
+      "reference_rgb_sha256": "5adb0888334e4d57a5992459c284fa54d179fe2026ab6ab6a31f954003ff5798",
+      "candidate_rgb_sha256": "ff8a137226efc82cb0758219c07414684b570a3888cd7e14f43af3b7ddfef9a7",
+      "lpips_squeeze": 0.0169363
+    },
+    {
+      "name": "speed-observatory",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.920395,
+      "mae": 7.282632,
+      "ms_ssim": 0.9793386,
+      "downsample": 3,
+      "reference_rgb_sha256": "769f5e8e63af97586fd79ddae90e5b5b1e70f5e117a47b2e67260ac6f256c533",
+      "candidate_rgb_sha256": "0a670516dafc1cc5fb150ee0fcd8e812002aa75779924fdbdbd1efddbc35da6a",
+      "lpips_squeeze": 0.0299235
+    },
+    {
+      "name": "speed-harbor",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.9654986,
+      "mae": 2.8768712,
+      "ms_ssim": 0.992441,
+      "downsample": 3,
+      "reference_rgb_sha256": "024e875bee6944b3d9f5f3fe2d3f9e96343c440958b498c93ae99dcbc5e0b959",
+      "candidate_rgb_sha256": "bd8638c8d83bbd11b76ffbf461ddfde66ca4d63a139f465ffdf0d4e2ac228288",
+      "lpips_squeeze": 0.0139142
+    },
+    {
+      "name": "speed-portrait",
+      "width": 640,
+      "height": 960,
+      "ssim": 0.9907183,
+      "mae": 1.0024712,
+      "ms_ssim": 0.9988268,
+      "downsample": 3,
+      "reference_rgb_sha256": "c9e0863cc28de9e65e1d8fd55bcd59613cbacc6be075d214de66c3b780f80022",
+      "candidate_rgb_sha256": "dced84fe09e072d1a6dca0601fb986b23223f81b61e40039a77ac34f531364bd",
+      "lpips_squeeze": 0.0068873
+    },
+    {
+      "name": "speed-radio",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.966434,
+      "mae": 2.7056424,
+      "ms_ssim": 0.9907681,
+      "downsample": 3,
+      "reference_rgb_sha256": "5a8f35be86e2267485dd27955ac955b3efcac8171f308af45c7d13cfd1a1a37d",
+      "candidate_rgb_sha256": "efaa59dc5802e380f44d2f90563797dcf8517c3deb526e94c9de0bebc25dd73a",
+      "lpips_squeeze": 0.014793
+    },
+    {
+      "name": "speed-night",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.9480791,
+      "mae": 5.6644032,
+      "ms_ssim": 0.9906123,
+      "downsample": 3,
+      "reference_rgb_sha256": "bdb31561c7e054a1a03cc3fdc489383c4164136a323710d0632a50c3e3159f16",
+      "candidate_rgb_sha256": "787b07bd28d64b1be174303e9b5f2065b5f32d494ca5150acc4eb3de6daa5cc5",
+      "lpips_squeeze": 0.0131671
+    },
+    {
+      "name": "speed-dunes",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.9930752,
+      "mae": 1.1290055,
+      "ms_ssim": 0.9988758,
+      "downsample": 3,
+      "reference_rgb_sha256": "56d49332edece90bcb05812e1192c0d37b08b21d76a8939fa392dac189032847",
+      "candidate_rgb_sha256": "f8bab9320b94bc5d329edfe07d670453246cd244830b32a8e42f7732cab8f14d",
+      "lpips_squeeze": 0.0042939
+    },
+    {
+      "name": "speed-falcon",
+      "width": 768,
+      "height": 1152,
+      "ssim": 0.9711698,
+      "mae": 2.235769,
+      "ms_ssim": 0.988318,
+      "downsample": 3,
+      "reference_rgb_sha256": "9ccc0fb24cdd078f848b92757a8b2cd7b42797b1f094460eb6cadc79e18f65b7",
+      "candidate_rgb_sha256": "c134c57d5cb4b7d3654df1a28126173813cc7a5a511cec83f9a37b92b29f311e",
+      "lpips_squeeze": 0.0103353
+    },
+    {
+      "name": "speed-reef",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.9195947,
+      "mae": 4.6667085,
+      "ms_ssim": 0.9632967,
+      "downsample": 3,
+      "reference_rgb_sha256": "7331d0a503b85d9722052f33ba5a685c121608bc421febdbe9bfc18491c8676b",
+      "candidate_rgb_sha256": "91d16ac1ccaec146f222283ec2ee4f12d6a5a70aefb7eccb4b655a5f08bd294a",
+      "lpips_squeeze": 0.0354768
+    },
+    {
+      "name": "speed-cafe",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.8337637,
+      "mae": 9.9858133,
+      "ms_ssim": 0.9193874,
+      "downsample": 3,
+      "reference_rgb_sha256": "bb21251b449b3117d84f95ddf669c3b1b3a47e4311e344524f98d88f878a9b0e",
+      "candidate_rgb_sha256": "a1226c98d2f28e0391dc91c579d63a04df79b487ea0655b9ba187f4d09a88e15",
+      "lpips_squeeze": 0.0627551
+    },
+    {
+      "name": "speed-holdout-printshop",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9971625,
+      "mae": 0.2833316,
+      "ms_ssim": 0.9995775,
+      "downsample": 4,
+      "reference_rgb_sha256": "46d08aa8f5bd6961d183c8e5cf8e3cd9747271667dc2a8a8adf8e1cfdbf61e48",
+      "candidate_rgb_sha256": "7194fdd1d9ec6f4ed3f19e8f0007745b8fa71b9686d2fcf4a474d01bb433e77d",
+      "ocr_expected": "NORTH PIER",
+      "reference_ocr": "NORTH PIER J",
+      "reference_cer": 0.2,
+      "reference_contains_text": true,
+      "candidate_ocr": "NORTH PIER U",
+      "candidate_cer": 0.2,
+      "candidate_contains_text": true,
+      "lpips_squeeze": 0.0025045
+    },
+    {
+      "name": "speed-holdout-lightbox",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9907204,
+      "mae": 0.6666956,
+      "ms_ssim": 0.9996622,
+      "downsample": 4,
+      "reference_rgb_sha256": "e14d1bb270e6176364107b42d1fb76799a50074d18cc3f2f5192f3330143ff11",
+      "candidate_rgb_sha256": "0ad6cbccda3b0a11c40e50729ad2746a48e82667ab3dd1ee30ceee56a0be9423",
+      "ocr_expected": "LUNA 24",
+      "reference_ocr": "I",
+      "reference_cer": 1,
+      "reference_contains_text": false,
+      "candidate_ocr": ".",
+      "candidate_cer": 1,
+      "candidate_contains_text": false,
+      "lpips_squeeze": 0.0085445
+    },
+    {
+      "name": "speed-holdout-watch",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.8962467,
+      "mae": 10.6674891,
+      "ms_ssim": 0.9005068,
+      "downsample": 4,
+      "reference_rgb_sha256": "8261de776d17e4b773534bb0da806e5fd82a365428577d4a30f7326c9415bb26",
+      "candidate_rgb_sha256": "87420f4920920240af04b045c62c24b7914ce21e0e0cc855647adb6099750b6e",
+      "lpips_squeeze": 0.0754587
+    },
+    {
+      "name": "speed-holdout-reef",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9688766,
+      "mae": 2.0634085,
+      "ms_ssim": 0.9930081,
+      "downsample": 4,
+      "reference_rgb_sha256": "142d93294014f38190760c48c54ec1b550542bc28f7f4646632bf5af59176d6c",
+      "candidate_rgb_sha256": "5aa44554333305309d8bc87c37d188ea242571bd56f7ccc65c636eea72d28f61",
+      "lpips_squeeze": 0.0124778
+    },
+    {
+      "name": "speed-holdout-arches",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.6959641,
+      "mae": 29.4485439,
+      "ms_ssim": 0.8860649,
+      "downsample": 4,
+      "reference_rgb_sha256": "2f0703c3b842c929e9e355818a3710f2ddbd7db9e915b6fe886e64a460c0272d",
+      "candidate_rgb_sha256": "3c6c7eb5ef2f0ef9d60fcf98eeb1a5bfc6cfcb4ebb5df1da2ef0f7baa0615a16",
+      "lpips_squeeze": 0.1147832
+    },
+    {
+      "name": "speed-holdout-frost",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9793403,
+      "mae": 1.6144158,
+      "ms_ssim": 0.9929307,
+      "downsample": 4,
+      "reference_rgb_sha256": "8f4290e426301a961dc1109691b4176b04835b65a5f20337916151069dc1d2e4",
+      "candidate_rgb_sha256": "abe864e0058b377b4793d3d3a989efa47bfc6648d821da4d7e83b1a5b9307f0f",
+      "lpips_squeeze": 0.0099575
+    },
+    {
+      "name": "speed-holdout-nocturne",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.989289,
+      "mae": 0.6061894,
+      "ms_ssim": 0.9969939,
+      "downsample": 4,
+      "reference_rgb_sha256": "219c46b0767e5a9ad0dc7a4c04dd660ceebc725f4e79488108d7b14f19847d41",
+      "candidate_rgb_sha256": "864c88f6fdf357d01dd2e9dce8dc5f70102c5f81a53a770229ac366554ac0a82",
+      "lpips_squeeze": 0.0096981
+    },
+    {
+      "name": "speed-holdout-tea",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9439254,
+      "mae": 4.5147441,
+      "ms_ssim": 0.9796481,
+      "downsample": 4,
+      "reference_rgb_sha256": "7a3b0a85b5ed9f628bad03abd1f4a2c2e79e11801039d1a26abf9db71df976f2",
+      "candidate_rgb_sha256": "7f8ee584049677e40591bbd7680047efbe5e2e9f814f51959b86ba457925407d",
+      "lpips_squeeze": 0.0213206
+    },
+    {
+      "name": "speed-holdout-marathon",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9791512,
+      "mae": 2.63191,
+      "ms_ssim": 0.9930209,
+      "downsample": 4,
+      "reference_rgb_sha256": "b3a2d915e22e7e6f1892f481cee78e67ff983b5d0010042307ac6a5e86d06fea",
+      "candidate_rgb_sha256": "0611222257eaab85f263d45b2469ea10442fc8505effb25b147ee412ee97d56d",
+      "lpips_squeeze": 0.0091935
+    },
+    {
+      "name": "speed-holdout-weave",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.9252419,
+      "mae": 5.9963951,
+      "ms_ssim": 0.9793589,
+      "downsample": 4,
+      "reference_rgb_sha256": "c79e656261df47970013d5efb4cc862a03d715405ba337ea36d84688eb16baee",
+      "candidate_rgb_sha256": "891f64a870b4f07092b403914e3bdc42c1bd35bfbdfe82402c164879a9e5457b",
+      "lpips_squeeze": 0.030192
+    }
+  ]
+}
