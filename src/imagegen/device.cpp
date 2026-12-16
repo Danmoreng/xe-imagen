@@ -7,19 +7,19 @@
 
 namespace xe2::imagegen {
 
-Device::Device(int n, const std::string& dir, int row_width) : rows(n) {
+ze_module_handle_t GpuContext::module(const std::string& stem) {
+    if (auto it = modules.find(stem); it != modules.end()) return it->second;
+    auto handle = l0_.load_module(directory,stem);
+    modules.emplace(stem,handle);
+    return handle;
+}
+
+GpuContext::GpuContext(const std::string& dir) : directory(dir) {
     if (l0_.allow_kernel_spills_ || !l0_.support_.supported())
         throw std::runtime_error("need a Battlemage device with the spill gate enabled");
-    auto ops = l0_.load_module(dir, "qwen4_ops");
-    image = l0_.load_module(dir, "ideogram46");
+    auto ops = module("qwen4_ops");
+    image = module("ideogram46");
     mm = l0_.get_kernel(ops, "qwen4_bf16_gemm_xmx_fast");
-    norm = l0_.get_kernel(image, "id46_norm");
-    if (!env_flag("XE_IMAGEGEN_NO_FUSED_NORM"))
-        norm_bridge = l0_.get_kernel(image, "id46_norm_bridge");
-    block_rope = !env_flag("XE_IMAGEGEN_NO_BLOCK_ROPE");
-    rotate = block_rope ? l0_.get_kernel(image, "id46_qk_rope_block")
-                        : l0_.get_kernel(image, "id46_qk_rope");
-    attention = l0_.get_kernel(image, "id46_attention");
     swiglu = l0_.get_kernel(image, "id46_swiglu");
 
     wide = l0_.get_kernel(ops, "qwen4_bf16_gemm_xmx_v2");
@@ -32,12 +32,22 @@ Device::Device(int n, const std::string& dir, int row_width) : rows(n) {
         if (!env_flag("XE_IMAGEGEN_NO_FUSED_FFN"))
             packed_swiglu = l0_.get_kernel(image, "id46_packed_swiglu");
     }
-    if (!env_flag("XE_IMAGEGEN_NO_SLM"))
-        shared_attention = l0_.get_kernel(image, "id46_attention_slm");
-    resize_rows(n, row_width);
 }
 
-void Device::resize_rows(int n, int row_width) {
+IdeogramDevice::IdeogramDevice(int n, const std::string& dir) : GpuContext(dir) {
+    norm = l0_.get_kernel(image, "id46_norm");
+    if (!env_flag("XE_IMAGEGEN_NO_FUSED_NORM"))
+        norm_bridge = l0_.get_kernel(image, "id46_norm_bridge");
+    block_rope = !env_flag("XE_IMAGEGEN_NO_BLOCK_ROPE");
+    rotate = block_rope ? l0_.get_kernel(image, "id46_qk_rope_block")
+                        : l0_.get_kernel(image, "id46_qk_rope");
+    attention = l0_.get_kernel(image, "id46_attention");
+    if (!env_flag("XE_IMAGEGEN_NO_SLM"))
+        shared_attention = l0_.get_kernel(image, "id46_attention_slm");
+    resize_rows(n);
+}
+
+void RowArena::resize(L0Runtime& l0_, int n, int row_width) {
     // Drop old storage before growing to keep the peak within the plan.
     // Publish views only after all three allocations have succeeded.
     rows = capacity_rows = 0;
@@ -60,7 +70,7 @@ void Device::resize_rows(int n, int row_width) {
 
 // Enqueue once on the same in-order stream as the consumers. Generate on
 // device to preserve the original exp, division and BF16 rounding.
-const uint16_t* Device::silu_table() {
+const uint16_t* GpuContext::silu_table() {
     if (!silu_values) {
         auto init = l0_.get_kernel(image, "id46_gu_table");
         DeviceBuffer owned(l0_, silu_table_bytes);
@@ -72,7 +82,7 @@ const uint16_t* Device::silu_table() {
     return silu_values;
 }
 
-void Device::vae_attention(uint16_t* q, uint16_t* k, uint16_t* vt, uint16_t* output,
+void GpuContext::vae_attention(uint16_t* q, uint16_t* k, uint16_t* vt, uint16_t* output,
                            uint16_t* tile, int count, int width, int stride, int batch) {
     auto softmax = l0_.get_kernel(image, "xe_vae_softmax");
     const auto scale = static_cast<float>(1.0 / std::sqrt(double(width)));
@@ -84,7 +94,7 @@ void Device::vae_attention(uint16_t* q, uint16_t* k, uint16_t* vt, uint16_t* out
     }
 }
 
-void Device::gemm(uint16_t* x, void* w, uint16_t* y, int rows, int cols, int k) {
+void GpuContext::gemm(uint16_t* x, void* w, uint16_t* y, int rows, int cols, int k) {
     if (rows <= 0 || cols <= 0 || k <= 0 || k % 32)
         throw std::invalid_argument("Invalid GEMM dimensions");
     if ((cols != 128 && cols%256 != 0) || !use_wide)
@@ -95,7 +105,7 @@ void Device::gemm(uint16_t* x, void* w, uint16_t* y, int rows, int cols, int k) 
     }
 }
 
-void* Device::upload(const SafetensorsStore& store, const TensorView& t, void* dest) {
+void* GpuContext::upload(const SafetensorsStore& store, const TensorView& t, void* dest) {
     DeviceBuffer owned(l0_, dest ? 0 : t.nbytes);
     if (!dest) dest = owned.get();
     stream.upload(store, t, dest);

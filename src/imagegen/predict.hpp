@@ -15,7 +15,7 @@ struct Resident {
     // Maps above are kernel views. Ownership survives partial construction.
     std::vector<DeviceBuffer> storage;
 
-    Resident(Device& gpu, const SafetensorsStore& source, const BlockFixture* fixture,
+    Resident(IdeogramDevice& gpu, const SafetensorsStore& source, const BlockFixture* fixture,
              PackedCache* cache = nullptr) {
         auto& l0_ = gpu.l0_;
         auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
@@ -120,13 +120,13 @@ struct AdaptiveReuse {
     int start() const { return std::max(1,int(sigmas.size())/3); }
     bool probing(int step) const { return step >= start() && step < int(sigmas.size()); }
 
-    void sample(Device& gpu, int prefix, int count, int phase) {
+    void sample(IdeogramDevice& gpu, int prefix, int count, int phase) {
         auto& rt = gpu.l0_;
         rt.launch(rt.get_kernel(gpu.image,"id46_cache_probe"),patches,1,1,256,1,1,
                   gpu.h+size_t(prefix)*hidden,scratch,scratch+scratch_floats,count,phase);
     }
 
-    bool decide(Device& gpu, int step) {
+    bool decide(IdeogramDevice& gpu, int step) {
         std::array<float,2*patches> stats;
         auto& rt = gpu.l0_;
         L0Runtime::DmaUnwindGuard guard(rt);
@@ -155,10 +155,10 @@ struct AdaptiveReuse {
 // One raw velocity prediction. Conditioning precedes the output grid.
 // Each evaluation starts with a fresh copy since joint attention updates it.
 struct Predict {
-    Device& gpu;
+    IdeogramDevice& gpu;
     const Resident& weights;
     ze_kernel_handle_t embed, finish, velocity, euler;
-    Predict(Device& device, const Resident& w) : gpu(device), weights(w) {
+    Predict(IdeogramDevice& device, const Resident& w) : gpu(device), weights(w) {
         auto& l0_ = gpu.l0_;
         embed = l0_.get_kernel(gpu.image, "id46_embed");
         finish = l0_.get_kernel(gpu.image, "id46_final_norm");

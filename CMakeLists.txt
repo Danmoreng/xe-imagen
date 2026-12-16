@@ -48,6 +48,7 @@ set(XE_GENERATION_SOURCES
     src/imagegen/rendering.cpp
     src/imagegen/backends/ideogram/render.cpp
     src/imagegen/backends/flux3/render.cpp
+    src/imagegen/backends/flux3/state.cpp
     src/imagegen/backends/anima/render.cpp
     src/imagegen/backends/anima/tokenizer.cpp
     src/imagegen/backends/anima/network.cpp
@@ -66,7 +67,7 @@ set(XE_GENERATION_SOURCES
     src/safetensors.cpp
     src/l0_runtime.cpp
 )
-add_executable(xe-imagen src/imagegen/main.cpp ${XE_GENERATION_SOURCES})
+add_executable(xe-imagen src/imagegen/main.cpp src/imagegen/backends/ideogram/run_block.cpp ${XE_GENERATION_SOURCES})
 find_package(PNG REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc i18n)

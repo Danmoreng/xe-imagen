@@ -11,7 +11,7 @@
 namespace xe2 {
 class SafetensorsStore;
 namespace imagegen {
-struct Device;
+struct GpuContext;
 
 // Qwen3-VL image positions are a grid of merged 2x2 ViT patches. Each
 // feature matrix is row-major [height * width, 4096], widened from BF16.
@@ -28,8 +28,8 @@ struct MagicReferences {
     std::vector<Image> dimensions;
 };
 
-MagicReferences magic_vision(Device& gpu, const SafetensorsStore& encoder,
-                             const SafetensorsStore* lora, const std::string& kernel_dir,
+MagicReferences magic_vision(GpuContext& gpu, const SafetensorsStore& encoder,
+                             const SafetensorsStore* lora,
                              std::span<const std::filesystem::path> paths);
 
 namespace magic_detail {

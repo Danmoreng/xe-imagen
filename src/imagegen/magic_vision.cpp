@@ -334,7 +334,7 @@ TensorView required(const SafetensorsStore& source, const std::string& key, cons
 // (including FFN 4304). This loader owns the Qwen3-specific 4096 output
 // shape, LoRA matrices and tap order independently of Qwen4's loader.
 struct Vision {
-    Device& gpu;
+    GpuContext& gpu;
     L0Runtime& l0_;
     Arena arena;
     ze_kernel_handle_t pos_add, ln, mm, rope, qk, softmax, pv;
@@ -358,9 +358,8 @@ struct Vision {
         l0_.launch(ln, rows, 1, 1, 256, 1, 1, state, layer.weight, layer.bias, norm, width, 1.e-6f);
     }
 
-    Vision(Device& device, const SafetensorsStore& encoder, const SafetensorsStore* lora,
-           const std::string& kernel_dir) : gpu(device), l0_(device.l0_), arena(l0_) {
-        auto module = gpu.vision_module(kernel_dir);
+    Vision(GpuContext& device, const SafetensorsStore& encoder, const SafetensorsStore* lora) : gpu(device), l0_(device.l0_), arena(l0_) {
+        auto module = gpu.module("qwen4_vision");
         pos_add = l0_.get_kernel(module, "vis_pos_embed_add_bf16");
         ln = l0_.get_kernel(module, "vis_layernorm_bf16");
         mm = l0_.get_kernel(module, "vis_gemm_bf16_bias");
@@ -511,15 +510,15 @@ struct Vision {
 
 } // namespace
 
-MagicReferences magic_vision(Device& gpu, const SafetensorsStore& encoder,
-                             const SafetensorsStore* lora, const std::string& kernel_dir,
+MagicReferences magic_vision(GpuContext& gpu, const SafetensorsStore& encoder,
+                             const SafetensorsStore* lora,
                              std::span<const std::filesystem::path> paths) {
     if (paths.empty()) return {};
     if (paths.size() > 50) throw std::invalid_argument("Magic Prompt supports up to 50 references");
     MagicReferences result;
     result.dimensions.reserve(paths.size());
     result.features.reserve(paths.size());
-    Vision vision(gpu, encoder, lora, kernel_dir);
+    Vision vision(gpu, encoder, lora);
     int merged_tokens = 0;
     for (const auto& path : paths) {
         // The temporary full-resolution image dies before the vision pass.

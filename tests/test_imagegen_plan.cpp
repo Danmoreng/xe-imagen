@@ -123,7 +123,11 @@ void test_backend_plans() {
     profile["device_bytes"] = r.at("speed_budget_bytes");
     check(!f().at("fits").as_bool() && f().at("speed_fits").as_bool(), "FLUX.3 exact Speed boundary");
     request["text_rows"] = jv_int(2000);
-    check(!f().at("speed_fits").as_bool(), "long FLUX.3 conditioning");
+    check(f().at("speed_fits").as_bool() && f().at("encoder_scratch_bytes").as_int() == 0,
+          "long FLUX.3 conditioning reuses the full row arena");
+    request["text_rows"] = jv_int(2001);
+    check(!f().at("speed_fits").as_bool(), "FLUX.3 text capacity");
+    request["text_rows"] = jv_int(2000);
     request["width"] = request["height"] = jv_int(512);
     check(f().at("fits").as_bool(), "smaller FLUX.3 VAE workspace");
     profile["max_alloc_bytes"] = jv_int(r.at("largest_allocation_bytes").as_int()-1);

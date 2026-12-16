@@ -4,7 +4,7 @@
 #include "imagegen/projection.hpp"
 
 namespace xe2::imagegen {
-void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
+void IdeogramDevice::block(const Weights& dev, void* x, void* modulation, void* rope,
                    bool precomputed, const Weights* next, bool staged) {
     constexpr int d = hidden, m = ffn;
     const int n = rows;

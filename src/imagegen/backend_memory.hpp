@@ -16,8 +16,8 @@ struct AnimaMemory {
     }
     static constexpr uint64_t workspace(uint64_t pixels) { return 3 * frame_words(pixels) * 2; }
     static constexpr uint64_t fixed(int depth) {
-        // Device row buffers, scratch, text/conditioning, time modulation, GELU, rotary.
-        return 2 * (5ULL * 4096 * hidden + scratch_words + 2 * text * 1024 + 5 * hidden +
+        // Scratch, text/conditioning, time modulation, GELU, rotary.
+        return 2 * (scratch_words + 2 * text * 1024 + 5 * hidden +
                     uint64_t(slots) * (3 * depth + 1) * 3 * hidden + 65536) +
                rows * 128 * 4;
     }
@@ -38,7 +38,7 @@ struct FluxMemory {
     }
     static constexpr uint64_t encoder_scratch(uint64_t tokens) {
         const auto bytes = ((tokens + 79) / 80 * 80) * (2 * 4096 + 2 * 1024 + 2 * 9728) * 4;
-        return bytes > 4096 * 4608 * 2 ? bytes : 0;
+        return bytes > uint64_t(rows) * d * 2 ? bytes : 0;
     }
 };
 } // namespace xe2::imagegen

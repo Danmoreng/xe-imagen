@@ -5,7 +5,7 @@
 #include "condition.hpp"
 
 namespace xe2::imagegen {
-Condition condition(Device& gpu, const SafetensorsStore& source,
+Condition condition(IdeogramDevice& gpu, const SafetensorsStore& source,
                     const SafetensorsStore* refs, const BlockFixture* f,
                     std::span<const float> sigma, std::span<const float> encoded,
                     std::span<const uint16_t> reference, Condition retained, bool adaptive) {

@@ -160,16 +160,9 @@ int Flux3::render(Generation& request) {
                     s.host_step(i, in, out);
                 } else {
                     const float sigma = plan.eval_sigmas[i];
-                    for (size_t k = 0; k < in.size(); ++k) {
-                        const float m = images.mask[k/128];
-                        masked[k] = m*in[k] + (1-m)*(sigma*preserved[k]+(1-sigma)*images.init[k]);
-                    }
+                    mask_input(masked,in,sigma,images.mask,preserved,images.init);
                     s.host_step(i, masked, out);
-                    for (size_t k = 0; k < in.size(); ++k) {
-                        const float m = images.mask[k/128];
-                        const float clean = m*(masked[k]+sigma*out[k]) + (1-m)*images.init[k];
-                        out[k] = (clean-in[k])/sigma;
-                    }
+                    mask_velocity(out,in,sigma,images.mask,masked,images.init);
                 }
                 ObserveJob::report(Phase::sampling, i + 1, count);
             });

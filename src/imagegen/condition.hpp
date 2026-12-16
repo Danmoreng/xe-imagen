@@ -23,7 +23,7 @@ struct Condition {
 // unless no external encoder features were supplied. The caller retains
 // either matching projection independently. Adaptive stepping overwrites
 // its three existing time rows in place and preserves the caption.
-Condition condition(Device& gpu, const SafetensorsStore& source,
+Condition condition(IdeogramDevice& gpu, const SafetensorsStore& source,
                     const SafetensorsStore* refs, const BlockFixture* f,
                     std::span<const float> sigma, std::span<const float> encoded = {},
                     std::span<const uint16_t> reference = {},

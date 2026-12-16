@@ -6,10 +6,10 @@
 
 namespace xe2::imagegen {
 
-// One live decoder per render session. Device owns allocations until shutdown.
+// One live decoder per render session. GpuContext owns allocations until shutdown.
 class Decoder {
     using Word = uint16_t;
-    Device& gpu;
+    GpuContext& gpu;
     L0Runtime& l0_;
     const SafetensorsStore& source;
     struct Grid {
@@ -34,7 +34,7 @@ class Decoder {
     std::vector<Word> encode_tile(std::span<const float> rgb, int w, int height);
 
 public:
-    Decoder(Device& device, const SafetensorsStore& vae, int max_pixels = 1024*1024);
+    Decoder(GpuContext& device, const SafetensorsStore& vae, int max_pixels = 1024*1024);
     void preload();
     void resize(int pixels);
     int workspace() const { return capacity; }

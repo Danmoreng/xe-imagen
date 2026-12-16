@@ -125,4 +125,5 @@ inline ErrorMetrics compare(std::span<const uint16_t> result, std::span<const ui
     return {std::sqrt(diff/yy), xy/std::sqrt(xx*yy), max_abs, different};
 }
 
+int run_block(BlockFixture&, const std::string& dir, int repeats, bool replay);
 } // namespace xe2::imagegen

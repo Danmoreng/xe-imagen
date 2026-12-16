@@ -7,6 +7,28 @@
 
 namespace xe2::imagegen {
 
+// A noise mask is scalar per packed latent row. Restore the unmasked
+// region before inference and convert the blended clean estimate back to
+// velocity afterwards. CFG++ also needs the unblended negative prediction.
+inline void mask_input(std::span<float> masked, std::span<const float> input, float sigma,
+                       std::span<const float> mask, std::span<const float> noise, std::span<const float> init) {
+    for (size_t j = 0; j < input.size(); ++j) {
+        const float m = mask[j/128];
+        masked[j] = m*input[j] + (1-m)*(sigma*noise[j]+(1-sigma)*init[j]);
+    }
+}
+
+inline void mask_velocity(std::span<float> out, std::span<const float> input, float sigma,
+                          std::span<const float> mask, std::span<const float> masked,
+                          std::span<const float> init, std::span<float> uncond = {}) {
+    for (size_t j = 0; j < input.size(); ++j) {
+        const float m = mask[j/128];
+        const float clean = m*(masked[j]+sigma*out[j]) + (1-m)*init[j];
+        out[j] = (clean-input[j])/sigma;
+        if (!uncond.empty()) uncond[j] = (masked[j]+sigma*uncond[j]-input[j])/sigma;
+    }
+}
+
 // One entry per model session. Key by the exact cropped or resized input
 // consumed by the VAE, including dimensions. Reopening the same filename
 // after its contents change must never yield a stale reference latent.

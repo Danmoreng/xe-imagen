@@ -23,7 +23,7 @@ void require(bool ok, const char* message) {
 // A bijective table exposes any change to the BF16 bits used as the
 // activation index, independently of saturation in the real GELU table.
 template<class Dispatch>
-void check_activation(Device& gpu, uint16_t* out, size_t count, Dispatch dispatch) {
+void check_activation(IdeogramDevice& gpu, uint16_t* out, size_t count, Dispatch dispatch) {
     auto& rt = gpu.l0_;
     std::vector<uint16_t> table(65536), plain(count), fused(count);
     for (size_t i = 0; i < table.size(); ++i)
@@ -42,7 +42,7 @@ void check_activation(Device& gpu, uint16_t* out, size_t count, Dispatch dispatc
 
 // The direct kernels transpose the product and fuse RMSNorm, RoPE and
 // panel stores. Compare every BF16 word, including Q/V tail padding.
-void anima_project_heads(Device& gpu, const std::string& dir) {
+void anima_project_heads(IdeogramDevice& gpu, const std::string& dir) {
     if (!gpu.packed_gemm) return;
     auto& rt = gpu.l0_;
     auto module = rt.load_module(dir,"anima");
@@ -113,7 +113,7 @@ void anima_project_heads(Device& gpu, const std::string& dir) {
 
 // Exercise uneven tails, grouped causal text heads, adapter cross attention
 // and image attention against FP32 logits from the same BF16 inputs.
-void anima_attention(Device& gpu, const std::string& dir) {
+void anima_attention(IdeogramDevice& gpu, const std::string& dir) {
     auto& rt = gpu.l0_;
     auto module = rt.load_module(dir,"anima");
     auto kernel = rt.get_kernel(module,"an_attention");
@@ -414,7 +414,7 @@ void anima_attention(Device& gpu, const std::string& dir) {
 
 // The first eight queries must omit the second key panel for edits,
 // while the other eight require it. Dense attention retains both panels.
-void flux_paired_mask(Device& gpu) {
+void flux_paired_mask(IdeogramDevice& gpu) {
     constexpr int n = 32, d = 3072;
     auto& rt = gpu.l0_;
     std::vector<uint32_t> packed(n*66, std::bit_cast<uint32_t>(1.f));
@@ -443,7 +443,7 @@ void flux_paired_mask(Device& gpu) {
     }
 }
 
-void numeric_edges(Device& gpu, const std::string& dir) {
+void numeric_edges(IdeogramDevice& gpu, const std::string& dir) {
     auto& rt = gpu.l0_;
     auto rejects = [](auto call) {
         try { call(); } catch (const std::invalid_argument&) { return; }
@@ -498,7 +498,7 @@ void numeric_edges(Device& gpu, const std::string& dir) {
     rt.h2d(gpu.a,src.data(),src.size()*2);
     rt.h2d(gpu.qkv,v.data(),v.size()*2);
     rt.h2d(gpu.h,q.data(),q.size()*2);
-    rt.launch(rt.get_kernel(gpu.vision_module(dir),"vis_rope_2d_bf16"),heads,n,1,64,1,1,
+    rt.launch(rt.get_kernel(gpu.module("qwen4_vision"),"vis_rope_2d_bf16"),heads,n,1,64,1,1,
               gpu.a,freq,gpu.h,gpu.h+size,gpu.qkv,n,2,6,padded);
     rt.d2h(v.data(),gpu.qkv,v.size()*2);
     rt.d2h(q.data(),gpu.h,q.size()*2);
@@ -511,7 +511,7 @@ void numeric_edges(Device& gpu, const std::string& dir) {
 
 // A partial final statistics group and a partial eight-pixel store.
 // Dyadic values make the expected arithmetic exact without a CPU exp.
-void vae_normalization(Device& gpu) {
+void vae_normalization(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
     auto spatial = rt.get_kernel(gpu.image,"id46_spatial");
     auto norm = rt.get_kernel(gpu.image,"id46_group_norm8");
@@ -578,7 +578,7 @@ void vae_normalization(Device& gpu) {
 
 // Compare direct 3x3 projection with the column builder, original BF16
 // GEMM and separate bias. Include zero padding, odd tails and residuals.
-void vae_convolution(Device& gpu) {
+void vae_convolution(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
     auto columns = rt.get_kernel(gpu.image,"id46_columns");
     auto bias = rt.get_kernel(gpu.image,"id46_bias");
@@ -623,7 +623,7 @@ void vae_convolution(Device& gpu) {
 
 // Exercise a partial 512-query group and partial K panel. A packed cache
 // hit must restore exactly the same attention inputs as a fresh rotation.
-void flux_reference(Device& gpu) {
+void flux_reference(IdeogramDevice& gpu) {
     constexpr int d = 3072, split = 512, nr = 48, nt = 24;
     constexpr int rows = split + nr + nt, pitch = (rows + 15) & ~15;
     constexpr int live = split + nt, kv_bytes = nr * (3*d + 24*4);
@@ -671,7 +671,7 @@ void flux_reference(Device& gpu) {
 
 // Compare fused output, including BF16 rounding and the H256 scales,
 // with the original three launches over image, reference and caption.
-void flux_update(Device& gpu) {
+void flux_update(IdeogramDevice& gpu) {
     constexpr int d = 3072, n = 39, size = n*d;
     auto& rt = gpu.l0_;
     auto* attn = gpu.qkv;
@@ -714,7 +714,7 @@ void flux_update(Device& gpu) {
     }
 }
 
-void cache_probe(Device& gpu) {
+void cache_probe(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
     const auto kernel = rt.get_kernel(gpu.image,"id46_cache_probe");
     // Exclude the prefix and exercise non-aligned patch counts. Exact
@@ -748,7 +748,7 @@ void cache_probe(Device& gpu) {
     }
 }
 
-void middle_residual(Device& gpu) {
+void middle_residual(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
     const auto kernel = rt.get_kernel(gpu.image,"id46_middle_residual");
     constexpr int n = 17*hidden;
@@ -778,7 +778,7 @@ void middle_residual(Device& gpu) {
 
 // Magic Prompt decode. Check the partition tails, zero blocks, group
 // scales, both K sizes and residual addition independently of a checkpoint.
-void magic_decode(Device& gpu, std::mt19937& rng) {
+void magic_decode(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     auto* a = reinterpret_cast<float*>(gpu.a);
     auto* h = reinterpret_cast<float*>(gpu.h);
@@ -926,7 +926,7 @@ void magic_decode(Device& gpu, std::mt19937& rng) {
 
 // Exercise every short-block width with independently generated, exactly
 // representable power-of-two scales. Also check zero groups and residuals.
-void magic_xmx(Device& gpu, std::mt19937& rng) {
+void magic_xmx(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l=gpu.l0_;
     auto* a=gpu.a;
     auto* h=reinterpret_cast<float*>(gpu.h);
@@ -1033,7 +1033,7 @@ void magic_xmx(Device& gpu, std::mt19937& rng) {
 
 // Rows in the two layouts contain identical BF16 values. Test the actual
 // importer followed by both GEMMs, so independent layout bugs cannot cancel.
-void check_projection(Device& gpu, int n, int k, int rows, std::mt19937& rng) {
+void check_projection(IdeogramDevice& gpu, int n, int k, int rows, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
     const auto project = l0_.get_kernel(gpu.image, "id46_packed_gemm");
@@ -1087,7 +1087,7 @@ void check_projection(Device& gpu, int n, int k, int rows, std::mt19937& rng) {
     require(packed == ref, "tall packed GEMM mismatch");
 }
 
-void rotation(Device& gpu, std::mt19937& rng) {
+void rotation(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto original = l0_.get_kernel(gpu.image, "id46_qk_rope");
     const auto blocked = l0_.get_kernel(gpu.image, "id46_qk_rope_block");
@@ -1130,7 +1130,7 @@ void rotation(Device& gpu, std::mt19937& rng) {
     }
 }
 
-void attention(Device& gpu, int rows, std::mt19937& rng) {
+void attention(IdeogramDevice& gpu, int rows, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto shared = l0_.get_kernel(gpu.image, "id46_attention_slm");
     require(rows > 0 && rows <= 5400, "attention fixture exceeds device arena");
@@ -1232,7 +1232,7 @@ void attention(Device& gpu, int rows, std::mt19937& rng) {
 // Uniform scores give every key the largest weight. At 70,001 positions
 // a fixed 254 x 127 product would overflow signed INT32. Submit one query
 // workgroup and one head to keep this linear in the sequence length.
-void attention_accumulator(Device& gpu) {
+void attention_accumulator(IdeogramDevice& gpu) {
     constexpr int n = 70001, pitch = (n+15)&~15, vp = (n+31)&~31;
     static_assert(254LL*127*n > 2147483647);
     auto& rt = gpu.l0_;
@@ -1259,7 +1259,7 @@ void attention_accumulator(Device& gpu) {
 
 // All 65,280 finite BF16 encodings, including subnormals and both zeros.
 // A unit up projection isolates SiLU in the original SwiGLU kernel.
-void silu_values(Device& gpu) {
+void silu_values(IdeogramDevice& gpu) {
     auto& l0_ = gpu.l0_;
     constexpr int entries = 1 << 16;
     std::vector<uint16_t> gate(entries), one(entries,0x3f80), table(entries);
@@ -1278,7 +1278,7 @@ void silu_values(Device& gpu) {
 
 // Ten 256-channel groups exercise a partial final panel. The reference uses
 // row-major Qwen GEMMs so a flaw in the shared packed helper cannot cancel.
-void packed_swiglu(Device& gpu, std::mt19937& rng) {
+void packed_swiglu(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto fused = l0_.get_kernel(gpu.image, "id46_packed_swiglu");
     constexpr int n = 2560, k = hidden, max_rows = 129;
@@ -1314,7 +1314,7 @@ void packed_swiglu(Device& gpu, std::mt19937& rng) {
     }
 }
 
-void norm_bridge(Device& gpu, std::mt19937& rng) {
+void norm_bridge(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto bridge = l0_.get_kernel(gpu.image, "id46_norm_bridge");
     const auto joined = l0_.get_kernel(gpu.image, "id46_norm_quant");
@@ -1368,7 +1368,7 @@ void norm_bridge(Device& gpu, std::mt19937& rng) {
     }
 }
 
-void encoder_panel(Device& gpu, int k, std::mt19937& rng) {
+void encoder_panel(IdeogramDevice& gpu, int k, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto tiled = l0_.get_kernel(gpu.image, "id46_enc_linear_tiled");
     const auto panel = l0_.get_kernel(gpu.image, "id46_enc_linear_panel");
@@ -1406,7 +1406,7 @@ void encoder_panel(Device& gpu, int k, std::mt19937& rng) {
 // of the BF16 path. Row zero is silent. Each other row stresses a different
 // H256 group, including the last panel of each triple.
 template<int k>
-void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
+void check_w8a8(IdeogramDevice& gpu, const char* dir, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto quant = l0_.get_kernel(gpu.image, "h256_quant3");
     const auto pack = l0_.get_kernel(gpu.image, "id46_qkv_pack16");
@@ -1516,7 +1516,7 @@ void check_w8a8(Device& gpu, const char* dir, std::mt19937& rng) {
 
 // An all-ones weight matrix is invariant under VNNI packing. Exercise the
 // shortest legal K loop and one additional iteration, including a row tail.
-static void short_w8a8(Device& gpu, const char* dir) {
+static void short_w8a8(IdeogramDevice& gpu, const char* dir) {
     auto& rt = gpu.l0_;
     const auto kernel = rt.get_kernel(rt.load_module(dir, "qwen4_i8_tiers"), "qwen4_i8_row_w8a8_prefill");
     constexpr int m = 129, n = 256;
@@ -1539,9 +1539,9 @@ static void short_w8a8(Device& gpu, const char* dir) {
 int main(int argc, char** argv) try {
     const bool q8 = argc == 3 && std::string(argv[2]) == "--qkv-w8a8";
     require(argc == 2 || q8, "usage: test_imagegen_layout_gpu KERNEL_DIR [--qkv-w8a8]");
-    static_assert(!Device::staged_range(8191) && Device::staged_range(8192));
-    static_assert(Device::staged_range(16383) && !Device::staged_range(16384));
-    Device gpu(5400,argv[1]);
+    static_assert(!IdeogramDevice::staged_range(8191) && IdeogramDevice::staged_range(8192));
+    static_assert(IdeogramDevice::staged_range(16383) && !IdeogramDevice::staged_range(16384));
+    IdeogramDevice gpu(5400,argv[1]);
     auto rejects = [](auto call) {
         try { call(); }
         catch (const std::invalid_argument&) { return; }

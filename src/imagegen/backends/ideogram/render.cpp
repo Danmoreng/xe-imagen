@@ -127,7 +127,7 @@ struct Context {
     double encoder_ms = 0, setup_ms = 0;
 
     bool time_reused = false;
-    void drop_caption(Device& gpu) {
+    void drop_caption(IdeogramDevice& gpu) {
         ids.clear();
         encoder_mode.clear();
         ref_features.clear();
@@ -135,18 +135,18 @@ struct Context {
         gpu.l0_.free_device(cond.caption);
         cond.caption = nullptr;
     }
-    void drop_time(Device& gpu) {
+    void drop_time(IdeogramDevice& gpu) {
         sigmas.clear();
         gpu.l0_.free_device(cond.mods);
         cond.mods = nullptr;
         gpu.l0_.free_device(cond.last);
         cond.last = nullptr;
     }
-    void clear(Device& gpu) {
+    void clear(IdeogramDevice& gpu) {
         drop_caption(gpu);
         drop_time(gpu);
     }
-    bool prepare(Device& gpu, const Workspace& ws, const SafetensorsStore& encoder,
+    bool prepare(IdeogramDevice& gpu, const Workspace& ws, const SafetensorsStore& encoder,
                  const SafetensorsStore& dit, const Tokens& tokens, const ReferenceTokens& refs,
                  const Request& r) {
         const auto& o = r.sampling;
@@ -169,7 +169,7 @@ struct Context {
         if (!reuse) {
             // The text model is causal. Dropping the assistant suffix before
             // encoding produces the same remaining features as slicing after.
-            features = encode_qwen3vl(QwenTower::vl8b, gpu,encoder,std::span(tokens).first(length),
+            features = encode_qwen3vl(QwenTower::vl8b, gpu, gpu,encoder,std::span(tokens).first(length),
                                       ws.encoder_cache,r.encoder_mode);
             encoder_ms = elapsed_ms(start);
         }
@@ -213,7 +213,7 @@ struct Context {
 // Euler uses a device-side update. All other solvers consume the same raw
 // velocities with FP32 host-side integration. No per-step weight streaming.
 struct Solver {
-    Device& gpu;
+    IdeogramDevice& gpu;
     DeviceBuffer x_storage, v_storage;
     size_t blocks_run = 0, hits = 0, staged_steps = 0;
     // CFG branches may have different caption lengths. Accumulate dispatches
@@ -226,7 +226,7 @@ struct Solver {
         fast_bf16 |= !packed && gpu.speed_attention && gpu.use_shared_attention(gpu.rows);
     }
     AdaptiveReuse adaptive;
-    Solver(Device& device, const Workspace& ws) : gpu(device) {
+    Solver(IdeogramDevice& device, const Workspace& ws) : gpu(device) {
         resize(ws.pixels);
     }
     void resize(size_t pixels) {
@@ -268,7 +268,7 @@ struct Solver {
             const bool dynamic = job.block_skip && job.cache_threshold > 0;
             const bool fixed = job.block_skip && !job.reuse_steps.empty();
             const bool allow_staged = gpu.attention_i8 &&
-                                      Device::staged_range(positive.prefix + rows);
+                                      IdeogramDevice::staged_range(positive.prefix + rows);
             DeviceBuffer cache(runtime, dynamic || fixed ? cache_bytes : 0);
             DeviceBuffer scratch(runtime, dynamic ? AdaptiveReuse::bytes : 0);
             AdaptiveReuse current;
@@ -328,12 +328,7 @@ struct Solver {
         if (!images.mask.empty()) masked.resize(n);
         if (job.needs_negative()) uncond.resize(n);
         auto evaluate_pair = [&](size_t i, float s, std::span<const float> input, std::span<float> out) {
-            if (!masked.empty()) {
-                for (size_t j = 0; j < n; ++j) {
-                    const float m = images.mask[j/128];
-                    masked[j] = m*input[j] + (1-m)*(s*preserved_noise[j]+(1-s)*init[j]);
-                }
-            }
+            if (!masked.empty()) mask_input(masked,input,s,images.mask,preserved_noise,init);
             L0Runtime::DmaUnwindGuard guard(runtime);
             runtime.h2d(x,masked.empty() ? input.data() : masked.data(),bytes);
             runtime.sync();
@@ -349,14 +344,7 @@ struct Solver {
             else if (!uncond.empty())
                 for (size_t j = 0; j < n; ++j)
                     out[j] = uncond[j]+job.cfg*(out[j]-uncond[j]);
-            if (!masked.empty())
-                for (size_t j = 0; j < n; ++j) {
-                    const float m = images.mask[j/128];
-                    const float denoised = m*(masked[j]+s*out[j]) + (1-m)*init[j];
-                    out[j] = (denoised-input[j])/s;
-                    if (!uncond.empty())
-                        uncond[j] = (masked[j]+s*uncond[j]-input[j])/s;
-                }
+            if (!masked.empty()) mask_velocity(out,input,s,images.mask,masked,init,uncond);
         };
         if (p.sampler == "dpm_adaptive") {
             Latent actual;
@@ -411,7 +399,7 @@ struct ImageState final : ResidentModel {
     std::vector<std::string> identity;
     JsonVal inventory;
     SafetensorsStore encoder,dit,vae;
-    Device gpu;
+    IdeogramDevice gpu;
     std::optional<Decoder> decoder;
     std::optional<Resident> weights;
     Weights encoder_cache;
@@ -483,7 +471,7 @@ struct ImageState final : ResidentModel {
         encoder_bytes = used;
     }
 
-    void configure(const Workspace& ws, const std::string& kernels, int next) {
+    void configure(const Workspace& ws, int next) {
         auto& rt = gpu.l0_;
         if (mode != next) weights.reset();
         if (decoder && ws.vae_pixels < decoder->workspace()) decoder->resize(ws.vae_pixels);
@@ -514,7 +502,7 @@ struct ImageState final : ResidentModel {
         gpu.rotate_pack_qk = gpu.pack_qk = gpu.attention_i8 = nullptr;
         gpu.v_peaks = gpu.v_scales = gpu.pack_v = gpu.attention_qkv = nullptr;
         if (next == 1) { mode = next; return; }
-        if (!tiers) tiers = rt.load_module(kernels,"qwen4_i8_tiers");
+        if (!tiers) tiers = gpu.module("qwen4_i8_tiers");
         gpu.qkv_quant = rt.get_kernel(gpu.image,"h256_quant3");
         gpu.qkv_prefill = rt.get_kernel(tiers,"qwen4_i8_row_w8a8_prefill");
         if (next == 2) {
@@ -706,7 +694,7 @@ int Ideogram::render(Generation& request) {
     state.trim_encoder(cache_budget);
     const auto evicted = previous_encoder_bytes-state.encoder_bytes;
     if (cache_budget) ws.encoder_cache = &state.encoder_cache;
-    state.configure(ws,kernels,next);
+    state.configure(ws,next);
     auto& solver = state.solver;
     auto& encoder = state.encoder;
     auto& dit = state.dit;
@@ -749,7 +737,7 @@ int Ideogram::render(Generation& request) {
         if (resize_batch && index) {
             ws.rows = individual[index].rows;
             ws.vae_pixels = individual[index].vae_pixels;
-            state.configure(ws,kernels,next);
+            state.configure(ws,next);
         }
         const auto& ids = positive_ids[index];
         const auto& neg = negative_ids[index];

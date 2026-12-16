@@ -49,7 +49,7 @@ JsonVal admit(const fs::path& manifest, const fs::path& output) {
     return budget;
 }
 
-std::vector<float> sample(Device& gpu, const Resident& weights, const Condition& cond,
+std::vector<float> sample(IdeogramDevice& gpu, const Resident& weights, const Condition& cond,
                           void* rope, void* latent, void* v, std::span<const float> sigma,
                           double& denoise_ms, std::array<double, steps>& elapsed) {
     auto& l0_ = gpu.l0_;
@@ -108,7 +108,7 @@ int denoise(const fs::path& manifest, const fs::path& capture, const std::string
           "inconsistent block modulation");
     const double validation_ms = elapsed_ms(validation_start);
     const auto load = Clock::now();
-    Device gpu(f.rows, kernels);
+    IdeogramDevice gpu(f.rows, kernels);
     auto& l0_ = gpu.l0_;
     check(l0_.max_alloc_bytes_ >= uint64_t(budget.at("bf16_expanded").at("largest_allocation_bytes").as_int()) &&
           l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
@@ -252,7 +252,7 @@ int render(const fs::path& manifest, const fs::path& inputs, const std::string& 
     check(fs::create_directories(output), "cannot create new output directory");
     const auto validation_ms = elapsed_ms(start);
     const auto setup = Clock::now();
-    Device gpu(image_rows + text_rows, kernels);
+    IdeogramDevice gpu(image_rows + text_rows, kernels);
     auto& l0_ = gpu.l0_;
     check(l0_.max_alloc_bytes_ >= uint64_t(budget.at("bf16_expanded").at("largest_allocation_bytes").as_int()) &&
           l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
@@ -294,7 +294,7 @@ int render(const fs::path& manifest, const fs::path& inputs, const std::string& 
                 l0_.free_device(cond.last, steps*hidden*2);
             }
             const auto ids = view<int64_t>(tensor(input,green?"token_ids_green":"token_ids","I64",{text_rows}));
-            auto features = encode_qwen3vl(QwenTower::vl8b, gpu, encoder, ids);
+            auto features = encode_qwen3vl(QwenTower::vl8b, gpu, gpu, encoder, ids);
             encoder_bytes = l0_.image_h2d_bytes_ - before;
             encoder_ms = elapsed_ms(run);
             encoder_peak = finish_phase();

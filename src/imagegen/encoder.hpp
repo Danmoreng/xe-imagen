@@ -5,7 +5,7 @@
 
 namespace xe2::imagegen {
 enum class QwenTower { vl4b, vl8b };
-std::vector<float> encode_qwen3vl(QwenTower tower, Device& gpu, const SafetensorsStore& encoder,
+std::vector<float> encode_qwen3vl(QwenTower tower, GpuContext& gpu, const RowArena& arena, const SafetensorsStore& encoder,
                                   std::span<const int64_t> ids, const Weights* cache = nullptr,
                                   std::string_view mode = "tiled");
 } // namespace xe2::imagegen

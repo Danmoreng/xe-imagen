@@ -43,7 +43,7 @@ constexpr int tile_pixels = 128*128;
 constexpr int tile_elements = tile_pixels*9*512;
 }
 
-Decoder::Decoder(Device& device, const SafetensorsStore& vae, int max_pixels)
+Decoder::Decoder(GpuContext& device, const SafetensorsStore& vae, int max_pixels)
     : gpu(device), l0_(device.l0_), source(vae) {
     if (max_pixels < 256*256 || max_pixels > VaeTiles::full_pixels)
         throw std::invalid_argument("invalid VAE workspace dimensions");

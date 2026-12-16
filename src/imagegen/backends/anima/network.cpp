@@ -20,7 +20,7 @@ void Network::upload(void* dst, const void* src, size_t bytes) {
 
 Network::Network(const std::filesystem::path& base, const JsonVal& doc, const std::string& kernels,
                  std::vector<std::string> key, bool fast, const JsonVal& inventory, size_t pixels)
-    : gpu(0, kernels, hidden), rt(gpu.l0_), module(rt.load_module(kernels, "anima")), identity(std::move(key)) {
+    : AnimaContext(kernels), AnimaKernels{gpu.module("anima")}, rt(gpu.l0_), identity(std::move(key)) {
     const auto& profile = doc.at("profile");
     const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").as_int());
     const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").as_int());
@@ -84,7 +84,7 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
     // are packed. The in-order stream completes each read before reuse.
     if (gpu.packed_gemm) {
         quant = rt.get_kernel(gpu.image, "flux3_quant");
-        const auto tiers = rt.load_module(kernels, "qwen4_i8_tiers");
+        const auto tiers = gpu.module("qwen4_i8_tiers");
         prefill = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_prefill");
         expand_int8 = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_gelu");
         expand_bf16 = rt.get_kernel(gpu.image, "id46_packed_gelu");

@@ -61,7 +61,7 @@ struct Qwen3VL8B {
 };
 
 template<class Tower>
-static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encoder, std::span<const int64_t> ids,
+static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, const SafetensorsStore& encoder, std::span<const int64_t> ids,
                           const Weights* cache, std::string_view mode) {
     constexpr int width = Tower::width, inner = Tower::inner, query = 4096;
     constexpr auto taps_for_model = Tower::taps;
@@ -113,17 +113,18 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     // The denoiser's three arenas are idle. Stream one matrix at a time
     // through qkv unless the full language tower fits in cache. Keep the FP32 residual in h and the activations in a.
     const size_t state = tokens * width, max_codes = inner * width;
-    constexpr size_t section = size_t(image_rows) * hidden * sizeof(uint16_t);
-    static_assert(max_codes + (inner + 2048*128)*sizeof(float) + width*2 <= 3*section);
+    const size_t section = arena.a_storage.size();
+    if (max_codes + (inner + tokens*128)*sizeof(float) + width*2 > arena.qkv_storage.size() ||
+        state*sizeof(float) > arena.h_storage.size() || state*sizeof(uint16_t) > section)
+        throw std::invalid_argument("Qwen3-VL scratch capacity exceeded");
     const size_t scratch = size_t(tokens)*(2*query + 2*kv + 2*inner)*sizeof(float);
-    static_assert(2048*width*sizeof(float) <= section);
-    auto* codes = reinterpret_cast<int8_t*>(gpu.qkv);
+    auto* codes = reinterpret_cast<int8_t*>(arena.qkv);
     auto* scales = reinterpret_cast<float*>(codes + max_codes);
     auto* angles = scales + inner;
     auto* gain = reinterpret_cast<uint16_t*>(angles + tokens*128);
-    auto* h = reinterpret_cast<float*>(gpu.h);
+    auto* h = reinterpret_cast<float*>(arena.h);
     DeviceBuffer workspace(l0_, scratch > section ? scratch : 0);
-    auto* x = workspace.get() ? workspace.get<float>() : reinterpret_cast<float*>(gpu.a);
+    auto* x = workspace.get() ? workspace.get<float>() : reinterpret_cast<float*>(arena.a);
     auto* q = x + state;
     auto* k = q + tokens*query;
     auto* v = k + tokens*kv;
@@ -151,8 +152,8 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     l0_.h2d(angles, table.data(), table.size()*4);
     l0_.sync();
     gpu.transferred += selected.size() + factors.size()*4 + table.size()*4;
-    l0_.launch(convert, width/256,tokens,1, 16,1,1, codes, scales, gpu.a, width);
-    l0_.launch(init, state/256,1,1, 256,1,1, gpu.a, h);
+    l0_.launch(convert, width/256,tokens,1, 16,1,1, codes, scales, arena.a, width);
+    l0_.launch(init, state/256,1,1, 256,1,1, arena.a, h);
 
     auto staged = [&](const std::string& name, const TensorView& t, void* scratch) {
         if (cache) {
@@ -228,11 +229,11 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     return interleave_encoder_taps(tokens, taps);
 }
 
-std::vector<float> encode_qwen3vl(QwenTower tower, Device& gpu, const SafetensorsStore& encoder,
+std::vector<float> encode_qwen3vl(QwenTower tower, GpuContext& gpu, const RowArena& arena, const SafetensorsStore& encoder,
                                   std::span<const int64_t> ids, const Weights* cache, std::string_view mode) {
     switch (tower) {
-    case QwenTower::vl4b: return encode_text<Qwen3VL4B>(gpu,encoder,ids,cache,mode);
-    case QwenTower::vl8b: return encode_text<Qwen3VL8B>(gpu,encoder,ids,cache,mode);
+    case QwenTower::vl4b: return encode_text<Qwen3VL4B>(gpu,arena,encoder,ids,cache,mode);
+    case QwenTower::vl8b: return encode_text<Qwen3VL8B>(gpu,arena,encoder,ids,cache,mode);
     }
     throw std::invalid_argument("unknown Qwen3-VL tower");
 }

@@ -12,9 +12,25 @@
 namespace xe2::imagegen::anima {
 using Word = uint16_t;
 
+struct AnimaKernels {
+    ze_module_handle_t module;
+    ze_kernel_handle_t quant = nullptr, prefill = nullptr;
+    ze_kernel_handle_t expand_bf16 = nullptr, expand_int8 = nullptr;
+};
+struct AnimaArena {
+    std::array<DeviceBuffer, 3> frames;
+    std::vector<DeviceBuffer> quantized_weights;
+    Word *x, *a, *b, *scratch, *context, *source, *temb, *shared, *modulation, *low, *gelu;
+    float* rotary;
+};
+struct AnimaContext {
+    GpuContext gpu;
+    explicit AnimaContext(const std::string& dir) : gpu(dir) {}
+};
+
 // Each phase borrows the same three frame buffers. The prompt conditioning
 // and sigma-dependent modulation tables have separate resident storage.
-struct Network final : ResidentModel {
+struct Network final : ResidentModel, AnimaContext, AnimaKernels, AnimaArena {
     static constexpr int side = Anima::profile.max_side;
     static constexpr int max_text = AnimaMemory::text;
     static constexpr int hidden = AnimaMemory::hidden;
@@ -26,8 +42,6 @@ struct Network final : ResidentModel {
     static_assert(AnimaMemory::frame_words(side * side) <= INT32_MAX);
     static_assert(AnimaMemory::frame_words(0) >= (side / 16) * (side / 16) * hidden * 4);
     static_assert(AnimaMemory::frame_words(0) * sizeof(Word) >= size_t(max_text) * 4096 * sizeof(float));
-    ze_kernel_handle_t quant = nullptr, prefill = nullptr;
-    ze_kernel_handle_t expand_bf16 = nullptr, expand_int8 = nullptr;
     float *scales = nullptr;
     Word *codes = nullptr;
     bool use_int8 = false;
@@ -39,16 +53,12 @@ struct Network final : ResidentModel {
     bool mod_cache = true;
     int modulation_hits = 0;
     Word* time_parameters(float sigma);
-    Device gpu;
     L0Runtime& rt;
-    ze_module_handle_t module;
     std::vector<std::string> identity;
     bool speed = false;
     SafetensorsStore dit;
     std::string dit_prefix;
     uint64_t base_bytes, extra_bytes, limit, max_alloc;
-    std::array<DeviceBuffer, 3> frames;
-    std::vector<DeviceBuffer> quantized_weights;
     void check_budget(size_t pixels, bool fast) const;
     void configure(size_t pixels, bool fast);
     void prepare_int8();
@@ -63,8 +73,6 @@ struct Network final : ResidentModel {
         float* scale = nullptr;
     };
     std::map<std::string, Parameter> parameters;
-    Word *x, *a, *b, *scratch, *context, *source, *temb, *shared, *modulation, *low, *gelu;
-    float* rotary;
     Conditioning cached;
     Network(const std::filesystem::path&, const JsonVal&, const std::string&, std::vector<std::string>, bool,
             const JsonVal& inventory, size_t pixels);

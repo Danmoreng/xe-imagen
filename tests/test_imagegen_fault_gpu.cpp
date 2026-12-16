@@ -120,7 +120,7 @@ static void shard_checks(L0Runtime& rt, const fs::path& root) {
 }
 
 static void runtime_checks(const std::string& kernels, const fs::path& root) {
-    Device gpu(1, kernels);
+    IdeogramDevice gpu(1, kernels);
     auto& rt = gpu.l0_;
     shard_checks(rt, root);
     assert(gpu.rows == 1 && gpu.capacity_rows == image_rows);
