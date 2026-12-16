@@ -39,17 +39,23 @@ Condition condition(Device& gpu, const SafetensorsStore& source,
     auto roles = l0_.get_kernel(gpu.image, "id46_caption_roles");
     auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
 
-    auto allocate = [&](size_t count) {
-        return static_cast<uint16_t*>(l0_.alloc_device(count*sizeof(uint16_t)));
-    };
     const int ref_rows = int(reference.size()/512);
     check(reference.size()%512 == 0 && ref_rows <= 20480, "invalid reference token shape");
     Condition result = retained;
+    DeviceBuffer mods(l0_, result.mods ? 0 : 2ULL*steps*stride);
+    DeviceBuffer last(l0_, result.last ? 0 : 2ULL*steps*hidden);
+    DeviceBuffer caption(l0_, project_caption ? 2ULL*(caption_size+ref_rows*hidden) : 0);
     if (!result.mods) {
-        result.mods = allocate(steps*stride);
-        result.last = allocate(steps*hidden);
+        result.mods = mods.get<uint16_t>();
+        result.last = last.get<uint16_t>();
     }
-    if (project_caption) result.caption = allocate(caption_size+ref_rows*hidden);
+    if (project_caption) result.caption = caption.get();
+    auto commit = [&] {
+        mods.release();
+        last.release();
+        caption.release();
+        return result;
+    };
     // QKV is idle during setup. Two thirds hold one matrix or a caption
     // projection panel. The remaining third stages biases, codes and scales.
     constexpr int panel = 576;
@@ -100,8 +106,10 @@ Condition condition(Device& gpu, const SafetensorsStore& source,
         // Long captions can exceed a single DiT workspace. Reclaim both
         // extra buffers immediately after the caption projection.
         const auto bytes = encoded.size_bytes();
-        auto* raw = bytes > 2*section ? l0_.alloc_device(bytes) : gpu.h;
-        auto* norm = bytes/2 > 2*section ? allocate(encoded.size()) : gpu.a;
+        DeviceBuffer raw_storage(l0_, bytes > 2*section ? bytes : 0);
+        DeviceBuffer norm_storage(l0_, bytes/2 > 2*section ? bytes/2 : 0);
+        auto* raw = raw_storage.get() ? raw_storage.get() : gpu.h;
+        auto* norm = norm_storage.get() ? norm_storage.get<uint16_t>() : gpu.a;
         l0_.h2d(raw, encoded.data(), bytes);
         l0_.sync();
         gpu.transferred += bytes;
@@ -112,11 +120,8 @@ Condition condition(Device& gpu, const SafetensorsStore& source,
         stage(tensor(source, "reference_latent_indicator.weight", "BF16", {2,hidden}), bias);
         l0_.launch(roles, caption_size/256,1,1, 256,1,1, result.caption, matrix, bias);
 
-        if (raw != gpu.h) {
-            l0_.sync();
-            l0_.free_device(raw, bytes);
-            if (norm != gpu.a) l0_.free_device(norm, bytes/2);
-        }
+        raw_storage.reset();
+        norm_storage.reset();
 
         if (ref_rows) {
             auto* dst = static_cast<uint16_t*>(result.caption) + caption_size;
@@ -132,7 +137,7 @@ Condition condition(Device& gpu, const SafetensorsStore& source,
 
     if (!project_time) {
         l0_.sync();
-        return result;
+        return commit();
     }
 
     // All evaluations share weights. The last projection consumes a
@@ -177,7 +182,7 @@ Condition condition(Device& gpu, const SafetensorsStore& source,
         result.caption_error = error(result.caption, view<uint16_t>(
             tensor(f->store, "block0_input", "BF16", {gpu.rows,hidden})).first(caption_size));
     }
-    return result;
+    return commit();
 }
 
 } // namespace xe2::imagegen

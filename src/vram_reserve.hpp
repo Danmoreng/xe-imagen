@@ -4,7 +4,7 @@
 #pragma once
 
 #include <cstdint>
-#include <algorithm>
+#include <atomic>
 #include <stdexcept>
 #include <string>
 
@@ -14,13 +14,13 @@ inline constexpr uint64_t kVramReserveMinMb = 128;
 inline constexpr uint64_t kVramReserveDefaultMb = 1024;
 inline constexpr uint64_t kVramReserveMaxMb = 16384;
 
-inline uint64_t& vram_reserve_bytes_storage() {
-    static uint64_t bytes = kVramReserveDefaultMb << 20;
+inline std::atomic<uint64_t>& vram_reserve_bytes_storage() {
+    static std::atomic<uint64_t> bytes = kVramReserveDefaultMb << 20;
     return bytes;
 }
 
-inline bool& vram_reserve_configured_storage() {
-    static bool configured = false;
+inline std::atomic<bool>& vram_reserve_configured_storage() {
+    static std::atomic<bool> configured = false;
     return configured;
 }
 
@@ -35,13 +35,6 @@ inline uint64_t vram_reserve_bytes() {
 
 inline bool vram_reserve_configured() {
     return vram_reserve_configured_storage();
-}
-
-inline uint64_t vram_reserve_kv_pool_bytes(uint64_t total_vram_bytes) {
-    if (!vram_reserve_configured() && total_vram_bytes < (16ULL << 30)) {
-        return std::min<uint64_t>(vram_reserve_bytes(), 512ULL << 20);
-    }
-    return vram_reserve_bytes();
 }
 
 inline uint64_t parse_vram_reserve_mb(const std::string& text, const std::string& source) {

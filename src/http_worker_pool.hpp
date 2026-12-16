@@ -109,41 +109,4 @@ public:
     }
 };
 
-class GpuRequestGate {
-    std::mutex mu_;
-    std::condition_variable cv_;
-    bool busy_ = false;
-
-public:
-    class Lease {
-        GpuRequestGate* owner_ = nullptr;
-    public:
-        template <class Stop>
-        Lease(GpuRequestGate& gate, bool serialize, int fd, const Stop& stop) {
-            if (!serialize) {
-                allowed = !stop() && !peer_disconnected(fd);
-                return;
-            }
-            std::unique_lock lock(gate.mu_);
-            while (gate.busy_ && !stop() && !peer_disconnected(fd))
-                gate.cv_.wait_for(lock, std::chrono::milliseconds(200));
-            if (stop() || peer_disconnected(fd)) return;
-            gate.busy_ = true;
-            owner_ = &gate;
-            allowed = true;
-        }
-        Lease(const Lease&) = delete;
-        Lease& operator=(const Lease&) = delete;
-        ~Lease() {
-            if (!owner_) return;
-            {
-                std::lock_guard lock(owner_->mu_);
-                owner_->busy_ = false;
-            }
-            owner_->cv_.notify_one();
-        }
-        bool allowed = false;
-    };
-};
-
 } // namespace xe2

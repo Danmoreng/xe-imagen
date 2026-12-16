@@ -16,7 +16,8 @@ class Decoder {
         int w, h;
         int size() const { return w*h; }
     };
-    int capacity;
+    int capacity = 0;
+    DeviceBuffer frames[3], sums_storage, tile_storage, stats_storage;
     std::string branch;
     Weights weights;
     Word *h, *a, *b, *tile;

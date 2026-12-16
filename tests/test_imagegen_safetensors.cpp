@@ -4,6 +4,7 @@
 #include <cassert>
 #include <filesystem>
 #include <fstream>
+#include <fcntl.h>
 
 int main() {
     namespace fs = std::filesystem;
@@ -23,11 +24,45 @@ int main() {
     xe2::SafetensorsStore store;
     store.open_dir(dir);
     assert(store.has("a") && store.num_files() == 1);
-    std::ofstream(dir / "b") << "bad";
+    const auto* original = &store.get("a");
+    const auto bad = dir / "b";
+    const std::string partial = R"({"b":{"dtype":"F32","shape":[1],"data_offsets":[0,4]},"c":null})";
+    const uint64_t size = partial.size();
+    std::ofstream(bad).write(reinterpret_cast<const char*>(&size), 8) << partial << "abcd";
+    const auto descriptors = [] {
+        auto files = fs::directory_iterator("/proc/self/fd");
+        return std::distance(files, fs::directory_iterator{});
+    };
+    const auto count = descriptors();
+    bool cloexec = false;
+    for (auto& fd : fs::directory_iterator("/proc/self/fd")) {
+        if (fs::read_symlink(fd.path()) == dir / "a")
+            cloexec = (fcntl(std::stoi(fd.path().filename()), F_GETFD) & FD_CLOEXEC) != 0;
+    }
+    assert(cloexec);
+    for (int i = 0; i < 10; ++i) {
+        try { store.open_file(bad); assert(false); }
+        catch (const std::runtime_error&) {}
+        assert(store.num_files() == 1 && store.num_tensors() == 1);
+        assert(&store.get("a") == original && original->data[0] == '1');
+        assert(descriptors() == count);
+    }
     std::ofstream(index) << R"({"weight_map":{"a":"a","b":"b"}})";
     try { store.open_dir(dir); assert(false); }
     catch (const std::runtime_error&) {}
-    pending(!store.num_files() && !store.num_tensors(), "partial shard state retained");
+    assert(store.num_files() == 0 && store.num_tensors() == 0);
+    store.open_file(dir / "a");
+    assert(store.get("a").file_idx == 0);
+    const auto* first = &store.get("a");
+    try { store.open_file(dir / "a"); assert(false); }
+    catch (const std::runtime_error&) {}
+    assert(store.num_files() == 1 && descriptors() == count);
+    auto second = header;
+    second[2] = 'b';
+    std::ofstream(bad).write(reinterpret_cast<const char*>(&len), 8) << second << "5678";
+    store.open_file(bad);
+    assert(&store.get("a") == first && first->data[0] == '1');
+    assert(store.get("b").file_idx == 1 && store.get("b").data[0] == '5');
     fs::copy_file(dir / "a", tmp.path / "outside");
     std::ofstream(index) << R"({"weight_map":{"a":"../outside"}})";
     bool rejected = false;

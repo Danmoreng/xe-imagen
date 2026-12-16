@@ -35,10 +35,28 @@ Device::Device(int n, const std::string& dir, int row_width) : rows(n) {
     }
     if (l0_.arch_tag_ == "bmg_g31" && !std::getenv("XE_IMAGEGEN_NO_SLM"))
         shared_attention = l0_.get_kernel(image, "id46_attention_slm");
-    n = std::max(n, image_rows); // minimum staging and tiled feed-forward workspace
-    a = static_cast<uint16_t*>(l0_.alloc_device(2ULL*n*row_width));
-    h = static_cast<uint16_t*>(l0_.alloc_device(2ULL*n*row_width));
-    qkv = static_cast<uint16_t*>(l0_.alloc_device(6ULL*n*row_width));
+    resize_rows(n, row_width);
+}
+
+void Device::resize_rows(int n, int row_width) {
+    // Drop old storage before growing to keep the peak within the plan.
+    // Publish views only after all three allocations have succeeded.
+    rows = capacity_rows = 0;
+    a = h = qkv = nullptr;
+    a_storage.reset();
+    h_storage.reset();
+    qkv_storage.reset();
+    const int capacity = std::max(n, image_rows);
+    const size_t bytes = 2ULL * capacity * row_width;
+    DeviceBuffer next_a(l0_, bytes), next_h(l0_, bytes), next_qkv(l0_, 3 * bytes);
+    a_storage = std::move(next_a);
+    h_storage = std::move(next_h);
+    qkv_storage = std::move(next_qkv);
+    a = a_storage.get<uint16_t>();
+    h = h_storage.get<uint16_t>();
+    qkv = qkv_storage.get<uint16_t>();
+    capacity_rows = capacity;
+    rows = n;
 }
 
 // Enqueue once on the same in-order stream as the consumers. Generate on
@@ -46,9 +64,11 @@ Device::Device(int n, const std::string& dir, int row_width) : rows(n) {
 const uint16_t* Device::silu_table() {
     if (!silu_values) {
         auto init = l0_.get_kernel(image, "id46_gu_table");
-        auto* table = static_cast<uint16_t*>(l0_.alloc_device(silu_table_bytes));
+        DeviceBuffer owned(l0_, silu_table_bytes);
+        auto* table = owned.get<uint16_t>();
         l0_.launch(init, 256, 1, 1, 256, 1, 1, table);
         silu_values = table;
+        owned.release();
     }
     return silu_values;
 }
@@ -75,9 +95,11 @@ void Device::gemm(uint16_t* x, void* w, uint16_t* y, int rows, int cols, int k) 
 }
 
 void* Device::upload(const SafetensorsStore& store, const TensorView& t, void* dest) {
-    if (!dest) dest = l0_.alloc_device(t.nbytes);
+    DeviceBuffer owned(l0_, dest ? 0 : t.nbytes);
+    if (!dest) dest = owned.get();
     stream.upload(store, t, dest);
     transferred += t.nbytes;
+    owned.release();
     return dest;
 }
 

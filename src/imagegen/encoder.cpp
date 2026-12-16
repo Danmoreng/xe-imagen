@@ -122,7 +122,8 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
     auto* angles = scales + inner;
     auto* gain = reinterpret_cast<uint16_t*>(angles + tokens*128);
     auto* h = reinterpret_cast<float*>(gpu.h);
-    auto* x = reinterpret_cast<float*>(scratch > section ? l0_.alloc_device(scratch) : gpu.a);
+    DeviceBuffer workspace(l0_, scratch > section ? scratch : 0);
+    auto* x = workspace.get() ? workspace.get<float>() : reinterpret_cast<float*>(gpu.a);
     auto* q = x + state;
     auto* k = q + tokens*query;
     auto* v = k + tokens*kv;
@@ -216,7 +217,7 @@ static std::vector<float> encode_text(Device& gpu, const SafetensorsStore& encod
         }
     }
     l0_.sync();
-    if (scratch > section) l0_.free_device(x, scratch);
+    workspace.reset();
     if constexpr (Tower::layer_major) {
         std::vector<float> packed(captured.size());
         for (int row=0; row<tokens; ++row)

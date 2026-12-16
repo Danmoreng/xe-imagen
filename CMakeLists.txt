@@ -37,8 +37,7 @@ set(BACKEND_REQUESTS
     src/imagegen/backends/ideogram/request.cpp
     src/imagegen/backends/flux3/request.cpp)
 
-add_executable(xe-imagen
-    src/imagegen/main.cpp
+set(XE_GENERATION_SOURCES
     src/imagegen/device.cpp
     src/imagegen/backends/ideogram/block.cpp
     src/imagegen/denoise.cpp
@@ -67,6 +66,7 @@ add_executable(xe-imagen
     src/safetensors.cpp
     src/l0_runtime.cpp
 )
+add_executable(xe-imagen src/imagegen/main.cpp ${XE_GENERATION_SOURCES})
 find_package(PNG REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc i18n)
@@ -90,6 +90,23 @@ endif()
 if(OpenSSL_FOUND)
     target_link_libraries(xe-imagen PRIVATE OpenSSL::Crypto)
     target_compile_definitions(xe-imagen PRIVATE XE_IMAGEGEN_OPENSSL)
+endif()
+
+# Only this integration executable intercepts Level Zero allocations.
+add_executable(test_imagegen_fault_gpu EXCLUDE_FROM_ALL tests/test_imagegen_fault_gpu.cpp ${XE_GENERATION_SOURCES})
+target_include_directories(test_imagegen_fault_gpu PRIVATE src)
+if(JPEG_FOUND)
+    target_compile_definitions(test_imagegen_fault_gpu PRIVATE XE_IMAGEGEN_JPEG)
+    target_link_libraries(test_imagegen_fault_gpu PRIVATE JPEG::JPEG)
+endif()
+target_compile_definitions(test_imagegen_fault_gpu PRIVATE XE_IMAGEGEN_METRICS)
+target_compile_options(test_imagegen_fault_gpu PRIVATE -O2 -Wall -Wextra -UNDEBUG)
+target_link_options(test_imagegen_fault_gpu PRIVATE -Wl,--wrap=zeMemAllocDevice -Wl,--wrap=zeMemFree
+    -Wl,--wrap=zeCommandListAppendLaunchKernel)
+target_link_libraries(test_imagegen_fault_gpu PRIVATE ze_loader Threads::Threads PNG::PNG ICU::uc ICU::i18n nlohmann_json::nlohmann_json)
+if(OpenSSL_FOUND)
+    target_link_libraries(test_imagegen_fault_gpu PRIVATE OpenSSL::Crypto)
+    target_compile_definitions(test_imagegen_fault_gpu PRIVATE XE_IMAGEGEN_OPENSSL)
 endif()
 
 # Bundle the Vue application and both AOT targets in the CLI itself.

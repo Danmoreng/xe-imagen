@@ -4,6 +4,7 @@
 #include "output.hpp"
 #include "progress.hpp"
 #include "magic.hpp"
+#include "device_buffer.hpp"
 #include "verified.hpp"
 #include <optional>
 #include "magic_lookup.hpp"
@@ -48,6 +49,7 @@ struct Language {
     ze_kernel_handle_t pack8{}, unpack8{}, gemv8{};
     uint16_t* staging = nullptr;
     float *state, *x, *q, *gate, *up, *angles, *logits;
+    std::array<DeviceBuffer,depth+3> kv_storage;
     std::array<float*,depth+3> keys{},values{};
     std::array<ze_kernel_handle_t,draft_block+1> batch{},batch8{};
     ze_kernel_handle_t tap{};
@@ -57,8 +59,7 @@ struct Language {
     Language(Device& device, const SafetensorsStore& source, const SafetensorsStore& adapter,
              const std::string& kernels, const MagicOptions& options)
         : gpu(device), l0_(gpu.l0_), encoder(source), split_kv(options.mode!="reference"),
-          compact(options.precision()=="w8a16" || options.precision()=="w8a8" ||
-                  (options.precision()=="legacy" && options.mode=="speed")),
+          compact(options.compact_weights()),
           xmx(options.precision()!="legacy"), int8_activations(options.precision()=="w8a8") {
         xattention = l0_.get_kernel(gpu.image,"id46_xmx_attention");
         xpack = l0_.get_kernel(gpu.image,"id46_xmx_pack");
@@ -244,10 +245,20 @@ struct Language {
         }
         // Only grow between independent conversations. Old KV contents
         // are never used by the next pass.
-        for (int i = 0; i < depth+(taps?3:0); ++i) {
+        capacity = 0;
+        keys.fill(nullptr);
+        values.fill(nullptr);
+        for (auto& buffer : kv_storage) buffer.reset();
+        decltype(kv_storage) staged;
+        const int count = depth+(taps?3:0);
+        for (int i = 0; i < count; ++i) {
             const int pad = i>=depth ? draft_block : 0;
-            if (capacity) l0_.free_device(keys[i],size_t(capacity+pad)*kv*(xmx?4:8));
-            keys[i] = static_cast<float*>(l0_.alloc_device(size_t(n+pad)*kv*(xmx?4:8)));
+            staged[i] = DeviceBuffer(l0_,size_t(n+pad)*kv*(xmx?4:8));
+        }
+        kv_storage = std::move(staged);
+        for (int i = 0; i < count; ++i) {
+            const int pad = i>=depth ? draft_block : 0;
+            keys[i] = kv_storage[i].get<float>();
             values[i] = keys[i]+(n+pad)*kv/(xmx?2:1);
         }
         capacity = n;
@@ -567,6 +578,7 @@ struct Prepared {
     SafetensorsStore encoder,adapter,drafter;
     std::optional<Device> device;
     std::optional<Language> language;
+    bool ready() const { return device && language; }
     Prepared(std::vector<std::string> key, const fs::path& dir)
         : identity(std::move(key)), tokenizer(dir/"tokenizer") {}
 };
@@ -593,37 +605,43 @@ std::string expand(std::unique_ptr<Prepared>& resident, const fs::path& manifest
     std::string checkpoint = "none";
     if (options.base_model()) verify_grounding_weights(path);
     else checkpoint = verify_magic_weights(path,lora,options.dflash);
-    const bool warm = resident && resident->identity==key;
+    const bool warm = resident && resident->ready() && resident->identity == key;
+    std::unique_ptr<Prepared> staged;
     if (!warm) {
         resident.reset();
-        resident = std::make_unique<Prepared>(key,dir);
-        resident->encoder.open_file(path.string());
-        if (!options.base_model()) resident->adapter.open_file(lora.string());
+        staged = std::make_unique<Prepared>(key,dir);
+        staged->encoder.open_file(path.string());
+        if (!options.base_model()) staged->adapter.open_file(lora.string());
     }
-    auto& tokenizer = resident->tokenizer;
+    auto& prepared = warm ? *resident : *staged;
+    auto& tokenizer = prepared.tokenizer;
     const auto preflight_ms = elapsed_ms(start);
     const auto setup = Clock::now();
     if (image) {
-        // Bound the compact cold load, or charge live KV plus the temporary vision arena.
-        uint64_t need = warm ? resident->device->l0_.alloc_device_bytes_.load() : (10ULL<<30);
+        // Bound the cold load, or charge live KV plus the temporary vision arena.
+        uint64_t need = warm ? prepared.device->l0_.alloc_device_bytes_.load() : options.cold_device_budget();
         if (warm && !options.images.empty()) need += 1280ULL<<20;
         image->make_room(need);
     }
-    if (!warm) resident->device.emplace(image_rows,kernels);
-    auto& gpu = *resident->device;
+    if (!warm) prepared.device.emplace(image_rows,kernels);
+    auto& gpu = *prepared.device;
     check(gpu.l0_.device_id_ == 0xe223 && gpu.l0_.total_vram_bytes_ >= (29ULL<<30),"Magic Prompt requires B70");
     if (warm) gpu.l0_.image_peak_bytes_ = gpu.l0_.alloc_device_bytes_.load();
-    auto references = magic_vision(gpu,resident->encoder,options.base_model() ? nullptr : &resident->adapter,kernels,options.images);
+    auto references = magic_vision(gpu,prepared.encoder,options.base_model() ? nullptr : &prepared.adapter,kernels,options.images);
     const auto& images = references.dimensions;
     const auto language = Clock::now();
     if (!warm) {
-        resident->language.emplace(gpu,resident->encoder,resident->adapter,kernels,options);
+        prepared.language.emplace(gpu,prepared.encoder,prepared.adapter,kernels,options);
         if (!options.dflash.empty()) {
-            resident->drafter.open_file(options.dflash.string());
-            resident->language->load_draft(resident->drafter);
+            prepared.drafter.open_file(options.dflash.string());
+            prepared.language->load_draft(prepared.drafter);
         }
     }
     check(identity()==key,"Magic Prompt files changed during setup");
+    if (!warm) {
+        gpu.l0_.sync_pending();
+        resident = std::move(staged);
+    }
     auto& model = *resident->language;
     model.image_cache = image;
     if (preload) { gpu.l0_.sync(); return {}; }
@@ -707,13 +725,13 @@ struct StudioSession::State {
 
     Residency info() const {
         auto result = image.info();
-        if (resident) result.magic = resident->device->l0_.alloc_device_bytes_.load();
+        if (resident && resident->ready()) result.magic = resident->device->l0_.alloc_device_bytes_.load();
         return result;
     }
 
     void render(const fs::path& output, Request job, const std::string& hash, bool preload) {
         const auto retain = [&](uint64_t room) -> uint64_t {
-            if (!resident) return 0;
+            if (!resident || !resident->ready()) return 0;
             const auto used = info().magic;
             if (resident->language->compact && used <= room) return used;
             resident.reset();
@@ -730,7 +748,7 @@ StudioSession::~StudioSession() = default;
 Residency StudioSession::info() const { return state->info(); }
 
 void StudioSession::enhance(const fs::path& output, const MagicOptions& options) {
-    state->image.prepare_magic(options.mode == "speed");
+    state->image.prepare_magic(options.compact_weights());
     expand(state->resident,state->manifest,state->kernels,state->lora,output,options,&state->image);
 }
 

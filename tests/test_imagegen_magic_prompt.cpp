@@ -93,6 +93,15 @@ void test_ground() {
 }
 
 void test_options() {
+    MagicOptions budget;
+    budget.mode = "speed";
+    budget.text_precision = "bf16";
+    check(!budget.compact_weights() && budget.cold_device_budget() == (18ULL << 30), "explicit BF16 budget");
+    budget.mode = "quality";
+    budget.text_precision = "w8a8";
+    check(budget.compact_weights() && budget.cold_device_budget() == (10ULL << 30), "explicit INT8 budget");
+    budget.dflash = "draft";
+    check(budget.cold_device_budget() == (10ULL << 30) + (1296ULL << 20), "draft budget");
     const auto defaults = options({"--prompt", ""});
     check(defaults.prompt.empty() && !defaults.width && !defaults.height && !defaults.seed &&
           defaults.temperature == .7 && defaults.max_length == 2048 && defaults.top_k == 20 &&

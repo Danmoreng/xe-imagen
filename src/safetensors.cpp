@@ -131,6 +131,7 @@ void stream_pread_range_exact(int fd_dir, int fd_buf, uint64_t file_off, size_t 
 // page-cache hits without giving Level Zero a pointer to a pageable mapping.
 // A cold range or unsupported residency probe keeps the regular I/O path.
 bool stage_cached_pages(int fd, void* mapping, size_t off, size_t len, uint8_t* dst) {
+    if (!len) return true;
     static const long page = ::sysconf(_SC_PAGESIZE);
     if (page < 4096 || len > SafetensorsStore::H2DStream::kChunkBytes) return false;
     const size_t skew = off % size_t(page);
@@ -161,7 +162,7 @@ SafetensorsStore::H2DStream::H2DStream(L0Runtime& l0) : l0_(l0) {}
 SafetensorsStore::H2DStream::~H2DStream() noexcept {
     bool synced = true;
     if (stage_[0] != nullptr || stage_[1] != nullptr) {
-        try { l0_.sync(); } catch (...) { synced = false; }
+        try { l0_.sync_pending(); } catch (...) { l0_.dma_fault_poisoned_ = true; synced = false; }
     }
     if (synced) {
         for (int b = 0; b < 2; ++b) {
@@ -232,9 +233,7 @@ void SafetensorsStore::H2DStream::upload(const SafetensorsStore& st, const Tenso
     if (tv.file_off > mf.size || tv.nbytes > mf.size - tv.file_off) {
         throw std::runtime_error("H2DStream::upload: tensor byte range exceeds its shard");
     }
-#ifdef XE_IMAGEGEN_METRICS
     L0Runtime::DmaUnwindGuard guard(l0_);
-#endif
     if (tv.nbytes < kMinStreamBytes) {
         l0_.h2d(dst_dev, tv.data, tv.nbytes);
         l0_.sync();
@@ -360,21 +359,28 @@ void SafetensorsStore::open_dir(const std::string& model_dir) {
         shards.push_back(model_dir + "/model.safetensors");
     }
 
-    for (const auto& path : shards) open_file(path);
+    SafetensorsStore staged;
+    for (const auto& path : shards) staged.open_file(path);
+    files_.swap(staged.files_);
+    tensors_.swap(staged.tensors_);
 }
 
 void SafetensorsStore::open_file(const std::string& path) {
     {
-        int fd = open(path.c_str(), O_RDONLY);
+        // Own the mapping before parsing. No view is visible until the
+        // entire shard has passed validation, including cross-shard names.
+        SafetensorsStore staged;
+        staged.files_.push_back({path});
+        auto& file = staged.files_.front();
+        const int fd = file.fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0) throw std::runtime_error("Cannot open safetensors shard: " + path);
         struct stat st{};
-        if (fstat(fd, &st) != 0) { close(fd); throw std::runtime_error("fstat failed: " + path); }
-        if (st.st_size < 8) { close(fd); throw std::runtime_error("Truncated safetensors (<8 B): " + path); }
-        size_t fsz = (size_t)st.st_size;
-        void* base = mmap(nullptr, fsz, PROT_READ, MAP_PRIVATE, fd, 0);
-        if (base == MAP_FAILED) { close(fd); throw std::runtime_error("mmap failed: " + path); }
+        if (fstat(fd, &st) != 0) throw std::runtime_error("fstat failed: " + path);
+        if (st.st_size < 8) throw std::runtime_error("Truncated safetensors (<8 B): " + path);
+        const size_t fsz = file.size = size_t(st.st_size);
+        void* base = file.base = mmap(nullptr, fsz, PROT_READ, MAP_PRIVATE, fd, 0);
+        if (base == MAP_FAILED) throw std::runtime_error("mmap failed: " + path);
         madvise(base, fsz, MADV_SEQUENTIAL);
-        files_.push_back({path, fd, base, fsz});
 
         const uint8_t* ptr = static_cast<const uint8_t*>(base);
         uint64_t hlen = 0;
@@ -382,7 +388,7 @@ void SafetensorsStore::open_file(const std::string& path) {
         if (hlen > fsz - 8) {
             throw std::runtime_error("Corrupt safetensors header length in " + path);
         }
-        JsonVal hdr = JsonParser::parse(reinterpret_cast<const char*>(ptr + 8), (size_t)hlen);
+        JsonVal hdr = JsonParser::parse_document(std::string(reinterpret_cast<const char*>(ptr + 8), size_t(hlen)), true);
         if (hdr.type != JsonVal::Object) {
             throw std::runtime_error("safetensors header is not a JSON object in " + path);
         }
@@ -438,18 +444,28 @@ void SafetensorsStore::open_file(const std::string& path) {
             uint64_t off1 = (uint64_t)off1_s;
             tv.data = data_base + off0;
             tv.nbytes = (size_t)(off1 - off0);
-            tv.file_idx = (uint32_t)(files_.size() - 1);
+            tv.file_idx = static_cast<uint32_t>(files_.size());
             tv.file_off = 8 + hlen + off0;
             if (tv.nbytes != expected_bytes) {
                 throw std::runtime_error("Byte size mismatch in tensor " + kv.first +
                                          ": offsets=" + std::to_string(tv.nbytes) +
                                          " expected=" + std::to_string(expected_bytes));
             }
-            auto [it, inserted] = tensors_.emplace(kv.first, std::move(tv));
-            if (!inserted) {
+            if (tensors_.contains(kv.first))
                 throw std::runtime_error("Duplicate tensor across shards: " + kv.first);
-            }
+            staged.tensors_.emplace(kv.first, std::move(tv));
         }
+        files_.reserve(files_.size() + 1);
+        tensors_.reserve(tensors_.size() + staged.tensors_.size());
+        // Node transfer preserves existing TensorView references.
+        try {
+            tensors_.merge(staged.tensors_);
+        } catch (...) {
+            std::erase_if(tensors_, [&](const auto& entry) { return entry.second.file_idx == files_.size(); });
+            throw;
+        }
+        files_.push_back(std::move(file));
+        staged.files_.clear();
     }
 }
 

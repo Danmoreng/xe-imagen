@@ -12,24 +12,8 @@ struct Resident {
     std::array<Weights, layers> blocks;
     void *in_w, *in_b, *image_role, *ref_role, *out_w, *out_b;
     double conversion_error = 0;
-    // Drop this layout before allocating its replacement. The image encoder,
-    // VAE and conditioning projections are independent of block precision.
-    void release(Device& gpu, const SafetensorsStore& source) {
-        auto& rt = gpu.l0_;
-        for (int i=0; i<layers; ++i) {
-            for (auto& [key,ptr] : blocks[i]) {
-                const auto& t = source.get("layers."+std::to_string(i)+"."+key);
-                const bool expanded = t.dtype=="I8" && !blocks[i].contains(key+"_scale");
-                rt.free_device(ptr,t.nbytes*(expanded ? 2 : 1));
-            }
-        }
-        rt.free_device(in_w,hidden*128*2);
-        rt.free_device(in_b,hidden*2);
-        rt.free_device(image_role,2*hidden*2);
-        rt.free_device(ref_role,2*hidden*2);
-        rt.free_device(out_w,hidden*128*2);
-        rt.free_device(out_b,128*2);
-    }
+    // Maps above are kernel views. Ownership survives partial construction.
+    std::vector<DeviceBuffer> storage;
 
     Resident(Device& gpu, const SafetensorsStore& source, const BlockFixture* fixture,
              PackedCache* cache = nullptr) {
@@ -38,14 +22,17 @@ struct Resident {
         auto pack = gpu.qkv_prefill ? l0_.get_kernel(gpu.image, "id46_qkv_pack16") : nullptr;
         // The largest matrix is fused QKV. Reuse staging across layers.
         constexpr size_t codes_size = size_t(3)*hidden*hidden, scales_size = size_t(3)*hidden*sizeof(float);
-        auto* codes = l0_.alloc_device(codes_size);
-        auto* scales = l0_.alloc_device(scales_size);
+        DeviceBuffer code_buffer(l0_, codes_size), scale_buffer(l0_, scales_size);
+        auto* codes = code_buffer.get();
+        auto* scales = scale_buffer.get();
+        auto allocate = [&](size_t bytes) { return storage.emplace_back(l0_, bytes).get(); };
+        auto upload = [&](const TensorView& t) { return gpu.upload(source, t, allocate(t.nbytes)); };
         for (int i = 0; i < layers; ++i) {
             const std::string prefix = "layers." + std::to_string(i) + ".";
             for (const auto& [key, shape] : block_weights()) {
                 const auto name = prefix + key;
                 if (shape.size() == 1) {
-                    blocks[i][key] = gpu.upload(source, tensor(source, name, "BF16", shape));
+                    blocks[i][key] = upload(tensor(source, name, "BF16", shape));
                     continue;
                 }
                 const int n = int(shape[0]), k = int(shape[1]);
@@ -59,9 +46,9 @@ struct Resident {
                     check(v > 0 && std::isfinite(v), "invalid ConvRot scale");
                 if (pack && (gpu.gu_w8 || key == "attention.qkv.weight")) {
                     // Preserve the original H256 codes and per-output scales.
-                    auto* packed = l0_.alloc_device(w.nbytes);
+                    auto* packed = allocate(w.nbytes);
                     blocks[i][key] = packed;
-                    blocks[i][key+"_scale"] = gpu.upload(source, s);
+                    blocks[i][key+"_scale"] = upload(s);
                     if (cache) {
                         // get() unmaps the preceding entry. Drain DMA while
                         // this mapping is still live, including error paths.
@@ -76,7 +63,7 @@ struct Resident {
                     }
                     continue;
                 }
-                auto* out = l0_.alloc_device(2*w.nbytes);
+                auto* out = allocate(2*w.nbytes);
                 blocks[i][key] = out;
                 gpu.upload(source, w, codes);
                 gpu.upload(source, s, scales);
@@ -105,10 +92,10 @@ struct Resident {
         }
         check(conversion_error < 0.01, "mismatched ConvRot import vs captured weights");
         l0_.sync();
-        l0_.free_device(codes, codes_size);
-        l0_.free_device(scales, scales_size);
+        code_buffer.reset();
+        scale_buffer.reset();
         auto load = [&](const char* key, Shape dims) {
-            return gpu.upload(source, tensor(source, key, "BF16", dims));
+            return upload(tensor(source, key, "BF16", dims));
         };
         in_w = load("input_proj.weight", {hidden,128});
         in_b = load("input_proj.bias", {hidden});

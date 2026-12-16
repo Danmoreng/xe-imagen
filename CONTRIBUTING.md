@@ -53,3 +53,22 @@ deltas separately. File cache state can change load times substantially, and
 single runs do not establish a speedup. Two independent captures of the base
 revision agreed on every RGB digest. Keep reference updates separate from
 changes under test.
+
+### B70 allocation and recovery checks
+
+On an idle B70 with the same Ideogram manifest and tokenizer, use a fresh
+output directory outside the checkout. The Linux test executable uses linker
+wrappers to fail selected Level Zero allocations and kernel launches. The
+production CLI contains no fault injection.
+
+```sh
+cmake --build build --target test_imagegen_fault_gpu
+build/test_imagegen_fault_gpu kernels/build "$M" "$RECOVERY_ARCHIVE"
+```
+
+The test retries a failed Magic Prompt load, KV growth and an interrupted
+Ideogram render in the same sessions. It checks recorded work, timestamps,
+resize failures, corrupt input and cancellation. It also compares 50 consecutive
+RGB hashes and resident byte counts against a warm render. The independent
+allocation counter tracks successful device allocations and frees through
+Level Zero. Driver caches and host allocations are outside this count.

@@ -112,23 +112,25 @@ struct Context {
     Latent sigmas;
     std::vector<uint16_t> ref_features;
     int prefix = 0;
-    void* rope = nullptr;
+    DeviceBuffer rope;
     std::vector<IdeogramGeometry::Position> previous_positions;
     double encoder_ms = 0, setup_ms = 0;
 
     bool time_reused = false;
     void drop_caption(Device& gpu) {
-        if (cond.caption) gpu.l0_.free_device(cond.caption,prefix*hidden*2);
-        cond.caption = nullptr;
         ids.clear();
+        encoder_mode.clear();
         ref_features.clear();
+        prefix = 0;
+        gpu.l0_.free_device(cond.caption);
+        cond.caption = nullptr;
     }
     void drop_time(Device& gpu) {
-        if (!cond.mods) return;
-        gpu.l0_.free_device(cond.mods,sigmas.size()*layers*4*hidden*2);
-        gpu.l0_.free_device(cond.last,sigmas.size()*hidden*2);
-        cond.mods = cond.last = nullptr;
         sigmas.clear();
+        gpu.l0_.free_device(cond.mods);
+        cond.mods = nullptr;
+        gpu.l0_.free_device(cond.last);
+        cond.last = nullptr;
     }
     void clear(Device& gpu) {
         drop_caption(gpu);
@@ -141,35 +143,39 @@ struct Context {
         const auto shape = IdeogramGeometry(o.width,o.height);
         const int length = int(tokens.size()) - (refs.rows() ? 3 : 0);
         check_text_rows(length);
-        const bool reuse = ids == tokens && encoder_mode == r.encoder_mode &&
+        const bool reuse = cond.caption && ids == tokens && encoder_mode == r.encoder_mode &&
                            prefix == length+refs.rows() && ref_features == refs.features;
-        time_reused = sigmas == r.schedule.eval_sigmas;
+        time_reused = cond.mods && cond.last && sigmas == r.schedule.eval_sigmas;
         check(length+refs.rows()+shape.image_rows() <= size_t(ws.rows), "reference size changed during admission");
         const auto start = Clock::now();
         encoder_ms = 0;
         // A solver change can alter both the number and order of calls
         // without changing text features. A prompt change leaves the time
         // MLP independent. Only invalidate the projection that actually changed.
-        if (!time_reused) {
-            drop_time(gpu);
-            sigmas = r.schedule.eval_sigmas;
-        }
+        if (!time_reused) drop_time(gpu);
+        if (!reuse) drop_caption(gpu);
         Latent features;
         if (!reuse) {
-            drop_caption(gpu);
-            ids = tokens;
-            encoder_mode = r.encoder_mode;
-            ref_features = refs.features;
-            prefix = length+refs.rows();
             // The text model is causal. Dropping the assistant suffix before
             // encoding produces the same remaining features as slicing after.
-            features = encode_qwen3vl(QwenTower::vl8b, gpu,encoder,std::span(ids).first(length),ws.encoder_cache,encoder_mode);
+            features = encode_qwen3vl(QwenTower::vl8b, gpu,encoder,std::span(tokens).first(length),
+                                      ws.encoder_cache,r.encoder_mode);
             encoder_ms = elapsed_ms(start);
         }
-        if (!reuse || !time_reused)
-            cond = condition(gpu,dit,nullptr,nullptr,sigmas,features,refs.features,cond);
+        // condition() synchronizes the projections before returning. Publish
+        // the caption length last so even a failed key copy forces a retry.
+        if (!reuse || !time_reused) {
+            cond = condition(gpu,dit,nullptr,nullptr,r.schedule.eval_sigmas,features,refs.features,cond);
+            if (!time_reused) sigmas = r.schedule.eval_sigmas;
+            if (!reuse) {
+                ids = tokens;
+                encoder_mode = r.encoder_mode;
+                ref_features = refs.features;
+                prefix = length+refs.rows();
+            }
+        }
         auto& runtime = gpu.l0_;
-        if (!rope) rope = runtime.alloc_device(size_t(ws.rows)*1024);
+        if (!rope.get()) rope = DeviceBuffer(runtime, size_t(ws.rows)*1024);
         auto pos = positions(shape,length,refs);
         if (pos == previous_positions) {
             setup_ms = elapsed_ms(start)-encoder_ms;
@@ -184,7 +190,8 @@ struct Context {
                 table.push_back(s);
             }
         L0Runtime::DmaUnwindGuard guard(runtime);
-        runtime.h2d(rope,table.data(),table.size()*4);
+        previous_positions.clear();
+        runtime.h2d(rope.get(),table.data(),table.size()*4);
         runtime.sync();
         previous_positions = std::move(pos);
         setup_ms = elapsed_ms(start)-encoder_ms;
@@ -196,18 +203,26 @@ struct Context {
 // velocities with FP32 host-side integration. No per-step weight streaming.
 struct Solver {
     Device& gpu;
-    void *x, *v;
+    DeviceBuffer x_storage, v_storage;
     size_t blocks_run = 0, hits = 0, staged_steps = 0;
     bool packed_qk() const { return staged_steps || gpu.use_i8_attention(gpu.rows); }
     AdaptiveReuse adaptive;
     Solver(Device& device, const Workspace& ws) : gpu(device) {
-        x = gpu.l0_.alloc_device(ws.pixels*2);
-        v = gpu.l0_.alloc_device(ws.pixels*2);
+        resize(ws.pixels);
+    }
+    void resize(size_t pixels) {
+        x_storage.reset();
+        v_storage.reset();
+        DeviceBuffer x(gpu.l0_, pixels*2), v(gpu.l0_, pixels*2);
+        x_storage = std::move(x);
+        v_storage = std::move(v);
     }
     Latent run(const Resident& weights, const SafetensorsStore& dit, Request& job, const EncodedImages& images,
                Context& positive, Context& negative, const Latent& draw, uint64_t& uploads,
                size_t sample_count, std::vector<double>& times) {
         auto& runtime = gpu.l0_;
+        auto* x = x_storage.get();
+        auto* v = v_storage.get();
         const auto& p = job.schedule;
         const auto total = p.sampler == "dpm_adaptive" ? 0 : p.eval_sigmas.size();
         ObserveJob::report(Phase::sampling,0,total);
@@ -222,7 +237,7 @@ struct Solver {
         adaptive = {};
         staged_steps = 0;
         auto evaluate = [&](const Context& ctx, size_t index) {
-            predict.run(ctx.cond,int(index),ctx.prefix,rows,ctx.rope,x,v);
+            predict.run(ctx.cond,int(index),ctx.prefix,rows,ctx.rope.get(),x,v);
         };
         if (p.sampler == "euler" && !job.needs_negative() && images.mask.empty()) {
             L0Runtime::DmaUnwindGuard guard(runtime);
@@ -230,22 +245,14 @@ struct Solver {
             const bool dynamic = job.cache_threshold > 0;
             const bool allow_staged = gpu.attention_i8 &&
                                       Device::staged_range(positive.prefix + rows);
-            void* cache = !dynamic && job.reuse_steps.empty() ? nullptr : runtime.alloc_device(cache_bytes);
+            DeviceBuffer cache(runtime, dynamic || !job.reuse_steps.empty() ? cache_bytes : 0);
+            DeviceBuffer scratch(runtime, dynamic ? AdaptiveReuse::bytes : 0);
+            AdaptiveReuse current;
             if (dynamic) {
-                adaptive.scratch = static_cast<float*>(runtime.alloc_device(AdaptiveReuse::bytes));
-                adaptive.threshold = job.cache_threshold;
-                adaptive.sigmas = p.eval_sigmas;
+                current.scratch = scratch.get<float>();
+                current.threshold = job.cache_threshold;
+                current.sigmas = p.eval_sigmas;
             }
-            // Studio keeps the device alive on cancellation. Drop this
-            // job's scratch at the same synchronized boundary as on success.
-            auto release_cache = [&] {
-                if (cache) runtime.free_device(cache,cache_bytes);
-                if (dynamic) {
-                    runtime.free_device(adaptive.scratch,AdaptiveReuse::bytes);
-                    adaptive.scratch = nullptr;
-                    adaptive.sigmas = {};
-                }
-            };
             size_t next_hit = 0;
             runtime.h2d(x,z.data(),bytes);
             const auto before = runtime.image_h2d_bytes_;
@@ -269,24 +276,21 @@ struct Solver {
                 }
                 const bool staged = allow_staged && Ideogram::staged_qk(job, p.eval_sigmas[i]);
                 staged_steps += staged;
-                predict.run(positive.cond,int(i),positive.prefix,rows,positive.rope,x,v,action,cache,
-                            dynamic ? &adaptive : nullptr, staged);
+                predict.run(positive.cond,int(i),positive.prefix,rows,positive.rope.get(),x,v,action,cache.get(),
+                            dynamic ? &current : nullptr, staged);
                 predict.advance(int(n),x,v,p.sigmas[i],p.sigmas[i+1]);
                 runtime.sync();
                 if (sample_count) times.push_back(elapsed_ms(tick));
                 if (sample_count) runtime.ts_dump("Euler step",times.back());
-                try {
-                    ObserveJob::report(Phase::sampling,i+1,total);
-                } catch (const Cancelled&) {
-                    release_cache();
-                    throw;
-                }
+                ObserveJob::report(Phase::sampling,i+1,total);
             }
             uploads = runtime.image_h2d_bytes_-before;
             check(!uploads, "unexpected Euler loop uploads");
             runtime.d2h(z.data(),x,bytes);
             runtime.sync();
-            release_cache();
+            adaptive.probes = std::move(current.probes);
+            adaptive.reused = std::move(current.reused);
+            adaptive.scores = std::move(current.scores);
             blocks_run = predict.blocks_run;
             hits = predict.hits;
             return z;
@@ -336,6 +340,7 @@ struct Solver {
                 if (i && i%3 == 0) {
                     auto update = [&](Context& ctx) {
                         check(ctx.sigmas.size() == 3,"adaptive trial needs three modulations");
+                        ctx.sigmas.clear();
                         condition(gpu,dit,nullptr,nullptr,trial,{},{},ctx.cond,true);
                         ctx.sigmas.assign(trial.begin(),trial.end());
                     };
@@ -406,19 +411,25 @@ struct ImageState final : ResidentModel {
         }
     }
 
+    bool conditioning_ready = false;
     void fill_conditioning() {
-        if (!gpu.conditioning.empty()) return;
+        if (conditioning_ready) return;
         // Already included in the full DiT admission estimate. Store the
         // original ConvRot projections and use the same conversion kernel.
         for (const auto& [key,t] : dit.tensors()) {
-            if (t.dtype=="U8") continue;
+            if (t.dtype=="U8" || gpu.conditioning.contains(t.data)) continue;
             if (key.starts_with("llm_cond_") || key.starts_with("ref_latent_proj.") ||
                 key.starts_with("t_embedding.") || key.starts_with("adaln_proj.") ||
                 key.find(".adaln_modulation.")!=std::string::npos ||
                 key=="embed_image_indicator.weight" || key=="reference_latent_indicator.weight")
-                gpu.conditioning.emplace(t.data,gpu.upload(dit,t));
+            {
+                DeviceBuffer entry(gpu.l0_, t.nbytes);
+                gpu.conditioning.emplace(t.data, gpu.upload(dit,t,entry.get()));
+                entry.release();
+            }
         }
         gpu.l0_.sync();
+        conditioning_ready = true;
     }
 
     void fill_encoder(uint64_t budget) {
@@ -428,7 +439,9 @@ struct ImageState final : ResidentModel {
             if (!name.starts_with("model.layers.") ||
                 (!name.ends_with(".weight") && !name.ends_with(".weight_scale"))) continue;
             if (encoder_cache.contains(name) || t.nbytes > budget-encoder_bytes) continue;
-            encoder_cache.emplace(name,gpu.upload(encoder,t));
+            DeviceBuffer entry(gpu.l0_, t.nbytes);
+            encoder_cache.emplace(name,gpu.upload(encoder,t,entry.get()));
+            entry.release();
             encoder_bytes += t.nbytes;
         }
         gpu.l0_.sync();
@@ -436,51 +449,39 @@ struct ImageState final : ResidentModel {
 
     void configure(const Workspace& ws, const std::string& kernels, int next) {
         auto& rt = gpu.l0_;
-        if (mode != next && weights) {
-            weights->release(gpu,dit);
-            weights.reset();
-        }
+        if (mode != next) weights.reset();
         if (decoder && ws.vae_pixels < decoder->workspace()) decoder->resize(ws.vae_pixels);
         if (mode != next || rows != ws.rows) {
-            if (gpu.activation_codes) {
-                rt.free_device(gpu.activation_codes,size_t(rows)*(mode==2 ? ffn : hidden));
-                rt.free_device(gpu.activation_scales,size_t(rows)*sizeof(float));
-                gpu.activation_codes = gpu.activation_scales = nullptr;
-            }
+            gpu.activation_codes = gpu.activation_scales = nullptr;
+            gpu.code_storage.reset();
+            gpu.scale_storage.reset();
         }
         if (rows != ws.rows) {
+            rows = 0;
             for (auto* ctx : {&positive,&negative}) {
-                rt.free_device(ctx->rope,size_t(rows)*1024);
-                ctx->rope = nullptr;
+                ctx->rope.reset();
                 ctx->previous_positions.clear();
             }
-            rt.free_device(gpu.a,2ULL*rows*hidden);
-            rt.free_device(gpu.h,2ULL*rows*hidden);
-            rt.free_device(gpu.qkv,6ULL*rows*hidden);
-            gpu.a = static_cast<uint16_t*>(rt.alloc_device(2ULL*ws.rows*hidden));
-            gpu.h = static_cast<uint16_t*>(rt.alloc_device(2ULL*ws.rows*hidden));
-            gpu.qkv = static_cast<uint16_t*>(rt.alloc_device(6ULL*ws.rows*hidden));
+            gpu.resize_rows(ws.rows);
             rows = ws.rows;
         }
         if (pixels != ws.pixels) {
-            rt.free_device(solver.x,pixels*2);
-            rt.free_device(solver.v,pixels*2);
-            solver.x = rt.alloc_device(ws.pixels*2);
-            solver.v = rt.alloc_device(ws.pixels*2);
+            pixels = 0;
+            solver.resize(ws.pixels);
             pixels = ws.pixels;
         }
         if (decoder && ws.vae_pixels > decoder->workspace()) decoder->resize(ws.vae_pixels);
         if (mode == next) return;
-        mode = next;
+        mode = 0;
         gpu.qkv_quant = gpu.qkv_prefill = gpu.gu_w8 = nullptr;
         gpu.norm_quant = gpu.speed_attention = nullptr;
         gpu.rotate_pack_qk = gpu.pack_qk = gpu.attention_i8 = nullptr;
         gpu.v_peaks = gpu.v_scales = gpu.pack_v = gpu.attention_qkv = nullptr;
-        if (mode == 1) return;
+        if (next == 1) { mode = next; return; }
         if (!tiers) tiers = rt.load_module(kernels,"qwen4_i8_tiers");
         gpu.qkv_quant = rt.get_kernel(gpu.image,"h256_quant3");
         gpu.qkv_prefill = rt.get_kernel(tiers,"qwen4_i8_row_w8a8_prefill");
-        if (mode == 2) {
+        if (next == 2) {
             gpu.gu_w8 = rt.get_kernel(gpu.image,"id46_gu_w8");
             if (gpu.norm_bridge && !std::getenv("XE_IMAGEGEN_NO_QUANT_FUSION"))
                 gpu.norm_quant = rt.get_kernel(gpu.image,"id46_norm_quant");
@@ -500,6 +501,7 @@ struct ImageState final : ResidentModel {
                 }
             }
         }
+        mode = next;
     }
 
     void load(PackedCache* cache) {
@@ -508,8 +510,11 @@ struct ImageState final : ResidentModel {
             constexpr uint64_t saved = uint64_t(layers)*3*hidden*(hidden-sizeof(float));
             const size_t stride = mode==2 ? ffn : hidden;
             check(uint64_t(rows)*(stride+sizeof(float)) <= saved,"INT8 scratch exceeds budget");
-            gpu.activation_codes = gpu.l0_.alloc_device(size_t(rows)*stride);
-            gpu.activation_scales = gpu.l0_.alloc_device(size_t(rows)*sizeof(float));
+            DeviceBuffer codes(gpu.l0_, size_t(rows)*stride), scales(gpu.l0_, size_t(rows)*sizeof(float));
+            gpu.code_storage = std::move(codes);
+            gpu.scale_storage = std::move(scales);
+            gpu.activation_codes = gpu.code_storage.get();
+            gpu.activation_scales = gpu.scale_storage.get();
         }
     }
 };
@@ -665,7 +670,7 @@ int Ideogram::render(Generation& request) {
     auto& vae_input = state.vae_input;
     const double device_ms = elapsed_ms(device_start);
     auto open = [&](SafetensorsStore& store, const char* name) {
-        store.open_file((base/doc.at("components").at(name).arr.at(0).at("path").as_str()).string());
+        if (!store.num_files()) store.open_file((base/doc.at("components").at(name).arr.at(0).at("path").as_str()).string());
     };
     std::optional<PackedCache> cache;
     if (cache_dir && !weights) cache.emplace(cache_dir,doc.at("components").at("dit").arr.at(0).at("sha256").as_str());

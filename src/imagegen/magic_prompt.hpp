@@ -30,6 +30,17 @@ struct MagicOptions {
         return mode=="speed" ? "w8a16" : "bf16";
     }
 
+    bool compact_weights() const {
+        const auto p = precision();
+        return p == "w8a16" || p == "w8a8" || (p == "legacy" && mode == "speed");
+    }
+
+    uint64_t cold_device_budget() const {
+        // Includes staging. Vision runs before the cold language load.
+        return ((compact_weights() ? 10ULL : 18ULL) << 30) +
+               (dflash.empty() ? 0 : (1296ULL << 20));
+    }
+
     int window() const {
         return precision()=="legacy" && draft_tokens>3 ? 3 : draft_tokens;
     }

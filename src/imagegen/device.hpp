@@ -3,7 +3,7 @@
 // Modified for the standalone XE Imagen runtime.
 #pragma once
 #include "block.hpp"
-#include "l0_runtime.hpp"
+#include "device_buffer.hpp"
 #include <chrono>
 
 namespace xe2::imagegen {
@@ -25,8 +25,10 @@ struct Device {
         return vision;
     }
     ze_kernel_handle_t mm, wide, norm, rotate, attention, swiglu;
-    int rows;
-    uint16_t *a, *h, *qkv;
+    int rows, capacity_rows = 0;
+    DeviceBuffer a_storage, h_storage, qkv_storage;
+    uint16_t *a = nullptr, *h = nullptr, *qkv = nullptr;
+    void resize_rows(int n, int row_width = hidden);
     size_t transferred = 0;
     // Only the live Studio session owns these mapped conditioning tensors.
     std::map<const uint8_t*,void*> conditioning;
@@ -48,6 +50,7 @@ struct Device {
     static constexpr bool staged_range(int n) { return n >= staged_min_rows && n < i8_min_rows; }
     bool use_i8_attention(int n) const { return attention_i8 && n >= i8_min_rows; }
     bool use_i8_v(int n) const { return gu_w8 && attention_qkv && use_i8_attention(n); }
+    DeviceBuffer code_storage, scale_storage;
     void* activation_codes = nullptr;
     void* activation_scales = nullptr;
     bool prepared_mods = false;

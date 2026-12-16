@@ -11,12 +11,22 @@ namespace xe2::imagegen {
 void Decoder::resize(int pixels) {
     if (pixels == capacity) return;
     if (pixels < 256*256 || pixels > VaeTiles::full_pixels) throw std::invalid_argument("invalid VAE workspace dimensions");
-    for (auto buf : {&h,&a,&b}) {
-        l0_.free_device(*buf, size_t(capacity)*512);
-        *buf = static_cast<Word*>(l0_.alloc_device(size_t(pixels)*512));
-    }
-    l0_.free_device(sums, size_t(capacity+512)*2*sizeof(float));
-    sums = l0_.alloc_device(size_t(pixels+512)*2*sizeof(float));
+    // A failed resize must be retriable even at the previous resolution.
+    capacity = 0;
+    h = a = b = nullptr;
+    sums = nullptr;
+    for (auto& frame : frames) frame.reset();
+    sums_storage.reset();
+    const auto bytes = size_t(pixels)*512;
+    DeviceBuffer next_h(l0_, bytes), next_a(l0_, bytes), next_b(l0_, bytes);
+    sums_storage = DeviceBuffer(l0_, size_t(pixels+512)*2*sizeof(float));
+    frames[0] = std::move(next_h);
+    frames[1] = std::move(next_a);
+    frames[2] = std::move(next_b);
+    h = frames[0].get<Word>();
+    a = frames[1].get<Word>();
+    b = frames[2].get<Word>();
+    sums = sums_storage.get();
     capacity = pixels;
 }
 
@@ -34,23 +44,20 @@ constexpr int tile_elements = tile_pixels*9*512;
 }
 
 Decoder::Decoder(Device& device, const SafetensorsStore& vae, int max_pixels)
-    : gpu(device), l0_(device.l0_), source(vae), capacity(max_pixels) {
+    : gpu(device), l0_(device.l0_), source(vae) {
     if (max_pixels < 256*256 || max_pixels > VaeTiles::full_pixels)
         throw std::invalid_argument("invalid VAE workspace dimensions");
-    const size_t frame_bytes = size_t(max_pixels)*256*2;
     columns = l0_.get_kernel(gpu.image, "id46_columns");
     spatial = l0_.get_kernel(gpu.image, "id46_spatial");
     statistics = l0_.get_kernel(gpu.image, "id46_statistics");
     normalize = l0_.get_kernel(gpu.image, "id46_group_norm8");
     bias = l0_.get_kernel(gpu.image, "id46_bias");
     transpose = l0_.get_kernel(gpu.image, "id46_transpose_v");
-    auto alloc = [&](size_t bytes) { return static_cast<Word*>(l0_.alloc_device(bytes)); };
-    h = alloc(frame_bytes);
-    a = alloc(frame_bytes);
-    b = alloc(frame_bytes);
-    tile = alloc(tile_elements*2);
-    sums = alloc((max_pixels+512)*2*sizeof(float));
-    stats = alloc(32*2*sizeof(float));
+    resize(max_pixels);
+    tile_storage = DeviceBuffer(l0_, tile_elements*2);
+    stats_storage = DeviceBuffer(l0_, 32*2*sizeof(float));
+    tile = tile_storage.get<Word>();
+    stats = stats_storage.get();
 }
 
 // Checkpoint OIHW -> row-major [out, kernel_y, kernel_x, in]. Convert
@@ -73,12 +80,14 @@ void* Decoder::weight(const std::string& suffix, const Shape& dims) {
                 if (!std::isfinite(from_bf16(x))) throw std::runtime_error("nonfinite VAE tensor");
                 w[n*stride + i*channels+c] = x;
             }
-    void* dst = l0_.alloc_device(w.size()*2);
+    DeviceBuffer storage(l0_, w.size()*2);
+    void* dst = storage.get();
     L0Runtime::DmaUnwindGuard guard(l0_);
     l0_.h2d(dst, w.data(), w.size()*2);
     l0_.sync();
     gpu.transferred += w.size()*2;
-    return weights[name] = dst;
+    weights.emplace(name, dst);
+    return storage.release();
 }
 
 void Decoder::conv(const std::string& name, Word* x, Word* y, Grid grid, int in, int out,
