@@ -1172,6 +1172,10 @@ class Engine {
                     return control(path, parse(data));
             } catch (const fs::filesystem_error&) {
                 return error(503, "Local storage unavailable");
+            } catch (const std::out_of_range&) {
+                return error(400, "Missing or invalid request field");
+            } catch (const std::bad_alloc&) {
+                return error(503, "Request memory unavailable");
             } catch (const std::exception& e) {
                 std::string msg = e.what();
                 if (msg.empty() || msg.size() > 220 || msg.find('/') != msg.npos || msg.starts_with("[json."))

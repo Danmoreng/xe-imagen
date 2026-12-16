@@ -194,6 +194,22 @@ try {
     assert.equal((await exchange(line+'\r\nHost: '+host+'\r\nConnection: close\r\n\r\n')).split(' ')[1],'400')
   const empty = await exchange(unload + 'Content-Length: 0\r\nConnection: close\r\n\r\n')
   assert.equal(empty.split(' ')[1], '400')
+  // More idle sockets than worker threads must still allow new requests.
+  const idleSockets = []
+  for (let i = 0; i < 40; ++i) {
+    const socket = await open()
+    socket.write(health.replace('close','keep-alive'))
+    const [chunk] = await once(socket,'data')
+    assert.match(chunk.toString(), /^HTTP\/1.1 200/)
+    idleSockets.push(socket)
+  }
+  await call('/health',200)
+  for (const socket of idleSockets) {
+    socket.write(health)
+    let reply = ''
+    for await (const chunk of socket) reply += chunk.toString()
+    assert.match(reply,/HTTP\/1.1 200/)
+  }
   const waiting = await open()
   waiting.write(unload + 'Content-Length: 2\r\n\r\n{')
   await Promise.all(Array.from({length:8},()=>call('/health',200)))

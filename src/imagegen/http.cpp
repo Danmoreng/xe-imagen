@@ -28,9 +28,15 @@ using xe2::to_lower_ascii;
 
 bool send_all(int fd, const char* data, size_t len) {
     size_t sent = 0;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (sent < len) {
+        if (stop_requested() || std::chrono::steady_clock::now() >= deadline) return false;
+        pollfd p{fd, POLLOUT, 0};
+        auto ready = ::poll(&p, 1, 200);
+        if (!ready || (ready < 0 && errno == EINTR)) continue;
+        if (ready < 0 || !(p.revents & POLLOUT)) return false;
         ssize_t n = ::send(fd, data + sent, len - sent, MSG_NOSIGNAL);
-        if (n < 0 && errno == EINTR) continue;
+        if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
         if (n <= 0) return false;
         sent += (size_t)n;
     }
@@ -84,7 +90,7 @@ void send_http_error(int fd, unsigned code) {
         case 403: message = "Use the local server origin"; break;
         case 405: message = "Expected GET or POST"; break;
         case 411: message = "Expected a single Content-Length"; break;
-        case 413: message = "Check header size and the 16 MiB request limit"; break;
+        case 413: message = "Check header size and request limit for this route"; break;
         case 415: message = "Use application/json"; break;
     }
     send_http_body(fd, {code, "{\"error\":\"" + message + "\"}"}, false);
@@ -156,7 +162,7 @@ int read_http_request(int fd, HttpRequest& req, std::string& read_ahead, const s
             }
             if (pr == 0) continue;
             n = ::recv(fd, buf, sizeof(buf), 0);
-            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
             return n > 0 ? 0 : 400;
         }
     };
@@ -265,12 +271,13 @@ int listen_local(unsigned short port, Route route) {
         try {
             auto reply = route(req.method == "POST", req.path, req.body);
             reused = send_http_body(fd, reply, keep_alive) && keep_alive;
-        } catch (const std::exception&) {
+        } catch (const std::exception& e) {
+            std::cerr << "Studio HTTP handler failed: " << e.what() << '\n';
             send_http_error(fd, 500);
         }
     };
-    auto handle_client = [&](int cfd) {
-        xe2::run_http_connection(cfd, stop_requested,
+    auto handle_client = [&](int cfd, int served) {
+        return xe2::run_http_connection(cfd, served, stop_requested,
             [&](int fd, HttpRequest& req, std::string& ra) {
                 return read_http_request(fd, req, ra, bound_port);
             },
@@ -281,11 +288,8 @@ int listen_local(unsigned short port, Route route) {
     xe2::HttpWorkerPool pool(workers, workers, handle_client);
     std::cout << "XE Imagen http://127.0.0.1:" << bound_port << "/" << std::endl;
     while (!stop_requested()) {
-        pollfd pfd{srv_fd, POLLIN, 0};
-        int pr = ::poll(&pfd, 1, 200);
-        if (pr < 0 && errno != EINTR) throw std::system_error(errno, std::generic_category(), "poll");
-        if (pr <= 0) continue;
-        int cfd = ::accept4(srv_fd, nullptr, nullptr, SOCK_CLOEXEC);
+        if (!pool.poll_listener(srv_fd)) continue;
+        int cfd = ::accept4(srv_fd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (cfd < 0) {
             if (errno == EINTR || errno == EAGAIN || errno == ECONNABORTED) continue;
             throw std::system_error(errno, std::generic_category(), "accept");
@@ -294,12 +298,7 @@ int listen_local(unsigned short port, Route route) {
             ::close(cfd);
             break;
         }
-        if (!pool.enqueue(cfd)) {
-            timeval write_timeout{0, 200000};
-            ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &write_timeout, sizeof(write_timeout));
-            send_http_error(cfd, 429);
-            ::close(cfd);
-        }
+        if (!pool.enqueue(cfd)) xe2::HttpWorkerPool::reject(cfd);
     }
     return 0;
 }

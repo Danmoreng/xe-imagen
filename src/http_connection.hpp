@@ -67,27 +67,25 @@ inline bool connection_closes(const std::string& value) {
 }
 
 template <class Stop, class Read, class Handle, class ReadError>
-void run_http_connection(int fd, const Stop& stop, Read read, const Handle& handle, const ReadError& read_error,
-                         double keep_alive_idle_seconds = 15.0) {
-    timeval timeout{30, 0};
-    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-    ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+int run_http_connection(int fd, int served, const Stop& stop, Read read, const Handle& handle,
+                        const ReadError& read_error) {
     int no_delay = 1;
     ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &no_delay, sizeof(no_delay));
 
     constexpr int max_requests = 100;
     std::string read_ahead;
-    for (int n = 1; n <= max_requests && !stop(); ++n) {
-        if (n > 1 && read_ahead.empty() && !wait_keepalive(fd, stop, keep_alive_idle_seconds)) return;
+    for (int n = served + 1; n <= max_requests && !stop(); ++n) {
         HttpRequest req;
         if (const int rc = read(fd, req, read_ahead)) {
             if (!stop() && !peer_disconnected(fd)) read_error(rc);
-            return;
+            return 0;
         }
         bool reused = false;
         handle(fd, req, req.keep_alive && n < max_requests, reused);
-        if (!reused) return;
+        if (!reused) return 0;
+        if (read_ahead.empty()) return n;
     }
+    return 0;
 }
 
 } // namespace xe2
