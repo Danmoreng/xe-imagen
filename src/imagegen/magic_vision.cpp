@@ -350,6 +350,7 @@ struct Vision {
     enum Epilogue { Plain = 0, GeluTanh = 1, GeluExact = 2, Residual = 3 };
     void multiply(const uint16_t* x, Affine layer, uint16_t* y, int rows, int cols, int width,
                   Epilogue mode = Plain) {
+        if (width <= 0 || width % 8) throw std::invalid_argument("Invalid vision projection width");
         l0_.launch(mm, (cols + 63) / 64, (rows + 63) / 64, 1, 128, 1, 1,
                    x, layer.weight, layer.bias, y, rows, cols, width, int(mode));
     }
@@ -463,6 +464,10 @@ struct Vision {
     }
 
     VisionInput run(const magic_detail::Patches& input) {
+        if (input.width < 2 || input.height < 2 || input.width % 2 || input.height % 2 ||
+            input.width > max_patches / input.height ||
+            input.data.size() != size_t(input.width) * input.height * patch_dim)
+            throw std::invalid_argument("Invalid vision patch grid");
         const int rows = input.height * input.width, padded = (rows + 31) & ~31;
         VisionInput result;
         result.width = input.width / 2;
@@ -471,7 +476,6 @@ struct Vision {
         l0_.h2d(tmp, input.data.data(), input.data.size() * 2);
         l0_.sync();
         gpu.transferred += input.data.size() * 2;
-        l0_.memset_zero(v, heads * head_stride * padded * 2);
         multiply(tmp, patch, state, rows, vit_dim, patch_dim);
         l0_.launch(pos_add, (vit_dim + 127) / 128, rows, 1, 128, 1, 1,
                    state, positions, rows, vit_dim, input.height, input.width, 48);

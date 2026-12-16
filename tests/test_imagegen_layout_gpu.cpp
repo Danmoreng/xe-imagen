@@ -6,6 +6,7 @@
 #include "imagegen/projection.hpp"
 #include "host_util.hpp"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <iostream>
@@ -330,8 +331,8 @@ void anima_attention(Device& gpu, const std::string& dir) {
         }
     }
     // Both the stored residual and the normalized output are inputs to later layers.
-    {
-        constexpr int width=2048, rows=13, count=rows*width;
+    for (int width : {512,1024,1536,2048}) {
+        const int rows=13, count=rows*width;
         std::vector<uint16_t> x(count), delta(count), mod(width*3), ref(2*count), fused(2*count);
         for (auto vec : {&x,&delta,&mod})
             for (auto& v : *vec) v=f32_to_bf16_rn(sample(rng));
@@ -347,7 +348,17 @@ void anima_attention(Device& gpu, const std::string& dir) {
             rt.sync();
         };
         reset();
-        rt.launch(rt.get_kernel(module,"an_skip"),count/256,1,1,256,1,1,gpu.a,gpu.h,gpu.qkv,count);
+        if (width == 2048) {
+            rt.launch(rt.get_kernel(module,"an_skip"),count/256,1,1,256,1,1,gpu.a,gpu.h,gpu.qkv,count);
+        } else {
+            // an_skip has a fixed 2048-wide gate. Form the residual on the
+            // host for the narrower an_resnorm contracts.
+            auto fp = [](uint16_t v) { return std::bit_cast<float>(uint32_t(v) << 16); };
+            for (int i=0; i<count; ++i)
+                ref[i] = f32_to_bf16_rn(std::fma(fp(delta[i]),fp(mod[2*width+i%width]),fp(x[i])));
+            rt.h2d(gpu.a,ref.data(),count*2);
+            rt.sync();
+        }
         rt.launch(rt.get_kernel(module,"an_layer"),rows,1,1,128,1,1,gpu.a,gpu.h,gpu.qkv,width);
         read(ref);
         reset();
@@ -432,6 +443,72 @@ void flux_paired_mask(Device& gpu) {
     }
 }
 
+void numeric_edges(Device& gpu, const std::string& dir) {
+    auto& rt = gpu.l0_;
+    auto rejects = [](auto call) {
+        try { call(); } catch (const std::invalid_argument&) { return; }
+        throw std::runtime_error("Invalid projection shape accepted");
+    };
+    rejects([&] { gpu.gemm(nullptr,nullptr,nullptr,1,128,31); });
+    for (auto [rows,cols,k] : {std::array{1,256,32}, {1,256,96}, {0,256,64}, {1,255,64}})
+        rejects([&] { projection::w8a8(rt,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,rows,cols,k); });
+    for (auto [rows,cols,k] : {std::array{1,256,32}, {4096,128,32}, {1,512,31}, {0,512,32}})
+        rejects([&] { projection::packed_bf16(rt,nullptr,nullptr,nullptr,nullptr,nullptr,rows,cols,k,cols); });
+
+    // Exercise every possible BF16 high word around rounding ties, including
+    // NaN payloads that would otherwise round to infinity or signed zero.
+    {
+        std::vector<uint32_t> bits;
+        for (uint32_t high=0; high<65536; ++high)
+            for (uint32_t low : {0u,1u,0x7fffu,0x8000u,0x8001u,0xffffu})
+                bits.push_back((high << 16) | low);
+        std::vector<uint16_t> result(bits.size());
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(gpu.a,bits.data(),bits.size()*4);
+        rt.launch(rt.get_kernel(gpu.image,"id46_magic_cast"),bits.size()/256,1,1,256,1,1,gpu.a,gpu.h,0);
+        rt.d2h(result.data(),gpu.h,result.size()*2);
+        rt.sync();
+        for (size_t i=0; i<bits.size(); ++i)
+            require(result[i] == f32_to_bf16_rn(std::bit_cast<float>(bits[i])), "BF16 conversion mismatch");
+    }
+
+    auto* out = reinterpret_cast<float*>(gpu.h);
+    const auto merge = rt.get_kernel(gpu.image,"id46_magic_merge");
+    std::vector<float> partial(32*144), result(32*128, 1.f);
+    for (int head=0; head<32; ++head) partial[head*144+128] = -INFINITY;
+    L0Runtime::DmaUnwindGuard drain(rt);
+    rt.h2d(gpu.a,partial.data(),partial.size()*4);
+    rt.launch(merge,32,1,1,16,1,1,gpu.a,out,1);
+    rt.d2h(result.data(),out,result.size()*4);
+    rt.sync();
+    require(std::ranges::all_of(result, [](float x) { return x==0.f; }), "Empty attention split");
+    std::fill(result.begin(),result.end(),1.f);
+    rt.h2d(out,result.data(),result.size()*4);
+    rt.launch(rt.get_kernel(gpu.image,"id46_euler"),16,1,1,256,1,1,out,gpu.a,0.f,0.f,int(result.size()));
+    rt.d2h(result.data(),out,result.size()*4);
+    rt.sync();
+    require(std::ranges::all_of(result, [](float x) { return x==1.f; }), "Zero sigma Euler");
+
+    // A non-square grid leaves padding in both dimensions of transposed V.
+    constexpr int n=12, padded=32, heads=16, size=heads*96*n;
+    std::vector<uint16_t> src(n*3456,0x3f80), v(heads*96*padded,0xbad), q(2*size,0xbad);
+    auto* freq = reinterpret_cast<float*>(gpu.a + src.size());
+    L0Runtime::DmaUnwindGuard vision_drain(rt);
+    rt.memset_zero(freq,18*4);
+    rt.h2d(gpu.a,src.data(),src.size()*2);
+    rt.h2d(gpu.qkv,v.data(),v.size()*2);
+    rt.h2d(gpu.h,q.data(),q.size()*2);
+    rt.launch(rt.get_kernel(gpu.vision_module(dir),"vis_rope_2d_bf16"),heads,n,1,64,1,1,
+              gpu.a,freq,gpu.h,gpu.h+size,gpu.qkv,n,2,6,padded);
+    rt.d2h(v.data(),gpu.qkv,v.size()*2);
+    rt.d2h(q.data(),gpu.h,q.size()*2);
+    rt.sync();
+    for (size_t i=0; i<v.size(); ++i)
+        require(v[i] == ((i%padded<n && i/padded%96<72) ? 0x3f80 : 0), "Vision V padding");
+    for (size_t i=0; i<q.size(); ++i)
+        require(q[i] == (i%96<72 ? 0x3f80 : 0), "Vision Q/K padding");
+}
+
 // A partial final statistics group and a partial eight-pixel store.
 // Dyadic values make the expected arithmetic exact without a CPU exp.
 void vae_normalization(Device& gpu) {
@@ -474,7 +551,27 @@ void vae_normalization(Device& gpu) {
         rt.d2h(partial.data(),gpu.qkv,partial.size()*4);
         rt.d2h(y.data(),gpu.h,y.size()*2);
         rt.sync();
-        require(sums==partial,"VAE spatial reduction mismatch");
+        // Each strip stores its sum and centered second moment, including
+        // the 13-pixel tail. The host reference uses exact dyadic inputs.
+        for (size_t t = 0; t < sums.size(); t += 2) {
+            double count = t < 2u*channels ? 256 : n-256;
+            double m2 = sums[t+1] - double(sums[t])*sums[t]/count;
+            require(sums[t] == partial[t] && std::abs(m2-partial[t+1]) < 0.0002,
+                    "VAE spatial reduction mismatch");
+        }
+        // A single BF16 step on a large constant background exposes loss
+        // of the variance when subtracting the squared mean.
+        std::fill(x.begin(), x.end(), f32_to_bf16_rn(4096.f));
+        x.back() = f32_to_bf16_rn(4128.f);
+        rt.h2d(gpu.a,x.data(),x.size()*2);
+        rt.launch(spatial,channels/64,2,1,64,1,1,gpu.a,gpu.qkv,channels,n);
+        rt.launch(rt.get_kernel(gpu.image,"id46_statistics"),32,1,1,256,1,1,gpu.qkv,st,2,channels,n);
+        rt.d2h(stats.data(),st,stats.size()*4);
+        rt.sync();
+        const double population = n * (channels/32);
+        const double variance = 1024.0*(population-1)/(population*population);
+        require(std::abs(stats[63] - 1/std::sqrt(variance+1e-6)) < 0.0001 &&
+                std::abs(stats[1] - 1000.f) < 0.001f, "VAE variance cancellation");
         require(y==expected,"VAE normalization or row clipping mismatch");
     }
 }
@@ -1445,8 +1542,17 @@ int main(int argc, char** argv) try {
     static_assert(!Device::staged_range(8191) && Device::staged_range(8192));
     static_assert(Device::staged_range(16383) && !Device::staged_range(16384));
     Device gpu(5400,argv[1]);
-    // Reject invalid H256 triple-panel widths before dispatch. Never submit
-    // invalid W8A8 dimensions to the driver while launch guards are pending.
+    auto rejects = [](auto call) {
+        try { call(); }
+        catch (const std::invalid_argument&) { return; }
+        throw std::runtime_error("Invalid projection dimensions accepted");
+    };
+    for (auto [rows, cols, k] : {std::array{1,256,32}, {1,256,96}, {0,256,64}, {1,0,64}, {1,128,64}})
+        rejects([&] { projection::w8a8(gpu.l0_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, rows, cols, k); });
+    for (auto [rows, cols, k] : {std::array{1,512,31}, {1,256,32}, {0,512,32}, {4096,128,32}})
+        rejects([&] { projection::packed_bf16(gpu.l0_, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                              rows, cols, k, 128); });
+    rejects([&] { gpu.gemm(gpu.a, gpu.h, gpu.qkv, 64, 64, 31); });
     const auto quant = gpu.l0_.get_kernel(gpu.image, "h256_quant3");
     for (int k : {0, 32, 64, 96, 128, 767, 769, 17 * 768}) {
         try {
@@ -1458,6 +1564,7 @@ int main(int argc, char** argv) try {
     anima_project_heads(gpu,argv[1]);
     anima_attention(gpu,argv[1]);
     std::cout << "PASS Anima BF16 RoPE, grouped causal, adapter, cross and image attention\n";
+    numeric_edges(gpu,argv[1]);
     vae_normalization(gpu);
     vae_convolution(gpu);
     std::cout << "PASS 3 VAE normalization widths and 5 direct VAE convolutions against explicit BF16 projections\n";

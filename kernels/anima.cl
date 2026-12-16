@@ -5,14 +5,13 @@
 #define SG16 __attribute__((intel_reqd_sub_group_size(16)))
 inline float fp(ushort b) { return as_float(((uint)b) << 16); }
 inline ushort bf(float f) {
-    const uint u = as_uint(f);
-    return (ushort)((u + 0x7fffu + ((u >> 16) & 1u)) >> 16);
+    return intel_convert_bfloat16_as_ushort(f);
 }
 inline float rnd(float f) { return fp(bf(f)); }
 inline float silu(float v) { return v / (1.f + exp(-v)); }
 
 // The decoder retains its own BF16 rounding and vector length.
-SG16 kernel void an_vae_norm(global const ushort *x, global ushort *out, global const ushort *gain, int width,
+SG16 __attribute__((reqd_work_group_size(256,1,1))) kernel void an_vae_norm(global const ushort *x, global ushort *out, global const ushort *gain, int width,
                              int mode) {
     int t = get_local_id(0), off = get_group_id(0) * width;
 
@@ -34,7 +33,7 @@ SG16 kernel void an_vae_norm(global const ushort *x, global ushort *out, global 
     }
 }
 
-__attribute__((intel_reqd_sub_group_size(32))) kernel void an_rms(global const ushort *x, global ushort *out,
+__attribute__((intel_reqd_sub_group_size(32))) __attribute__((reqd_work_group_size(256,1,1))) kernel void an_rms(global const ushort *x, global ushort *out,
                                                                   global const ushort *gain, int width) {
     int t = get_local_id(0), off = get_group_id(0) * width;
     local float partial[8];
@@ -79,6 +78,7 @@ inline float3 moments_add(float3 a, float value) {
 
 inline float3 moments_merge(float3 a, float3 b) {
     const float count = a.z + b.z;
+    if (count == 0.0f) return (float3)(0.0f);
     const float inverse = native_recip(count);
     const float na = b.z * inverse, nb = a.z * inverse;
     const float delta = a.x - b.x;
@@ -107,7 +107,7 @@ inline void reduce_moments(float3 moment, local float3 *partial) {
     }
 }
 
-__attribute__((intel_reqd_sub_group_size(32))) kernel void
+__attribute__((intel_reqd_sub_group_size(32))) __attribute__((reqd_work_group_size(128,1,1))) kernel void
 an_layer(global const ushort *x, global ushort *out, global const ushort *gain, int width) {
     const int row = get_group_id(0), tid = get_local_id(0);
     local float3 partial[4];
@@ -164,7 +164,7 @@ __attribute__((intel_reqd_sub_group_size(32))) kernel void an_heads(global ushor
 }
 
 // Bidirectional XMX attention for the adapter and diffusion transformer.
-SG16 kernel void an_attention(global const ushort *q, global const ushort *keys, global const ushort *values,
+SG16 __attribute__((reqd_work_group_size(16,1,1))) kernel void an_attention(global const ushort *q, global const ushort *keys, global const ushort *values,
                               global ushort *out, int rows, int count, int dim) {
     const int head = get_group_id(0), first = get_group_id(1) * 8, lane = get_sub_group_local_id();
     const int pitch = 16 * dim, kv = pitch, kh = head;
@@ -372,7 +372,7 @@ an_text_norm(global const float *x, global float *out, global const ushort *gain
     }
 }
 
-SG16 kernel void an_text_attention(global const float *q, global const float *k, global const float *v,
+SG16 __attribute__((reqd_work_group_size(16,1,1))) kernel void an_text_attention(global const float *q, global const float *k, global const float *v,
                                    global float *out) {
     int head = get_group_id(0), row = get_group_id(1), lane = get_sub_group_local_id();
     int offset = row * 2048 + head * 128, kv = (head / 2) * 128;
@@ -971,7 +971,7 @@ SG16 kernel void an_pixel_norm(global const ushort* x, global ushort* out, globa
     }
 }
 
-__attribute__((intel_reqd_sub_group_size(32))) kernel void
+__attribute__((intel_reqd_sub_group_size(32))) __attribute__((reqd_work_group_size(128,1,1))) kernel void
 an_resnorm(global ushort* x, global ushort* out, global const ushort* gain, int width, global const ushort* gate) {
     const int row = get_group_id(0), tid = get_local_id(0);
     local float3 partial[4];
@@ -997,7 +997,7 @@ an_resnorm(global ushort* x, global ushort* out, global const ushort* gain, int 
     const float mean = partial[0].x;
     const float scale = rsqrt(partial[0].y / (float)width + 1e-6f);
 #pragma unroll
-    for (int r = 0; r < 4; ++r) {
+    for (int r = 0; r < width / 512; ++r) {
         const int i = tid * 4 + r * 512;
         ushort4 result;
         const ushort4 mul = vload4(0, gain + width + i), add = vload4(0, gain + i);

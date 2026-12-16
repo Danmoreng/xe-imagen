@@ -79,13 +79,15 @@ void Device::vae_attention(uint16_t* q, uint16_t* k, uint16_t* vt, uint16_t* out
     const auto scale = static_cast<float>(1.0 / std::sqrt(double(width)));
     for (int i = 0; i < count; i += batch) {
         const int rows = std::min(count-i, batch);
-        gemm(q+i*width, k, tile, rows, stride, width);
+        gemm(q+size_t(i)*width, k, tile, rows, stride, width);
         l0_.launch(softmax, rows,1,1, 256,1,1, tile,count,stride,scale);
-        gemm(tile, vt, output+i*width, rows, width, stride);
+        gemm(tile, vt, output+size_t(i)*width, rows, width, stride);
     }
 }
 
 void Device::gemm(uint16_t* x, void* w, uint16_t* y, int rows, int cols, int k) {
+    if (rows <= 0 || cols <= 0 || k <= 0 || k % 32)
+        throw std::invalid_argument("Invalid GEMM dimensions");
     if ((cols != 128 && cols%256 != 0) || !use_wide)
         l0_.launch(mm, (cols+63)/64, (rows+63)/64,1, 128,1,1, x,w,y,rows,cols,k);
     else {

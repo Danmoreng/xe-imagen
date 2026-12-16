@@ -7,9 +7,7 @@
 #pragma OPENCL EXTENSION cl_intel_subgroups_short : enable
 #pragma OPENCL EXTENSION cl_intel_subgroups_char : enable
 inline ushort f32_to_bf16(float f) {
-    uint u = as_uint(f);
-    uint lsb = (u >> 16) & 1u;
-    return (ushort)((u + 0x7FFFu + lsb) >> 16);
+    return intel_convert_bfloat16_as_ushort(f);
 }
 // =========================================================================
 // 5d. Zero-SLM 64x64 XMX BF16 GEMM.

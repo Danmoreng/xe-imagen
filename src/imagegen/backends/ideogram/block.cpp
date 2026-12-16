@@ -106,10 +106,10 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
                        mod+3*d, h, h, next->at("attention_norm1.weight"), activation_codes, activation_scales);
         else if (norm_bridge && next)
             l0_.launch(norm_bridge, count, 1, 1, 256, 1, 1, down, dev.at("ffn_norm2.weight"),
-                       mod+3*d, h + offset*d, h + offset*d, next->at("attention_norm1.weight"),
-                       a + offset*d, int(prepared_mods));
+                       mod+3*d, h + size_t(offset)*d, h + size_t(offset)*d, next->at("attention_norm1.weight"),
+                       a + size_t(offset)*d, int(prepared_mods));
         else
-            rms(down, "ffn_norm2.weight", h + offset*d, h + offset*d, 3, count);
+            rms(down, "ffn_norm2.weight", h + size_t(offset)*d, h + size_t(offset)*d, 3, count);
     };
 
     // The fused projection writes one FFN activation matrix in the QKV
@@ -137,15 +137,15 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     constexpr int min_capacity = image_rows * 3 * hidden / (2 * ffn);
     static_assert(hidden <= ffn && min_capacity % 128 == 0);
     const int tile = n <= min_capacity ? min_capacity : ((n+255)/256)*128;
-    if (tile * 2 * m > std::max(n,image_rows) * 3 * d)
+    if (size_t(tile) * 2 * m > size_t(std::max(n,image_rows)) * 3 * d)
         throw std::logic_error("FFN exceeds the QKV arena");
     auto* gate = qkv;
-    auto* up = gate + tile*m;
+    auto* up = gate + size_t(tile)*m;
     for (int offset = 0; offset < n; offset += tile) {
         const int count = std::min(tile, n-offset);
-        gemm(a + offset*d, "feed_forward.w1.weight", gate, count, m, d);
-        gemm(a + offset*d, "feed_forward.w3.weight", up, count, m, d);
-        l0_.launch(swiglu, count*m/256, 1, 1, 256, 1, 1, gate, up);
+        gemm(a + size_t(offset)*d, "feed_forward.w1.weight", gate, count, m, d);
+        gemm(a + size_t(offset)*d, "feed_forward.w3.weight", up, count, m, d);
+        l0_.launch(swiglu, size_t(count)*m/256, 1, 1, 256, 1, 1, gate, up);
         gemm(gate, "feed_forward.w2.weight", up, count, d, m);
         finish(up, offset, count);
     }

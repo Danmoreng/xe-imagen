@@ -9,8 +9,7 @@
 
 inline float expand_bf(ushort b) { return as_float(((uint)b) << 16); }
 inline ushort bf(float f) {
-    const uint u = as_uint(f);
-    return (ushort)((u + 0x7fffu + ((u >> 16) & 1u)) >> 16);
+    return intel_convert_bfloat16_as_ushort(f);
 }
 inline float round_bf(float f) { return expand_bf(bf(f)); }
 
@@ -442,7 +441,7 @@ SG16 kernel void id46_velocity(
 kernel void id46_euler(global float* latent, global const float* velocity,
                       float sigma, float next_sigma, int count) {
     const int j = get_global_id(0);
-    if (j >= count) return;
+    if (j >= count || !(sigma > 0.0f)) return;
     const float z = latent[j];
     const float denoised = z + velocity[j] * sigma;
     latent[j] = z + ((z - denoised) / sigma) * (next_sigma - sigma);
@@ -502,7 +501,7 @@ static inline void vae_conv3(global const ushort* src, global const ushort* weig
         const int iy = (y << down) + tap/3 - 1 + down;
         if ((uint)iy >= (uint)(height << down)) continue;
         const int dx = tap%3;
-        const int base = (iy >> up) * ((width << down) >> up);
+        const long base = (long)(iy >> up) * ((width << down) >> up);
         global const ushort* line = src+(base + (down && dx==1))*channels;
         __attribute__((opencl_unroll_hint(1)))
         for (int i = 0; i < channels; i += 32) {
@@ -544,13 +543,13 @@ static inline void vae_conv3(global const ushort* src, global const ushort* weig
                 #pragma unroll
                 for (int r=0; r<8; ++r) {
                     const int px = x+8*m+r;
-                    if (px < width) out[(y*width+px)*3+lane] = bf(round_bf(sums[0][m][r])+b);
+                    if (px < width) out[((long)y*width+px)*3+lane] = bf(round_bf(sums[0][m][r])+b);
                 }
             }
         }
         return;
     }
-    const int pos = y*width*outputs;
+    const long pos = (long)y*width*outputs;
     #pragma unroll
     for (int n=0; n<(rgb ? 1 : 2); ++n) {
         const int c = col+n*16;
@@ -592,37 +591,58 @@ SG16 kernel void id46_spatial(global const ushort* src, global float2* partial, 
     const int c = get_global_id(0), part = get_group_id(1);
     const int col = c-get_sub_group_local_id();
     const int end = min(256,count-part*256);
-    float2 s = (float2)(0);
-    // Keep the original accumulation order. The 2D read supplies zeros
-    // for rows past the last pixel in a partial 16-row strip.
+    float sum = 0, m2 = 0;
+    // Merge 16-row tiles around their own means. Zero padding is not
+    // part of the final partial tile's population.
     for (int i=0; i<end; i+=16) {
         ushort tile[16];
         intel_sub_group_2d_block_read_16b_16r16x1c((global void*)src,channels*2,count,channels*2,
                                                    (int2)(col,part*256+i),tile);
+        const int n = min(16,end-i);
+        float block = 0.f;
+        #pragma unroll
+        for (int j=0; j<16; ++j) block += expand_bf(tile[j]);
+        const float mean = block / (float)n;
+        if (i) {
+            const float delta = mean - sum / (float)i;
+            m2 = fma(delta*delta, (float)(i*n)/(float)(i+n), m2);
+        }
         #pragma unroll
         for (int j=0; j<16; ++j) {
-            const float v = expand_bf(tile[j]);
-            s += (float2)(v,v*v);
+            const float d = j < n ? expand_bf(tile[j])-mean : 0.f;
+            m2 = fma(d,d,m2);
         }
+        sum += block;
     }
-    partial[part * channels + c] = s;
+    partial[part * channels + c] = (float2)(sum,m2);
 }
 
 SG16 kernel void id46_statistics(global const float2* partial, global float2* stats,
                                 int parts, int channels, int count) {
     int group = get_group_id(0), tid = get_local_id(0);
     int cg = channels / 32;
-    float2 s = (float2)(0);
+    float sum = 0.f;
     for (int i = tid; i < parts*cg; i += 256)
-        s += partial[(i/cg)*channels + group*cg + i%cg];
-    local float2 tmp[16];
-    s = (float2)(sub_group_reduce_add(s.x), sub_group_reduce_add(s.y));
-    if ((tid & 15) == 0) tmp[tid >> 4] = s;
+        sum += partial[(i/cg)*channels + group*cg + i%cg].x;
+    local float tmp[16];
+    sum = sub_group_reduce_add(sum);
+    if (!(tid&15)) tmp[tid >> 4] = sum;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    const float mean = sub_group_reduce_add(tmp[tid&15])/(float)(count*cg);
+    float m2 = 0.f;
+    for (int i = tid; i < parts*cg; i += 256) {
+        const float2 part = partial[(i/cg)*channels + group*cg + i%cg];
+        const float n = min(256,count - (i/cg)*256);
+        const float delta = part.x/n - mean;
+        m2 += fma(n,delta*delta,part.y);
+    }
+    m2 = sub_group_reduce_add(m2);
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (!(tid&15)) tmp[tid >> 4] = m2;
     barrier(CLK_LOCAL_MEM_FENCE);
     if (tid < 16) {
-        s = tmp[tid];
-        s = (float2)(sub_group_reduce_add(s.x), sub_group_reduce_add(s.y)) / (float)(count*cg);
-        if (!tid) stats[group] = (float2)(s.x, rsqrt(fmax(0.0f, s.y-s.x*s.x) + 1e-6f));
+        const float var = sub_group_reduce_add(tmp[tid]) / (float)(count*cg);
+        if (!tid) stats[group] = (float2)(mean, rsqrt(var + 1e-6f));
     }
 }
 
@@ -646,8 +666,8 @@ SG16 kernel void id46_group_norm8(global const ushort* src, global ushort* dst, 
 }
 
 kernel void id46_bias(global ushort* dst, global const ushort* bias,
-                      global const ushort* skip, int channels, int add, int count) {
-    int i = get_global_id(0);
+                      global const ushort* skip, int channels, int add, uint count) {
+    size_t i = get_global_id(0);
     if (i >= count) return;
     float x = round_bf(expand_bf(dst[i]) + expand_bf(bias[i%channels]));
     dst[i] = bf(add ? x + expand_bf(skip[i]) : x);
@@ -981,13 +1001,14 @@ SG16 kernel void id46_magic_merge(global const float* partial, global float* out
     mx = sub_group_reduce_max(mx);
     float denom = 0.0f, result[8] = {0};
     for (int s = 0; s < splits; ++s) {
+        if (!(partial[s*144+129] > 0.0f)) continue;
         const float scale = exp(partial[s*144+128]-mx);
         denom = fma(scale,partial[s*144+129],denom);
         #pragma unroll
         for (int i = 0; i < 8; ++i) result[i] = fma(scale,partial[s*144+i*16+lane],result[i]);
     }
     #pragma unroll
-    for (int i = 0; i < 8; ++i) out[head*128+i*16+lane] = result[i]/denom;
+    for (int i = 0; i < 8; ++i) out[head*128+i*16+lane] = denom > 0.0f ? result[i]/denom : 0.0f;
 }
 
 #undef ENC_WIDTH
@@ -1898,8 +1919,8 @@ SG16 kernel void id46_attention_qkv(
         // is the difference of the rounded pair and its first term.
         float8 p = native_exp2((a-maximum)*1.4426950408889634f)*cap + carry;
         float8 z = native_exp2((b-maximum)*1.4426950408889634f)*cap;
-        ushort8 lo = convert_ushort8_rte(p);
-        ushort8 total = convert_ushort8_rte(p+z);
+        ushort8 lo = convert_ushort8_sat_rte(fmax(p, 0.0f));
+        ushort8 total = convert_ushort8_sat_rte(fmax(p+z, 0.0f));
         ushort8 hi = total-lo;
         carry = (p+z)-convert_float8(total);
         sum += convert_float8(total);
@@ -2273,9 +2294,9 @@ kernel void id46_gu_w8(
         const id46_ushort64 x1 = W8_LDX(kb, rm0 + 32);
         // Start x0 DPAS immediately while x1 finishes arriving; hide bb0/bb1 loads behind x1 DPAS.
         W8_GRP(x0, 0, ba0, ba1, c0, c1, c2, c3, d0, d1, d2, d3);
-        const int8 bb0 = W8_LDB(wt0, kb + 1), bb1 = W8_LDB(wt1, kb + 1);
+        const int8 bb0 = W8_LDB(wt0, min(kb + 1, kb_tot - 1)), bb1 = W8_LDB(wt1, min(kb + 1, kb_tot - 1));
         W8_GRP(x1, 0, ba0, ba1, c4, c5, c6, c7, d4, d5, d6, d7);
-        const int kn = min(kb + 2, kb_tot - 2);   // stay inside this column block's W on the last step
+        const int kn = min(kb + 2, kb_tot - 1);   // stay inside this column block's W on the last step
         ba0 = W8_LDB(wt0, kn); ba1 = W8_LDB(wt1, kn);
         W8_GRP(x0, 4, bb0, bb1, c0, c1, c2, c3, d0, d1, d2, d3);
         W8_GRP(x1, 4, bb0, bb1, c4, c5, c6, c7, d4, d5, d6, d7);
@@ -2527,20 +2548,28 @@ SG16 kernel void id46_xmx_rms(global const float* residual, global const ushort*
 // The text span uses its own modulation, even inside joint attention.
 static inline void flux3_norm_stats(global const ushort* x, local float* a, local float* b) {
     const int row = get_group_id(0), tid = get_local_id(0);
-    float sum = 0, sq = 0;
-    for (int j = tid; j < 3072; j += 256) {
-        float v = expand_bf(x[row*3072+j]);
-        sum += v;
-        sq = fma(v,v,sq);
+    float values[12], sum = 0.f;
+    #pragma unroll
+    for (int j = 0; j < 12; ++j) {
+        values[j] = expand_bf(x[row*3072 + tid + j*256]);
+        sum += values[j];
     }
     sum = sub_group_reduce_add(sum);
+    if (!(tid&15)) a[tid/16] = sum;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    const float mean = sub_group_reduce_add(a[tid&15])/3072.f;
+    float sq = 0.f;
+    #pragma unroll
+    for (int j = 0; j < 12; ++j) {
+        const float delta = values[j] - mean;
+        sq = fma(delta,delta,sq);
+    }
     sq = sub_group_reduce_add(sq);
-    if (!(tid&15)) { a[tid/16]=sum; b[tid/16]=sq; }
+    if (!(tid&15)) b[tid/16] = sq;
     barrier(CLK_LOCAL_MEM_FENCE);
     if (tid<16) {
-        float mean = sub_group_reduce_add(a[tid])/3072.f;
-        float var = sub_group_reduce_add(b[tid])/3072.f - mean*mean;
-        if (!tid) { a[0]=mean; b[0]=rsqrt(fmax(0.f,var)+1.e-6f); }
+        const float var = sub_group_reduce_add(b[tid])/3072.f;
+        if (!tid) { a[0]=mean; b[0]=rsqrt(var+1.e-6f); }
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 }
@@ -2592,20 +2621,24 @@ SG16 kernel void flux3_update_quant(global ushort* x, global const ushort* attn,
     #pragma unroll
     for (int j = 0; j < 6; ++j)
         tile[j*256+tid] = as_uint((ushort2)(state[2*j],state[2*j+1]));
-    float sum = 0, sq = 0;
+    float sum = 0.f;
     #pragma unroll
-    for (int j = 0; j < 12; ++j) {
-        const float v = expand_bf(state[j]);
-        sum += v;
-        sq = fma(v,v,sq);
-    }
+    for (int j = 0; j < 12; ++j) sum += expand_bf(state[j]);
     sum = sub_group_reduce_add(sum);
-    sq = sub_group_reduce_add(sq);
-    if (!lane) { a[sg] = sum; b[sg] = sq; }
+    if (!lane) a[sg] = sum;
     barrier(CLK_LOCAL_MEM_FENCE);
     const float mean = sub_group_reduce_add(a[lane])/3072.f;
-    const float var = sub_group_reduce_add(b[lane])/3072.f - mean*mean;
-    const float inv = rsqrt(fmax(0.f,var)+1.e-6f);
+    float sq = 0.f;
+    #pragma unroll
+    for (int j = 0; j < 12; ++j) {
+        const float delta = expand_bf(state[j]) - mean;
+        sq = fma(delta,delta,sq);
+    }
+    sq = sub_group_reduce_add(sq);
+    if (!lane) b[sg] = sq;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    const float var = sub_group_reduce_add(b[lane])/3072.f;
+    const float inv = rsqrt(var+1.e-6f);
     float h[16], peak = 0.f;
     if (sg < 12) {
         const int start = sg*256;

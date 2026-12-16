@@ -172,12 +172,12 @@ struct Predict {
              bool staged = false) {
         auto& l0_ = gpu.l0_;
         gpu.rows = prefix + patches;
-        l0_.d2d(gpu.h, cond.caption, prefix*hidden*2);
+        l0_.d2d(gpu.h, cond.caption, size_t(prefix)*hidden*2);
         l0_.launch(embed, 72,(patches+31)/32,1, 64,1,1, latent, weights.in_w, weights.in_b,
                    weights.image_role, weights.ref_role, gpu.h, prefix, patches);
         bool reuse = middle == Middle::reuse;
         auto block = [&](int j, bool prepared, bool bridge) {
-            gpu.block(weights.blocks[j], gpu.h, cond.mods+(i*layers+j)*4*hidden, rope,
+            gpu.block(weights.blocks[j], gpu.h, cond.mods+(size_t(i)*layers+j)*4*hidden, rope,
                       prepared, bridge ? &weights.blocks[j+1] : nullptr, staged);
             ++blocks_run;
         };
@@ -206,7 +206,7 @@ struct Predict {
         }
         // A hit bypasses the FFN that normally prepares the final QKV input.
         block(layers-1, !reuse, false);
-        l0_.launch(finish, patches,1,1, 256,1,1, gpu.h, cond.last+i*hidden, gpu.a, prefix);
+        l0_.launch(finish, patches,1,1, 256,1,1, gpu.h, cond.last+size_t(i)*hidden, gpu.a, prefix);
         l0_.launch(velocity, 2,(patches+31)/32,1, 64,1,1, gpu.a, weights.out_w, weights.out_b, v, patches);
     }
     void advance(int count, void* latent, void* v, float sigma, float next) {

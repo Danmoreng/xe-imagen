@@ -30,7 +30,7 @@ static int run_block(BlockFixture& f, const std::string& dir, int repeats, bool 
             const auto* src = reinterpret_cast<const uint16_t*>(t.data);
             std::vector<uint16_t> panel(t.nbytes / 2);
             for (int r = 0; r < rows; ++r)
-                for (int c = 0; c < k; ++c) panel[packed_offset(r,c,k)] = src[r*k+c];
+                for (int c = 0; c < k; ++c) panel[packed_offset(r,c,k)] = src[size_t(r)*k+c];
             L0Runtime::DmaUnwindGuard guard(l0_);
             dev[name] = l0_.alloc_device(t.nbytes);
             l0_.h2d(dev[name], panel.data(), t.nbytes);

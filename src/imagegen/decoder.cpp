@@ -115,14 +115,18 @@ void Decoder::conv(const std::string& name, Word* x, Word* y, Grid grid, int in,
             const int work = in == 3 ? count : count*k/8;
             l0_.launch(columns, (work+255)/256,1,1, 256,1,1, x,tile,start,grid.w,grid.h,in,mode,count);
             src = tile;
-        } else src += start*in;
-        gpu.gemm(src, w, y + start*out, count, out, k);
+        } else src += size_t(start)*in;
+        gpu.gemm(src, w, y + size_t(start)*out, count, out, k);
     }
-    l0_.launch(bias, (n*out+255)/256,1,1, 256,1,1, y,offset,residual ? residual : y,out,
-               int(residual != nullptr),n*out);
+    const auto elements = size_t(n)*out;
+    if (elements > UINT32_MAX) throw std::overflow_error("VAE bias element count");
+    l0_.launch(bias, (elements+255)/256,1,1, 256,1,1, y,offset,residual ? residual : y,out,
+               int(residual != nullptr),uint32_t(elements));
 }
 
 void Decoder::norm(const std::string& name, Word* src, Word* dst, Grid grid, int channels, int silu) {
+    if (channels != 128 && channels != 256 && channels != 512)
+        throw std::invalid_argument("Unsupported VAE group norm channel count");
     auto* gain = weight(name+".weight", {channels});
     auto* offset = weight(name+".bias", {channels});
     const int n = grid.size(), parts = (n+255)/256;

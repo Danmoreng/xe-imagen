@@ -99,9 +99,9 @@ static inline __attribute__((always_inline)) void w8a8_project(
         const q4t_ushort64 x1 = W8_LDX(kb, rm0 + 32);
         // Start x0 DPAS immediately while x1 finishes arriving; hide bb0/bb1 loads behind x1 DPAS.
         W8_GRP(x0, 0, ba0, ba1, c0, c1, c2, c3, d0, d1, d2, d3);
-        const int8 bb0 = W8_LDB(wt0, kb + 1), bb1 = W8_LDB(wt1, kb + 1);
+        const int8 bb0 = W8_LDB(wt0, min(kb + 1, kb_tot - 1)), bb1 = W8_LDB(wt1, min(kb + 1, kb_tot - 1));
         W8_GRP(x1, 0, ba0, ba1, c4, c5, c6, c7, d4, d5, d6, d7);
-        const int kn = min(kb + 2, kb_tot - 2);   // stay inside this column block's W on the last step
+        const int kn = min(kb + 2, kb_tot - 1);   // stay inside this column block's W on the last step
         ba0 = W8_LDB(wt0, kn); ba1 = W8_LDB(wt1, kn);
         W8_GRP(x0, 4, bb0, bb1, c0, c1, c2, c3, d0, d1, d2, d3);
         W8_GRP(x1, 4, bb0, bb1, c4, c5, c6, c7, d4, d5, d6, d7);

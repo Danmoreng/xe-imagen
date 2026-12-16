@@ -10,9 +10,7 @@ inline float bf16_to_f32(ushort b) {
     return as_float(((uint)b) << 16);
 }
 inline ushort f32_to_bf16(float f) {
-    uint u = as_uint(f);
-    uint lsb = (u >> 16) & 1u;
-    return (ushort)((u + 0x7FFFu + lsb) >> 16);
+    return intel_convert_bfloat16_as_ushort(f);
 }
 inline float vis_gelu_tanh(float x) {
     float inner = 0.7978845608028654f * x * fma(0.044715f * x, x, 1.0f);
@@ -268,6 +266,13 @@ kernel void vis_rope_2d_bf16(
     int p   = (int)get_group_id(1); // 0..N-1
     int lid = (int)get_local_id(0); // 0..63
     if (p >= N) return;
+    // The value plane is transposed. Cover the unused 24 channels and
+    // the final partial 32-row tile without a separate buffer clear.
+    const long v_head = (long)h * 96 * padded_n;
+    if (lid >= 36 && lid < 60)
+        v_out[v_head + (long)(lid + 36) * padded_n + p] = 0;
+    for (int i = p * 64 + lid; i < (padded_n-N)*96; i += N*64)
+        v_out[v_head + (long)(i % 96) * padded_n + N + i / 96] = 0;
     const long dst_off = ((long)h * N + p) * 96;
     if (lid >= 36) {
         if (lid < 60) {
@@ -306,7 +311,6 @@ kernel void vis_rope_2d_bf16(
     q_out[dst_off + lid + 36] = f32_to_bf16(fma(q1, cs,  q0 * sn));
     k_out[dst_off + lid]      = f32_to_bf16(fma(k0, cs, -k1 * sn));
     k_out[dst_off + lid + 36] = f32_to_bf16(fma(k1, cs,  k0 * sn));
-    const long v_head = (long)h * 96 * padded_n;
     v_out[v_head + (long)lid * padded_n + p] = vs[lid];
     v_out[v_head + (long)(lid + 36) * padded_n + p] = vs[lid + 36];
 }

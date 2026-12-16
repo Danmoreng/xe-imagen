@@ -20,6 +20,8 @@ struct Network final : ResidentModel {
     static constexpr int residual_begin = 12, residual_length = 3;
     enum class ResidualAction { none, first, second, predict };
     static constexpr size_t frame = size_t(side) * side * 128;
+    // OpenCL element offsets within one frame use signed 32-bit indices.
+    static_assert(frame <= INT32_MAX);
     static_assert(frame >= (side / 16) * (side / 16) * hidden * 4);
     static_assert(frame * sizeof(Word) >= size_t(max_text) * 4096 * sizeof(float));
     ze_kernel_handle_t quant = nullptr, prefill = nullptr;

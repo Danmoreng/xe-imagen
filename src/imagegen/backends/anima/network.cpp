@@ -5,6 +5,12 @@
 #include "host_util.hpp"
 
 namespace xe2::imagegen::anima {
+static int quant_threads(int k) {
+    const int panel = k <= 3072 ? 256 : 512;
+    check(k >= 256 && k <= 9216 && k % panel == 0, "Invalid H256 quantization width");
+    return (k / panel) * 16;
+}
+
 void Network::upload(void* dst, const void* src, size_t bytes) {
     L0Runtime::DmaUnwindGuard guard(rt);
     rt.h2d(dst, src, bytes);
@@ -62,7 +68,7 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
                     auto* ws = static_cast<float*>(rt.alloc_device(cols * sizeof(float)));
                     auto* src = head ? dst : x;
                     gpu.upload(store, t, src);
-                    rt.launch(quant, cols, 1, 1, k == hidden ? 128 : 256, 1, 1, src, head ? wi : codes, ws, k);
+                    rt.launch(quant, cols, 1, 1, quant_threads(k), 1, 1, src, head ? wi : codes, ws, k);
                     if (!head) {
                         rt.launch(kernel("an_pack"), k / 256, cols / 16, 1, 256, 1, 1, x, dst, cols, k);
                         rt.launch(pack, k / 256, cols / 16, 1, 128, 1, 1, codes, wi, k);
@@ -162,7 +168,7 @@ void Network::linear(const std::string& name, Word* in, Word* out, int rows, int
     if (param.layout == Layout::packed) {
         check(!bias && (span || parts == 1), "Unsupported packed projection");
         if (param.i8 && use_int8) {
-            rt.launch(quant, rows, 1, 1, k == hidden ? 128 : 256, 1, 1, in, codes, scales, k);
+            rt.launch(quant, rows, 1, 1, quant_threads(k), 1, 1, in, codes, scales, k);
             projection::w8a8(rt, activate ? expand_int8 : prefill, codes, scales, param.i8, param.scale,
                              out, rows, n, k, activate ? gelu : nullptr);
             return;
@@ -192,8 +198,10 @@ void Network::linear(const std::string& name, Word* in, Word* out, int rows, int
     else
         rt.launch(kernel("an_project"), n / 16, (rows + 7) / 8, 1, 16, 1, 1, in, weights, offset, out, rows, n, k,
                   parts, stride, tiles, span);
-    if (activate)
-        rt.launch(kernel("an_gelu"), rows * n / 1024, 1, 1, 256, 1, 1, out, gelu);
+    if (activate) {
+        check((size_t(rows) * n) % 1024 == 0, "Invalid Anima GELU tile");
+        rt.launch(kernel("an_gelu"), size_t(rows) * n / 1024, 1, 1, 256, 1, 1, out, gelu);
+    }
 }
 void Network::norm(Word* in, Word* out, Word* gain, int rows, int width, int mode) {
     if (mode == 0)
@@ -231,7 +239,7 @@ void Network::project_heads(const std::string& path, Word* input, int rows, int 
     constexpr int max_rows = (side / 16) * (side / 16);
     static_assert(3 * ((max_rows + 63) / 64) * 64 * hidden <= 4 * max_rows * hidden);
     if (use_int8)
-        rt.launch(quant, rows, 1, 1, 128, 1, 1, input, codes, scales, hidden);
+        rt.launch(quant, rows, 1, 1, quant_threads(hidden), 1, 1, input, codes, scales, hidden);
     auto project = [&](const char* name, int part, Word* gain) {
         const auto& p = parameters.at(path + name);
         check(p.layout == Layout::head && p.shape == Shape{hidden, hidden}, "Invalid Anima head projection");
@@ -440,6 +448,7 @@ void Network::velocity(int w, int h, float sigma, std::span<const float> input, 
     linear("x_embedder.proj.1", a, x, n, 64, hidden);
     auto* entry = time_parameters(sigma);
     Word* mod = nullptr;
+    static_assert(hidden > 0 && hidden <= 2048 && hidden % 512 == 0);
     auto normalize = [&](int index, bool residual) {
         auto* previous = mod;
         mod = entry + index * time_stride;
