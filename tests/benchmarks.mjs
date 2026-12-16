@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { energyMonitor } from '../benchmarks/drm.mjs'
 import { graph, stats } from '../benchmarks/run_comfy.mjs'
 const read = file=>JSON.parse(readFileSync(new URL(file,import.meta.url)))
 assert.deepEqual(stats([4,1,2,5,3]),{n:5,min:1,p25:2,median:3,p75:4,max:5,iqr:2})
@@ -20,3 +23,24 @@ const {text,edits}=read('../benchmarks/holdout.json')
 assert(text.length>=10 && edits.length>=5)
 assert.equal(new Set([...text,...edits].map(j=>j.seed)).size,text.length+edits.length)
 assert(text.some(j=>j.ocr && j.prompt.includes(j.ocr)))
+
+const root=mkdtempSync(join(tmpdir(),'xe-drm-'))
+try {
+  mkdirSync(join(root,'card0','device'),{recursive:true})
+  const device='[0] Intel | pci=0x1234 | support=experimental (test)'
+  function add(name) {
+    const dir=join(root,name,'device')
+    const hw=join(dir,'hwmon','hwmon1')
+    mkdirSync(hw,{recursive:true})
+    writeFileSync(join(dir,'vendor'),'0x8086')
+    writeFileSync(join(dir,'device'),'0x1234')
+    writeFileSync(join(hw,'energy2_label'),'card')
+    return join(hw,'energy2_input')
+  }
+  const counter=add('card1')
+  assert.equal(energyMonitor(device,root),counter)
+  add('card2')
+  assert.throws(()=>energyMonitor(device,root),/one DRM card/)
+} finally {
+  rmSync(root,{recursive:true,force:true})
+}

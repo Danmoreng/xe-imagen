@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Measure Studio from submission through retrieval of the complete PNG.
 import assert from 'node:assert/strict'
+import {energyMonitor} from './drm.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -14,14 +15,8 @@ const read = p => readFileSync(p,'utf8').trim()
 const cases=JSON.parse(read(new URL('../tests/fixtures/b70.json',import.meta.url))).cases
 const stepsFor = model => cases.find(c=>c.job.model===model).job.steps
 const materials=['brass','porcelain','wooden','glass','silver','ceramic']
-const cards = readdirSync('/sys/class/drm').filter(x=>/^card\d+$/.test(x) &&
-  read('/sys/class/drm/'+x+'/device/device')==='0xe223')
-assert.equal(cards.length,1,'expected one Arc Pro B70')
-const dir = '/sys/class/drm/'+cards[0]+'/device/hwmon'
-const hw = join(dir,readdirSync(dir)[0])
-const label = readdirSync(hw).find(n=>/^energy\d+_label$/.test(n) && read(join(hw,n))==='card')
-assert(label,'missing board energy counter')
-const counter = join(hw,label.replace('_label','_input'))
+const device=execFileSync(join(build,'xe-imagen'),['devices'],{encoding:'utf8'}).split('\n')[0]
+const counter = energyMonitor(device)
 function meter() {
   const sample = () => ({energy:Number(read(counter)),time:performance.now()})
   const start = sample()
@@ -55,7 +50,7 @@ execFileSync(join(build,'test_imagegen_fault_gpu'),[resolve(import.meta.dirname,
 const recovery=JSON.parse(read(join(fault,'recovery.json')))
 assert.equal(recovery.jobs,50)
 assert.equal(recovery.before_bytes,recovery.after_bytes)
-const report = {recovery,drift_bytes:recovery.after_bytes-recovery.before_bytes,
+const report = {device:device.trim(),recovery,drift_bytes:recovery.after_bytes-recovery.before_bytes,
   energy_source:counter,interval_ms:100,samples:[]}
 const server = spawn(join(build,'xe-imagen'),['serve','--manifest',manifest,'--port','0','--isolate'],
   {cwd:output,stdio:['ignore','pipe','inherit']})
