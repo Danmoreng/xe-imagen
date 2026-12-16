@@ -83,15 +83,13 @@ struct FluxState final : ResidentModel, Flux3Kernels, Flux3Arena {
     // mix in the current image. Reusing K/V is therefore approximate.
     struct ReferenceCache {
         L0Runtime &rt;
-        std::array<Word *, 28> kv{};
-        size_t layer_bytes = 0;
+        std::array<DeviceBuffer, 28> kv;
         size_t interval = 0, anchor = 0;
         // At the default step count, keep the outside joint blocks live
         // and cache the net BF16 change across the interior instead of its K/V.
-        Word *delta = nullptr, *previous = nullptr;
+        DeviceBuffer delta, previous;
         size_t latest_step = 0, prior_step = 0;
         size_t allocated = 0;
-        size_t delta_bytes = 0;
         int hits = 0, residual_hits = 0, predictions = 0;
 
         explicit ReferenceCache(L0Runtime &rt) : rt(rt) {}
@@ -99,19 +97,10 @@ struct FluxState final : ResidentModel, Flux3Kernels, Flux3Arena {
         ReferenceCache &operator=(const ReferenceCache &) = delete;
         size_t bytes() const { return allocated; }
         void release() {
-            if (previous) rt.free_device(previous, delta_bytes);
-            previous = nullptr;
-            if (delta) rt.free_device(delta, delta_bytes);
-            delta = nullptr;
-            for (auto &p : kv) {
-                if (p) rt.free_device(p, layer_bytes);
-                p = nullptr;
-            }
-        }
-        ~ReferenceCache() {
-            // Cancellation can leave a persistent session alive. If the
-            // device itself failed, the runtime still owns its allocations.
-            try { release(); } catch (...) {}
+            // If one reset throws, the remaining owners still unwind independently.
+            previous.reset();
+            delta.reset();
+            for (auto& buffer : kv) buffer.reset();
         }
         void prepare(int rows, int nr, int nt, size_t steps, uint64_t limit, size_t references) {
             // Moving the caption behind the reference must be a disjoint copy.
@@ -127,14 +116,12 @@ struct FluxState final : ResidentModel, Flux3Kernels, Flux3Arena {
             const auto used = rt.alloc_device_bytes_.load();
             if (used + required > limit) return;
             allocated = required;
-            layer_bytes = layer;
             if (interior) {
-                delta_bytes = extra;
-                delta = static_cast<Word *>(rt.alloc_device(extra));
+                delta = DeviceBuffer(rt, extra);
                 // Keep the original one-buffer schedule if the second
                 // residual would encroach on the decoder reserve.
                 if (used + required + extra <= limit) {
-                    previous = static_cast<Word *>(rt.alloc_device(extra));
+                    previous = DeviceBuffer(rt, extra);
                     allocated += extra;
                 }
             }
@@ -143,13 +130,13 @@ struct FluxState final : ResidentModel, Flux3Kernels, Flux3Arena {
             interval = multi ? 3 : std::min<size_t>(4, (steps + 3) / 4);
             for (size_t i = 0; i < kv.size(); ++i)
                 if (!interior || !i || i + 1 == kv.size())
-                    kv[i] = static_cast<Word *>(rt.alloc_device(layer));
+                    kv[i] = DeviceBuffer(rt, layer);
         }
         // Rotate buffers before a refresh. The first stored residual is
         // from evaluation 1 (zero-based). Never extrapolate from initial noise.
         void refresh(size_t step) {
-            if (!previous) return;
-            std::swap(delta, previous);
+            if (!previous.get()) return;
+            delta.swap(previous);
             prior_step = latest_step;
             latest_step = step;
         }
@@ -161,14 +148,14 @@ struct FluxState final : ResidentModel, Flux3Kernels, Flux3Arena {
         bool reuse(size_t i, size_t count) const {
             // Always evaluate both ends and the first change in timestep.
             if (!interval || i + 1 >= count) return false;
-            if (previous) {
+            if (previous.get()) {
                 // At 16 evaluations, pairs also refresh at 2 and 4 before
                 // entering a three-step cadence. One image uses strides of five.
                 if (anchor == 2) return i == 3 || (i >= 5 && i % 3 != 0);
                 return i > 1 && i % 5 != 0;
             }
             if (i <= anchor) return false;
-            if (delta) {
+            if (delta.get()) {
                 // Paired inputs get four initial evaluations. For one image,
                 // center the three interior refreshes on the quarter points.
                 if (anchor == 2) return i >= 4 && (i - anchor) % interval != 0;

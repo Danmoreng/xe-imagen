@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "models.hpp"
+#include "encoder_layout.hpp"
 #include <algorithm>
 #include <cstdint>
 
@@ -37,7 +38,7 @@ struct FluxMemory {
         return rows * per_row + other + 16384ULL * 9 * 512 * 2 + 32 * 8 + 65536 * 2;
     }
     static constexpr uint64_t encoder_scratch(uint64_t tokens) {
-        const auto bytes = ((tokens + 79) / 80 * 80) * (2 * 4096 + 2 * 1024 + 2 * 9728) * 4;
+        const auto bytes = EncoderLayout((tokens + 79) / 80 * 80, 9728).elements * sizeof(float);
         return bytes > uint64_t(rows) * d * 2 ? bytes : 0;
     }
 };

@@ -3,10 +3,19 @@
 #include "host_util.hpp"
 #include "sha256.hpp"
 #include "imagegen/compute.hpp"
+#include "imagegen/encoder_layout.hpp"
 #include <bit>
 #include <cassert>
 
 int main() {
+    for (size_t tokens : {1, 80, 160, 2000, 2048}) {
+        for (size_t inner : {9728, 12288}) {
+            const xe2::imagegen::EncoderLayout a(tokens, inner);
+            assert(a.q == tokens * 4096 && a.k - a.q == tokens * 4096);
+            assert(a.v - a.k == tokens * 1024 && a.gate - a.v == tokens * 1024);
+            assert(a.up - a.gate == tokens * inner && a.elements - a.up == tokens * inner);
+        }
+    }
     constexpr auto knob = "XE_TEST_KNOB";
     unsetenv(knob);
     assert(xe2::env_flag(knob,true));

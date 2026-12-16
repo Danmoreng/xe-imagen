@@ -347,20 +347,20 @@ void FluxState::evaluate(size_t step, const ReferenceCache *refs, bool reuse) {
     rt.d2d(x + (rows + active) * d, text, nt * d * 2);
     project(joint_img, vec, mods, 1);
     project(joint_txt, vec + d, mods + 3 * d, 1);
-    auto *delta = refs ? refs->delta : nullptr;
+    auto *delta = refs ? refs->delta.get<Word>() : nullptr;
     bool ready = false;
     auto joint = [&](size_t i) {
         // A residual prediction modifies x between the two live blocks.
         // Never reuse quantized inputs across that boundary.
         const Block *next = !(delta && reuse) && i + 1 < joint_blocks.size() ? &joint_blocks[i + 1] : nullptr;
         ready = block(joint_blocks[i], x, rows + active + nt, rows, mods, mods + 3 * d, rope, active,
-                      refs ? refs->kv[i] : nullptr, reuse, i + 1 == joint_blocks.size(), ready, next);
+                      refs ? refs->kv[i].get<Word>() : nullptr, reuse, i + 1 == joint_blocks.size(), ready, next);
     };
     joint(0);
     if (delta && reuse) {
         // On a hit the image and caption already occupy consecutive rows.
         if (const float scale = refs->trend(step))
-            rt.launch(predict_residual, (rows + nt) * d / 256, 1, 1, 256, 1, 1, x, delta, refs->previous, scale);
+            rt.launch(predict_residual, (rows + nt) * d / 256, 1, 1, 256, 1, 1, x, delta, refs->previous.get<Word>(), scale);
         else
             rt.launch(middle_residual, (rows + nt) * d / 256, 1, 1, 256, 1, 1, x, delta, 1);
     } else {
@@ -395,12 +395,12 @@ void FluxState::run_euler(const SamplingPlan &plan, std::span<float> z, size_t c
         const bool hit = refs.reuse(i, steps);
         // Seed the trend on step 1 even if step 2 is another refresh.
         const bool save = !hit && i + 1 < count &&
-                          (refs.reuse(i + 1, steps) || (refs.previous && i == 1));
+                          (refs.reuse(i + 1, steps) || (refs.previous.get() && i == 1));
         if (save) refs.refresh(i);
         evaluate(i, hit || save ? &refs : nullptr, hit);
         refs.predictions += hit && refs.prior_step;
         refs.hits += hit;
-        refs.residual_hits += hit && refs.delta;
+        refs.residual_hits += hit && refs.delta.get();
         rt.launch(euler, rows, 1, 1, 128, 1, 1, trajectory, input, plan.sigmas[i], plan.sigmas[i + 1]);
         rt.sync();
         times.push_back(elapsed_ms(start));

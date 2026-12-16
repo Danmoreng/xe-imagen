@@ -303,8 +303,7 @@ public:
         }
     }
     void release() {
-        rt.free_device(base, capacity);
-        base = nullptr;
+        rt.free_device(std::exchange(base, nullptr), capacity);
     }
     template<class T = uint16_t>
     T* take(size_t elements) {

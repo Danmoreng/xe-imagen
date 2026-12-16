@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Linux-only integration test. The linker wrappers are absent from the CLI.
 #include "imagegen/device.hpp"
+#include "imagegen/backends/flux3/state.hpp"
 #include "imagegen/magic.hpp"
 #include "imagegen/progress.hpp"
 #include <cassert>
@@ -170,7 +171,19 @@ static void runtime_checks(const std::string& kernels, const fs::path& root) {
         assert(!buffer.get() && !buffer.size() && !fail_free);
     }
     assert(live.contains(deferred) && !rt.dma_fault_poisoned_);
-    // Only runtime teardown may retry the tracked allocation.
+    // A failed release must not strand the other reference-cache buffers.
+    const auto before = bytes();
+    void* failed_cache;
+    {
+        FluxState::ReferenceCache refs(rt);
+        refs.prepare(16, 16, 16, 16, UINT64_MAX, 1);
+        assert(refs.previous.get() && refs.delta.get() && refs.kv.front().get() && refs.kv.back().get());
+        failed_cache = fail_free = refs.previous.get();
+        try { refs.release(); assert(false); } catch (const std::runtime_error&) {}
+        assert(!refs.previous.get() && !fail_free);
+    }
+    assert(live.contains(failed_cache) && bytes() == before + live.at(failed_cache));
+    // Only runtime teardown may retry the tracked allocations.
 }
 
 static void magic_checks(const fs::path& manifest, const std::string& kernels, const fs::path& root) {

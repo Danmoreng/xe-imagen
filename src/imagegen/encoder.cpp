@@ -3,12 +3,13 @@
 
 #include "convrot.hpp"
 #include "encoder.hpp"
+#include "encoder_layout.hpp"
 #include <string_view>
 
 namespace xe2::imagegen {
 namespace {
 
-constexpr int kv = 1024;
+constexpr int kv = EncoderLayout::kv;
 constexpr int vocab = 151936;
 
 const TensorView& required(const SafetensorsStore& source, const std::string& key,
@@ -63,7 +64,8 @@ struct Qwen3VL8B {
 template<class Tower>
 static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, const SafetensorsStore& encoder, std::span<const int64_t> ids,
                           const Weights* cache, std::string_view mode) {
-    constexpr int width = Tower::width, inner = Tower::inner, query = 4096;
+    constexpr int width = Tower::width, inner = Tower::inner, query = EncoderLayout::query;
+    static_assert(width <= query);
     constexpr auto taps_for_model = Tower::taps;
     const std::string prefix_root = Tower::prefix;
     check_text_rows(ids.size());
@@ -112,12 +114,14 @@ static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, co
 
     // The denoiser's three arenas are idle. Stream one matrix at a time
     // through qkv unless the full language tower fits in cache. Keep the FP32 residual in h and the activations in a.
-    const size_t state = tokens * width, max_codes = inner * width;
+    const size_t state = size_t(tokens) * width, max_codes = size_t(inner) * width;
+    const auto groups = uint32_t(state / 256); // At most 2048 tokens of width <= 4096.
     const size_t section = arena.a_storage.size();
     if (max_codes + (inner + tokens*128)*sizeof(float) + width*2 > arena.qkv_storage.size() ||
         state*sizeof(float) > arena.h_storage.size() || state*sizeof(uint16_t) > section)
         throw std::invalid_argument("Qwen3-VL scratch capacity exceeded");
-    const size_t scratch = size_t(tokens)*(2*query + 2*kv + 2*inner)*sizeof(float);
+    const EncoderLayout layout(tokens, inner);
+    const size_t scratch = layout.elements * sizeof(float);
     auto* codes = reinterpret_cast<int8_t*>(arena.qkv);
     auto* scales = reinterpret_cast<float*>(codes + max_codes);
     auto* angles = scales + inner;
@@ -125,11 +129,11 @@ static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, co
     auto* h = reinterpret_cast<float*>(arena.h);
     DeviceBuffer workspace(l0_, scratch > section ? scratch : 0);
     auto* x = workspace.get() ? workspace.get<float>() : reinterpret_cast<float*>(arena.a);
-    auto* q = x + state;
-    auto* k = q + tokens*query;
-    auto* v = k + tokens*kv;
-    auto* gate = v + tokens*kv;
-    auto* up = gate + tokens*inner;
+    auto* q = x + layout.q;
+    auto* k = x + layout.k;
+    auto* v = x + layout.v;
+    auto* gate = x + layout.gate;
+    auto* up = x + layout.up;
 
     const auto embedding = matrix(encoder, prefix_root+"embed_tokens", vocab, width);
     std::vector<std::uint8_t> selected(state);
@@ -153,7 +157,7 @@ static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, co
     l0_.sync();
     gpu.transferred += selected.size() + factors.size()*4 + table.size()*4;
     l0_.launch(convert, width/256,tokens,1, 16,1,1, codes, scales, arena.a, width);
-    l0_.launch(init, state/256,1,1, 256,1,1, arena.a, h);
+    l0_.launch(init, groups,1,1, 256,1,1, arena.a, h);
 
     auto staged = [&](const std::string& name, const TensorView& t, void* scratch) {
         if (cache) {
@@ -172,7 +176,7 @@ static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, co
     auto pre_norm = [&](const std::string& key) {
         auto* scale = norm_weight(key, width);
         l0_.launch(rms, tokens,1,1, 256,1,1, h, scale, x);
-        l0_.launch(rotate, state/256,1,1, 16,1,1, x);
+        l0_.launch(rotate, groups,1,1, 16,1,1, x);
     };
     // x H256 is shared by Q/K/V and by gate/up. Restore each output
     // scale once after the complete dot product.

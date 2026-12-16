@@ -3,6 +3,7 @@
 // Modified for the standalone XE Imagen runtime.
 // Checkpoint-free differential checks for the image engine's Xe2 kernels.
 #include "imagegen/device.hpp"
+#include "imagegen/encoder_layout.hpp"
 #include "imagegen/projection.hpp"
 #include "host_util.hpp"
 #include <algorithm>
@@ -1368,6 +1369,34 @@ void norm_bridge(IdeogramDevice& gpu, std::mt19937& rng) {
     }
 }
 
+void encoder_attention_layout(IdeogramDevice& gpu) {
+    auto& rt = gpu.l0_;
+    const auto attention = gpu.kernel("id46_enc_attention");
+    for (int rows : {80, 160, 2000}) {
+        const EncoderLayout layout(rows, 9728);
+        const size_t count = size_t(rows) * 4096;
+        require(layout.q >= count, "Q aliases the attention output");
+        DeviceBuffer scratch(rt, layout.gate * sizeof(float)), separate(rt, count * sizeof(float));
+        auto* x = scratch.get<float>();
+        auto* q = x + layout.q;
+        auto* k = x + layout.k;
+        auto* v = x + layout.v;
+        std::vector<float> input(layout.gate - layout.q), expected(count), actual(count), after(count);
+        for (size_t i = 0; i < input.size(); ++i) input[i] = float(int(i % 113) - 56) / 128.f;
+        L0Runtime::DmaUnwindGuard drain(rt);
+        rt.h2d(q, input.data(), input.size() * sizeof(float));
+        for (auto* dest : {separate.get<float>(), x})
+            rt.launch(attention, 32, rows, 1, 16, 1, 1, q, k, v, dest, -(rows - 7));
+        rt.d2h(expected.data(), separate.get(), count * sizeof(float));
+        rt.d2h(actual.data(), x, count * sizeof(float));
+        rt.d2h(after.data(), q, count * sizeof(float));
+        rt.sync();
+        require(expected == actual && std::equal(after.begin(), after.end(), input.begin()),
+                "FLUX.3 Qwen attention output or query changed");
+    }
+    std::cout << "PASS disjoint Qwen attention workspace at 80, 160 and 2000 rows\n";
+}
+
 void encoder_panel(IdeogramDevice& gpu, int k, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
     const auto tiled = gpu.kernel("id46_enc_linear_tiled");
@@ -1576,6 +1605,7 @@ int main(int argc, char** argv) try {
     std::cout << "PASS first-block cache probe with caption and uneven patches\n";
     middle_residual(gpu);
     std::cout << "PASS BF16 middle-block residual capture and reuse\n";
+    encoder_attention_layout(gpu);
     silu_values(gpu);
     attention_accumulator(gpu);
     std::cout << "PASS long INT8 attention accumulator limits\n";
