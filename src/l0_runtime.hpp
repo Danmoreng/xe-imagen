@@ -2,7 +2,8 @@
 // Copyright 2026 xe-serve contributors
 
 #pragma once
-#include "env_flag.hpp"
+#include "env_num.hpp"
+#include "gpu_support.hpp"
 #include "kernel_spill_gate.hpp"
 #include "host_profile.hpp"
 #include <level_zero/ze_api.h>
@@ -48,6 +49,7 @@ public:
     ze_command_list_handle_t active_cl_ = nullptr;
     std::vector<ze_command_list_handle_t> recorded_cls_;
     std::string device_name_;
+    GpuSupport support_;
     uint32_t device_id_ = 0;
     uint32_t ip_version_ = 0;
     std::string arch_tag_; // "bmg_g21" (B50/B60/B580), "bmg_g31" (B65/B70), or "" (SPIR-V JIT)
@@ -128,7 +130,9 @@ public:
         std::string name;
         uint64_t vram_bytes = 0;
         uint32_t device_id = 0;
-        std::string arch_tag;
+        uint32_t ip = 0;
+        uint64_t max_alloc = 0;
+        GpuSupport support;
     };
 
     static void list_devices();
@@ -141,8 +145,7 @@ public:
 
     ze_module_handle_t load_zebin(const std::string& path);
     ze_module_handle_t load_spirv(const std::string& path, const std::string& build_flags);
-    ze_module_handle_t load_module(const std::string& kernel_dir, const std::string& stem,
-                                   const std::string& jit_build_flags = "-cl-std=CL3.0 -cl-fp32-correctly-rounded-divide-sqrt -cl-intel-256-GRF-per-thread");
+    ze_module_handle_t load_module(const std::string& kernel_dir, const std::string& stem);
     void check_vram_budget(size_t extra_bytes, const char* what) const;
     ze_kernel_handle_t get_kernel(ze_module_handle_t mod, const std::string& name);
     ze_kernel_handle_t try_get_kernel(ze_module_handle_t mod, const std::string& name);

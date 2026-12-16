@@ -8,32 +8,31 @@
 namespace xe2::imagegen {
 
 Device::Device(int n, const std::string& dir, int row_width) : rows(n) {
-    if (l0_.allow_kernel_spills_ || (l0_.arch_tag_ != "bmg_g21" && l0_.arch_tag_ != "bmg_g31"))
+    if (l0_.allow_kernel_spills_ || !l0_.support_.supported())
         throw std::runtime_error("need a Battlemage device with the spill gate enabled");
     auto ops = l0_.load_module(dir, "qwen4_ops");
     image = l0_.load_module(dir, "ideogram46");
     mm = l0_.get_kernel(ops, "qwen4_bf16_gemm_xmx_fast");
     norm = l0_.get_kernel(image, "id46_norm");
-    if (l0_.arch_tag_ == "bmg_g31" && !std::getenv("XE_IMAGEGEN_NO_FUSED_NORM"))
+    if (!env_flag("XE_IMAGEGEN_NO_FUSED_NORM"))
         norm_bridge = l0_.get_kernel(image, "id46_norm_bridge");
-    block_rope = l0_.arch_tag_ == "bmg_g31" && !std::getenv("XE_IMAGEGEN_NO_BLOCK_ROPE");
+    block_rope = !env_flag("XE_IMAGEGEN_NO_BLOCK_ROPE");
     rotate = block_rope ? l0_.get_kernel(image, "id46_qk_rope_block")
                         : l0_.get_kernel(image, "id46_qk_rope");
     attention = l0_.get_kernel(image, "id46_attention");
     swiglu = l0_.get_kernel(image, "id46_swiglu");
 
     wide = l0_.get_kernel(ops, "qwen4_bf16_gemm_xmx_v2");
-    const auto* disable = std::getenv("XE_NO_BF16_V2");
-    use_wide = !disable || std::atoi(disable) == 0;
-    encoder_panels = l0_.arch_tag_ == "bmg_g31" && !std::getenv("XE_IMAGEGEN_NO_ENC_PANEL");
-    packed = use_wide && l0_.arch_tag_ == "bmg_g31" && !std::getenv("XE_IMAGEGEN_ROW_MAJOR");
+    use_wide = !env_flag("XE_NO_BF16_V2");
+    encoder_panels = !env_flag("XE_IMAGEGEN_NO_ENC_PANEL");
+    packed = use_wide && !env_flag("XE_IMAGEGEN_ROW_MAJOR");
     if (packed) {
         packed_gemm = l0_.get_kernel(image, "id46_packed_gemm");
         packed_tall = l0_.get_kernel(image, "id46_packed_tall");
-        if (!std::getenv("XE_IMAGEGEN_NO_FUSED_FFN"))
+        if (!env_flag("XE_IMAGEGEN_NO_FUSED_FFN"))
             packed_swiglu = l0_.get_kernel(image, "id46_packed_swiglu");
     }
-    if (l0_.arch_tag_ == "bmg_g31" && !std::getenv("XE_IMAGEGEN_NO_SLM"))
+    if (!env_flag("XE_IMAGEGEN_NO_SLM"))
         shared_attention = l0_.get_kernel(image, "id46_attention_slm");
     resize_rows(n, row_width);
 }

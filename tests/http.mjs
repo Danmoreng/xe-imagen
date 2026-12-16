@@ -119,6 +119,8 @@ try {
   await call('/v1/unload',200,{})
   const healthState = async () => JSON.parse(await call('/health',200))
   const idle = await healthState()
+  assert.ok(['verified','experimental','unsupported'].includes(idle.support_tier))
+  assert.ok(idle.support_reason.length)
   const queue = JSON.parse(await call("/v1/queue",200))
   assert.equal(queue.gallery.semantic,false)
   delete queue.gallery

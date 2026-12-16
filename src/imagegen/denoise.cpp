@@ -110,8 +110,9 @@ int denoise(const fs::path& manifest, const fs::path& capture, const std::string
     const auto load = Clock::now();
     Device gpu(f.rows, kernels);
     auto& l0_ = gpu.l0_;
-    check(l0_.device_id_ == 0xe223 && l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
-          "expected dedicated B70 with sufficient memory");
+    check(l0_.max_alloc_bytes_ >= uint64_t(budget.at("bf16_expanded").at("largest_allocation_bytes").as_int()) &&
+          l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
+          "GPU memory or allocation limit below planned requirements");
     Resident weights(gpu, source, &f);
     const auto weight_bytes = gpu.transferred;
     auto* mods = static_cast<uint16_t*>(gpu.upload(refs, modulation));
@@ -253,8 +254,9 @@ int render(const fs::path& manifest, const fs::path& inputs, const std::string& 
     const auto setup = Clock::now();
     Device gpu(image_rows + text_rows, kernels);
     auto& l0_ = gpu.l0_;
-    check(l0_.device_id_ == 0xe223 && l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
-          "expected dedicated B70 with sufficient memory");
+    check(l0_.max_alloc_bytes_ >= uint64_t(budget.at("bf16_expanded").at("largest_allocation_bytes").as_int()) &&
+          l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
+          "GPU memory or allocation limit below planned requirements");
     const double device_ms = elapsed_ms(setup);
     std::optional<Decoder> decoder;
     std::optional<Resident> weights;

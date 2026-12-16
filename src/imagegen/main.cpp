@@ -95,6 +95,10 @@ static int run_block(BlockFixture& f, const std::string& dir, int repeats, bool 
 int main(int argc, char** argv) try {
     using namespace xe2::imagegen;
     const std::string cmd = argc > 1 ? argv[1] : "";
+    if (cmd == "devices" && argc == 2) {
+        xe2::L0Runtime::list_devices();
+        return 0;
+    }
     if (cmd == "--version" && argc == 2) {
         std::cout << "XE Imagen " << XE_IMAGEN_VERSION << "\n";
         return 0;
@@ -115,7 +119,7 @@ int main(int argc, char** argv) try {
         std::cout << structured_prompt(JsonParser::parse_document(read_input(argv[2]),true));
         return 0;
     }
-    constexpr auto serve_usage = "xe-imagen serve --manifest FILE [--output DIR] [--port 8147] [--gallery-models DIR] [--gallery-device cpu|b70] [--magic-lora FILE] [--magic-dflash FILE] [--verified-cache DIR] [--preload none|speed|quality] [--session-idle SECONDS|forever] [--isolate] [--guard FILE] [--session-check FILE] [--kernels DIR]\n";
+    constexpr auto serve_usage = "xe-imagen serve --manifest FILE [--output DIR] [--port 8147] [--gallery-models DIR] [--gallery-device cpu|gpu|b70] [--magic-lora FILE] [--magic-dflash FILE] [--verified-cache DIR] [--preload none|speed|quality] [--session-idle SECONDS|forever] [--isolate] [--guard FILE] [--session-check FILE] [--kernels DIR]\n";
     if (cmd == "serve" && argc == 3 && std::string_view(argv[2]) == "--help") {
         std::cout << serve_usage;
         return 0;
@@ -177,7 +181,7 @@ int main(int argc, char** argv) try {
         BlockFixture fixture(argv[2]);
         return run_block(fixture, argv[3], count, argc == 6);
     }
-    std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR [--png-compression 0..9] [--no-mod-cache] [--no-block-skip] [--no-ref-cache] [--no-tile-skip] [--anima-int8 original|trial|off] --prompt TEXT [--model MODEL] [--mode quality|speed] [--seed N] [--width W --height H]\n"
+    std::cerr << "usage: xe-imagen devices\n       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR [--png-compression 0..9] [--no-mod-cache] [--no-block-skip] [--no-ref-cache] [--no-tile-skip] [--anima-int8 original|trial|off] --prompt TEXT [--model MODEL] [--mode quality|speed] [--seed N] [--width W --height H]\n"
                  "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR [--png-compression 0..9] [--no-mod-cache] [--no-block-skip] [--no-ref-cache] [--no-tile-skip] [--anima-int8 original|trial|off] --jobs FILE.json [--mode quality|speed] [--allow-external-paths]\n"
                  "       xe-imagen bench-sampling MANIFEST KERNEL_DIR COUNT --prompt TEXT [--steps N] [--mode speed|quality]\n"
                  "       xe-imagen inspect MANIFEST --prompt-file TEXT_FILE [--sampler NAME --scheduler NAME --steps N]\n"

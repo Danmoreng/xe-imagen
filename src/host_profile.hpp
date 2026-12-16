@@ -2,6 +2,7 @@
 // Copyright 2026 xe-serve contributors
 
 #pragma once
+#include "env_num.hpp"
 // Opt-in host phase timing (XE_SERVE_HOST_PROFILE=1). Phase times are exclusive: entering a nested phase stops the
 // outer phase's clock, so the phases plus `other` add up to the wall time of the window. Each thread has its own
 // accumulators; the thread that drives the engine reports them.
@@ -21,10 +22,7 @@ public:
     using Clock = std::chrono::steady_clock;
 
     static bool enabled() {
-        static const bool on = [] {
-            const char* v = std::getenv("XE_SERVE_HOST_PROFILE");
-            return v != nullptr && v[0] == '1';
-        }();
+        static const bool on = env_flag("XE_SERVE_HOST_PROFILE");
         return on;
     }
     static HostProfile& local() {

@@ -21,8 +21,13 @@ int main() {
     std::ofstream(dir / "a").write(reinterpret_cast<const char*>(&len), 8) << header << "1234";
     std::ofstream(index) << R"({"weight_map":{"a":"a"}})";
     xe2::SafetensorsStore store;
+    setenv("XE_EVICT_WEIGHTS", "invalid", 1);
+    try { store.open_dir(dir); assert(false); } catch (const std::runtime_error&) {}
+    assert(!store.num_files());
+    setenv("XE_EVICT_WEIGHTS", "oFf", 1);
     store.open_dir(dir);
     assert(store.has("a") && store.num_files() == 1);
+    unsetenv("XE_EVICT_WEIGHTS");
     const auto* original = &store.get("a");
     const auto bad = dir / "b";
     const std::string partial = R"({"b":{"dtype":"F32","shape":[1],"data_offsets":[0,4]},"c":null})";

@@ -5,6 +5,8 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include "gpu_support.hpp"
+#include "vram_reserve.hpp"
 #include <iostream>
 #include <memory>
 #include <cerrno>
@@ -132,17 +134,23 @@ int gallery_worker(const fs::path& dir, std::string mode) {
             if (!props.device_id)
                 continue;
             const auto pci = fs::path("/sys/bus/pci/devices") / props.device_id;
-            std::string vendor, device;
-            std::ifstream(pci / "vendor") >> vendor;
-            std::ifstream(pci / "device") >> device;
-            if (vendor == "0x8086" && device == "0xe223") {
+            unsigned vendor = 0, device = 0;
+            if (!(std::ifstream(pci / "vendor") >> std::hex >> vendor) ||
+                !(std::ifstream(pci / "device") >> std::hex >> device)) continue;
+            const auto hw = battlemage(vendor,device);
+            if (hw.supported()) {
+                size_t free = 0, total = 0;
+                ggml_backend_dev_memory(d,&free,&total);
+                const auto need = fs::file_size(dir / "embeddinggemma-2-BF16.gguf") +
+                                  fs::file_size(dir / "mmproj-embeddinggemma-2-BF16.gguf") + vram_reserve_bytes();
+                if (free < need || total < need) continue;
                 std::cerr << "Gallery Vulkan: " << props.description << " PCI " << props.device_id << " "
-                          << device << '\n';
+                          << hw.arch << ' ' << hw.tier << '\n';
                 devices[0] = d;
                 break;
             }
         }
-        check(devices[0], "No B70 Vulkan device");
+        check(devices[0], "No Battlemage Vulkan device with sufficient free memory");
     }
     auto mp = llama_model_default_params();
     mp.devices = devices;

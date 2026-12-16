@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: Apache-2.0
+XE_DEFAULT_FLAGS("-cl-std=CL3.0 -cl-fp32-correctly-rounded-divide-sqrt -cl-intel-256-GRF-per-thread")
+XE_MODULE_FLAGS(qwen4_i8_tiers, "-ze-opt-large-register-file")

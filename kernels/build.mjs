@@ -21,10 +21,20 @@ function metadata(bin) {
   throw Error('Missing .ze_info in ' + bin)
 }
 
+const rules = readFileSync(new URL('./flags.def', import.meta.url), 'utf8')
+const defaults = rules.match(/^XE_DEFAULT_FLAGS\("([^"]+)"\)$/m)[1]
+const extras = new Map()
+for (const line of rules.split('\n')) {
+  if (!line || line.startsWith('//') || line === 'XE_DEFAULT_FLAGS("' + defaults + '")') continue
+  const match = line.match(/^XE_MODULE_FLAGS\((\w+), "([^"]+)"\)$/)
+  if (!match || !Object.hasOwn(targets, match[1]) || extras.has(match[1])) throw Error('Bad flag rule ' + line)
+  extras.set(match[1], match[2])
+}
+const ib = process.env.XE_IB_BLOCK_READ ?? '0'
+if (!['0', '1'].includes(ib)) throw Error('Expected XE_IB_BLOCK_READ=0 or 1')
 for (const [stem, expected] of Object.entries(targets)) {
   if (selected.length && !selected.includes(stem)) continue
-  const flags = '-cl-std=CL3.0 -cl-fp32-correctly-rounded-divide-sqrt -cl-intel-256-GRF-per-thread' +
-    (stem === 'qwen4_i8_tiers' ? ' -ze-opt-large-register-file' : '')
+  const flags = [defaults, extras.get(stem), '-I.', '-DXE_IB_BLOCK_READ=' + ib].filter(Boolean).join(' ')
   for (const device of ['bmg_g21', 'bmg_g31']) {
     const name = stem + '_' + device
     execFileSync(process.env.OCLOC || 'ocloc', ['compile', '-file', stem + '.cl', '-device', device,

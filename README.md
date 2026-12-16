@@ -134,7 +134,17 @@ The Venice watercolor above and the six pairs below use the same prompt, seed an
 
 ## Get started
 
-XE Imagen is experimental and targets Linux x86-64. The generation path currently checks for the **Intel Arc Pro B70** (PCI device 0xe223). Building kernels for another target does not establish support for that GPU. During the [earlier Ideogram CLI batch](benchmarks/README.md) the highest tracked allocations were 24.65 GiB in Quality and 16.66 GiB in Speed, rounded up. These figures include live engine buffers for this workload. They are not minimum VRAM requirements. Resolution, reference images, input length, persistent sessions, driver allocations and other workloads affect the actual requirement.
+XE Imagen targets Linux x86-64. Run `xe-imagen devices` for the detected architecture, device memory, maximum allocation size and support level. Studio reports `support_tier`, `support_reason` and `gpu_arch` for the first Level Zero GPU in `GET /health`.
+
+| Support level | Hardware |
+| --- | --- |
+| `verified` | Intel Arc Pro B70 (0xe223, G31), tested on hardware |
+| `experimental` | Other Intel Battlemage G21 and G31 devices with reported memory limits. Both compiler targets pass the spill gate. Generation and persistent sessions still need testing on each physical card. |
+| `unsupported` | No accessible GPU, a different vendor or architecture, or missing memory limits |
+
+The status describes hardware support. Each job also has to fit the device memory and single-allocation limits. A smaller card may fit Anima and reject a larger model. Use `xe-imagen plan MANIFEST` to inspect the model estimates. `XE_VRAM_CAP_GIB` can lower the runtime budget for testing. A simulated cap does not validate another GPU.
+
+During the [earlier Ideogram CLI batch](benchmarks/README.md) the highest tracked allocations were 24.65 GiB in Quality and 16.66 GiB in Speed, rounded up. These figures include live engine buffers for this workload. They are not minimum VRAM requirements. Resolution, reference images, input length, persistent sessions, driver allocations and other workloads affect the actual requirement.
 
 **Model files are separate.** Follow the [quick start](docs/QUICKSTART.md) for runtime packages, the base model and tokenizer preparation. Read the [Ideogram model agreement](https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/) and, for FLUX.3, the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) before obtaining weights. For Anima, review the [CircleStone license](https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/LICENSE.md).
 
@@ -284,7 +294,7 @@ build-search/xe-imagen serve --manifest "$M" --output "$ROOT/outputs" --preload 
   --gallery-models "$ROOT/models/search" --gallery-device b70
 ```
 
-The model directory must contain `embeddinggemma-2-BF16.gguf` and `mmproj-embeddinggemma-2-BF16.gguf`. Omit the Vulkan option and choose `--gallery-device cpu` for CPU indexing. The B70 option uses Vulkan between jobs during an eligible resident Speed session. It falls back to CPU without a suitable lease, in Quality mode or if Vulkan fails. An indexing worker running the same binary releases the indexing context before new generation or GPU release. Sleep pauses pending indexing. Query encoding stays on CPU, so existing images remain searchable during sleep. Each indexed image has one normalized 768-dimensional vector in SQLite. Ranking uses an exact dot product scan, with no separate vector database. Search startup and transient embedding allocations are outside the generator's memory counter.
+The model directory must contain `embeddinggemma-2-BF16.gguf` and `mmproj-embeddinggemma-2-BF16.gguf`. Omit the Vulkan option and choose `--gallery-device cpu` for CPU indexing. The `--gallery-device gpu` option (legacy alias `b70`) uses Vulkan on a compatible Battlemage GPU with enough free memory between jobs during an eligible resident Speed session. It falls back to CPU without a suitable lease, in Quality mode or if Vulkan fails. An indexing worker running the same binary releases the indexing context before new generation or GPU release. Sleep pauses pending indexing. Query encoding stays on CPU, so existing images remain searchable during sleep. Each indexed image has one normalized 768-dimensional vector in SQLite. Ranking uses an exact dot product scan, with no separate vector database. Search startup and transient embedding allocations are outside the generator's memory counter.
 
 ### Link objects in Layout
 
@@ -384,6 +394,9 @@ ctest --test-dir build --output-on-failure
 # Optional GPU checks
 cmake --build build --target test_imagegen_layout_gpu -j4
 build/test_imagegen_layout_gpu kernels --qkv-w8a8
+# Frozen B70 inputs, allocation plans and simulated capacity limits
+node tests/b70.mjs build/xe-imagen "$M" /tmp/new-replay
+node tests/b70_memory.mjs build/xe-imagen "$M" /tmp/new-replay --caps
 node tests/residency.mjs build/xe-imagen "$M"
 # Include a 4096 × 4096 render and check GPU cache eviction and refill
 node tests/residency.mjs build/xe-imagen "$M" --highres

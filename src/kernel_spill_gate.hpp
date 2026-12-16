@@ -6,10 +6,6 @@
 
 namespace xe2 {
 
-// XE_ALLOW_KERNEL_SPILLS is intentionally exact: only the string "1" disables the fail-closed gate.
-inline bool kernel_spill_override_enabled(const char* env_value) {
-    return env_value != nullptr && env_value[0] == '1' && env_value[1] == '\0';
-}
 
 enum class KernelSpillCreateAction {
     None,

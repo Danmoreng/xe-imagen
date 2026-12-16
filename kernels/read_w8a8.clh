@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+// Two adjacent K32 panels. Each lane receives one ushort from each row
+// of the first panel, then 32 more from the second. X is in ushorts.
+typedef ushort xe_ushort64 __attribute__((ext_vector_type(64)));
+#if XE_IB_BLOCK_READ
+xe_ushort64 __builtin_IB_subgroup_block_read_flat_u16_m32k16v2(long, int, int, int, int2);
+#endif
+static inline __attribute__((always_inline)) xe_ushort64 xe_read_w8a8(
+        global const char* base, int pitch, int height, int2 coord) {
+#if XE_IB_BLOCK_READ
+    return __builtin_IB_subgroup_block_read_flat_u16_m32k16v2(
+        (long)base, pitch - 1, height - 1, pitch - 1, coord);
+#else
+    xe_ushort64 tile;
+    intel_sub_group_2d_block_read_16b_32r16x2c((global void*)base, pitch, height, pitch,
+                                               coord, (private ushort*)&tile);
+    return tile;
+#endif
+}

@@ -51,6 +51,7 @@ try {
   }
   while ((await call('/health')).busy) await delay(100)
   const loaded = await call('/health')
+  assert.ok(['verified','experimental'].includes(loaded.support_tier))
   assert.equal(loaded.mode,'speed',JSON.stringify(loaded))
   assert(loaded.isolated && loaded.encoder_resident_bytes > 0)
   const speed = await render('speed',false)

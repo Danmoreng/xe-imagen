@@ -4,6 +4,7 @@
 #include "output.hpp"
 #include "progress.hpp"
 #include "magic.hpp"
+#include "vram_reserve.hpp"
 #include "device_buffer.hpp"
 #include "verified.hpp"
 #include <optional>
@@ -625,7 +626,10 @@ std::string expand(std::unique_ptr<Prepared>& resident, const fs::path& manifest
     }
     if (!warm) prepared.device.emplace(image_rows,kernels);
     auto& gpu = *prepared.device;
-    check(gpu.l0_.device_id_ == 0xe223 && gpu.l0_.total_vram_bytes_ >= (29ULL<<30),"Magic Prompt requires B70");
+    constexpr uint64_t head = uint64_t(vocab)*width;
+    const auto head_bytes = options.compact_weights() ? head + (head/128)*sizeof(float) : 2*head;
+    check(available(gpu.l0_.total_vram_bytes_, vram_reserve_bytes()) >= options.cold_device_budget() &&
+          gpu.l0_.max_alloc_bytes_ >= head_bytes, "Magic Prompt exceeds GPU memory or allocation limit");
     if (warm) gpu.l0_.image_peak_bytes_ = gpu.l0_.alloc_device_bytes_.load();
     auto references = magic_vision(gpu,prepared.encoder,options.base_model() ? nullptr : &prepared.adapter,kernels,options.images);
     const auto& images = references.dimensions;

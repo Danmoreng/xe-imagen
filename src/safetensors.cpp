@@ -8,9 +8,7 @@
 #include "l0_runtime.hpp"
 #endif
 #include <algorithm>
-#ifdef XE_IMAGEGEN_METRICS
-#include <cstdlib>
-#endif
+#include "env_num.hpp"
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -119,7 +117,6 @@ void stream_pread_range_exact(int fd_dir, int fd_buf, uint64_t file_off, size_t 
     }
 }
 
-#ifdef XE_IMAGEGEN_METRICS
 // The image planner already reads the full checkpoint for SHA-256. Reuse
 // page-cache hits without giving Level Zero a pointer to a pageable mapping.
 // A cold range or unsupported residency probe keeps the regular I/O path.
@@ -145,12 +142,11 @@ bool stage_cached_pages(int fd, void* mapping, size_t off, size_t len, uint8_t* 
     }
     return true;
 }
-#endif
 #endif // XE_SAFETENSORS_CPU_ONLY
 } // namespace
 
 #ifndef XE_SAFETENSORS_CPU_ONLY
-SafetensorsStore::H2DStream::H2DStream(L0Runtime& l0) : l0_(l0) {}
+SafetensorsStore::H2DStream::H2DStream(L0Runtime& l0) : l0_(l0), direct_upload_(env_flag("XE_IMAGEGEN_DIRECT_UPLOAD")) {}
 
 SafetensorsStore::H2DStream::~H2DStream() noexcept {
     bool synced = true;
@@ -166,10 +162,11 @@ SafetensorsStore::H2DStream::~H2DStream() noexcept {
             } catch (...) {}
         }
     }
-    for (auto& kv : fds_) {
-        if (kv.second.dir >= 0) ::close(kv.second.dir);
-        if (kv.second.buf >= 0) ::close(kv.second.buf);
-    }
+}
+
+SafetensorsStore::H2DStream::Fds::~Fds() {
+    if (dir >= 0) ::close(dir);
+    if (buf >= 0) ::close(buf);
 }
 
 void SafetensorsStore::H2DStream::ensure_stage() {
@@ -194,26 +191,38 @@ void SafetensorsStore::H2DStream::ensure_stage() {
     }
 }
 
-const SafetensorsStore::H2DStream::Fds&
+SafetensorsStore::H2DStream::Fds&
 SafetensorsStore::H2DStream::fds_for(const SafetensorsStore& st, uint32_t file_idx) {
-    const std::string& path = st.file_path(file_idx);
-    auto it = fds_.find(path);
-    if (it != fds_.end()) return it->second;
-    Fds f;
-    f.buf = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (f.buf < 0) {
-        throw std::runtime_error("H2DStream: cannot open " + path + ": " + std::strerror(errno));
+    const auto& file = st.files_.at(file_idx);
+    const auto& path = file.path;
+    if (fds_.size() == max_open_shards && !fds_.contains(path)) {
+        auto oldest = std::min_element(fds_.begin(), fds_.end(),
+            [](const auto& a, const auto& b) { return a.second.used < b.second.used; });
+        fds_.erase(oldest);
     }
-    f.dir = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECT);
-    try {
-        auto inserted = fds_.emplace(path, f);
-        if (!inserted.second) throw std::logic_error("H2DStream: duplicate shard fd cache entry");
-        return inserted.first->second;
-    } catch (...) {
-        if (f.dir >= 0) ::close(f.dir);
-        ::close(f.buf);
-        throw;
+    auto [it, fresh] = fds_.try_emplace(path);
+    auto& f = it->second;
+    if (fresh) {
+        f.buf = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (f.buf < 0) {
+            fds_.erase(it);
+            throw std::runtime_error("H2DStream: cannot open " + path);
+        }
+        f.dir = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECT);
     }
+    struct stat source{};
+    auto matches = [&](int fd) {
+        struct stat reader{};
+        return !::fstat(fd, &reader) && source.st_dev == reader.st_dev &&
+               source.st_ino == reader.st_ino && source.st_size == reader.st_size;
+    };
+    if (::fstat(file.fd, &source) || source.st_size != static_cast<off_t>(file.size) ||
+        !matches(f.buf) || (f.dir >= 0 && !matches(f.dir))) {
+        fds_.erase(it);
+        throw std::runtime_error("H2DStream: checkpoint replaced or resized");
+    }
+    f.used = ++sequence_;
+    return f;
 }
 
 void SafetensorsStore::H2DStream::upload(const SafetensorsStore& st, const TensorView& tv, void* dst_dev) {
@@ -234,35 +243,24 @@ void SafetensorsStore::H2DStream::upload(const SafetensorsStore& st, const Tenso
     }
 
     ensure_stage();
-    const Fds& f = fds_for(st, tv.file_idx);
-#ifdef XE_IMAGEGEN_METRICS
-    const bool cached = !std::getenv("XE_IMAGEGEN_DIRECT_UPLOAD") &&
-                        tv.data == static_cast<const uint8_t*>(mf.base) + tv.file_off;
-    if (cached) {
-        struct stat source{}, reader{};
-        if (::fstat(mf.fd, &source) || ::fstat(f.buf, &reader) ||
-            source.st_dev != reader.st_dev || source.st_ino != reader.st_ino ||
-            source.st_size != static_cast<off_t>(mf.size))
-            throw std::runtime_error("H2DStream: checkpoint replaced or resized");
-    }
-#endif
+    auto& f = fds_for(st, tv.file_idx);
+    const bool cached = !direct_upload_ && tv.data == static_cast<const uint8_t*>(mf.base) + tv.file_off;
     size_t done = 0;
     int bank = 0;
     while (done < tv.nbytes) {
         // A single 9 or 16 MiB projection otherwise waits for its entire
         // host read before DMA starts. Keep full-size banks for direct I/O.
         size_t len = std::min(kChunkBytes, tv.nbytes - done);
-#ifdef XE_IMAGEGEN_METRICS
         if (cached) len = std::min(len, size_t{4} << 20);
-#endif
         size_t skew = 0;
+        if (cached && stage_cached_pages(mf.fd, mf.base, tv.file_off + done, len, stage_[bank])) {
 #ifdef XE_IMAGEGEN_METRICS
-        if (cached && stage_cached_pages(mf.fd, mf.base, tv.file_off + done, len, stage_[bank]))
             cached_bytes_ += len;
-        else
 #endif
+        } else {
             stream_pread_range_exact(f.dir, f.buf, tv.file_off + done, len,
-                                     stage_[bank], kStageCap, skew, direct_ok_);
+                                     stage_[bank], kStageCap, skew, f.direct_ok);
+        }
         if (done != 0) l0_.sync();
         l0_.h2d(static_cast<uint8_t*>(dst_dev) + done, stage_[bank] + skew, len);
         done += len;
@@ -320,14 +318,13 @@ void SafetensorsStore::drop_pages() const {
 }
 
 void SafetensorsStore::close_all() {
-    const bool evict = (std::getenv("XE_EVICT_WEIGHTS") != nullptr);
     for (auto& mf : files_) {
         if (mf.base && mf.base != MAP_FAILED) {
-            if (evict) madvise(mf.base, mf.size, MADV_DONTNEED);
+            if (mf.evict) madvise(mf.base, mf.size, MADV_DONTNEED);
             munmap(mf.base, mf.size);
         }
         if (mf.fd >= 0) {
-            if (evict) posix_fadvise(mf.fd, 0, 0, POSIX_FADV_DONTNEED);
+            if (mf.evict) posix_fadvise(mf.fd, 0, 0, POSIX_FADV_DONTNEED);
             close(mf.fd);
         }
     }
@@ -365,6 +362,7 @@ void SafetensorsStore::open_file(const std::string& path) {
         SafetensorsStore staged;
         staged.files_.push_back({path});
         auto& file = staged.files_.front();
+        file.evict = env_flag("XE_EVICT_WEIGHTS");
         const int fd = file.fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0) throw std::runtime_error("Cannot open safetensors shard: " + path);
         struct stat st{};

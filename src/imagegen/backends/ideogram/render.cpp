@@ -11,6 +11,7 @@
 #include "imagegen/vae_tiles.hpp"
 #include "imagegen/rendering.hpp"
 #include <iostream>
+#include "vram_reserve.hpp"
 #include <optional>
 #include "imagegen/magic.hpp"
 #include "imagegen/predict.hpp"
@@ -41,7 +42,7 @@ LatentFormat load_format(const fs::path& path) {
 // one VAE arena and at most two live conditionings (positive and negative).
 struct Workspace {
     int pixels = 0, vae_pixels = 0, rows = image_rows, refs = 0, evaluations = 0, branches = 1;
-    uint64_t expected = 0;
+    uint64_t expected = 0, largest = 0;
     bool cache_middle = false;
     bool adaptive = false;
     const Weights* encoder_cache = nullptr;
@@ -95,11 +96,12 @@ struct Workspace {
         const uint64_t qkv = uint64_t(rows)*hidden*6;
         const uint64_t mods = uint64_t(evaluations)*hidden*layers*8;
         const uint64_t taps = 2048ULL*53248*4;
-        const uint64_t largest = std::max({frame,qkv,mods,taps,uint64_t(16384*9*512*2)});
+        largest = std::max({frame,qkv,mods,taps,uint64_t(16384*9*512*2)});
         const uint64_t weights = expanded.at("retained_dit_bytes").as_int() + expanded.at("evicted_dit_bytes").as_int();
         // Allow both directions of the VAE, its im2col tile, staging, partial
         // spatial sums, long-caption and noise workspaces, and rotary tables.
-        expected = profile.at("reserve_bytes").as_int() + weights + silu_table_bytes + 3*frame + uint64_t(rows)*hidden*10 +
+        const auto reserve = std::max<uint64_t>(vram_reserve_bytes(),profile.at("reserve_bytes").as_int());
+        expected = reserve + weights + silu_table_bytes + 3*frame + uint64_t(rows)*hidden*10 +
                    2*taps + 640ULL*1024*1024 + branches*(mods+uint64_t(refs+2048)*hidden*2+rows*1024ULL);
         if (speed) {
             constexpr uint64_t saved = uint64_t(layers)*(4*hidden*hidden+3*hidden*ffn
@@ -399,6 +401,9 @@ struct ImageState final : ResidentModel {
         return {gpu.l0_.alloc_device_bytes_.load(), 0, encoder_bytes,
                 weights ? uint64_t(mode) : 0, Ideogram::profile.family};
     }
+    uint64_t joint_budget() const override {
+        return available(gpu.l0_.total_vram_bytes_, vram_reserve_bytes());
+    }
     bool share_with_magic() const override { return mode == 2; }
     void trim_to(uint64_t room) override {
         trim_encoder(available(room, info().image - encoder_bytes));
@@ -514,17 +519,17 @@ struct ImageState final : ResidentModel {
         gpu.qkv_prefill = rt.get_kernel(tiers,"qwen4_i8_row_w8a8_prefill");
         if (next == 2) {
             gpu.gu_w8 = rt.get_kernel(gpu.image,"id46_gu_w8");
-            if (gpu.norm_bridge && !std::getenv("XE_IMAGEGEN_NO_QUANT_FUSION"))
+            if (gpu.norm_bridge && !env_flag("XE_IMAGEGEN_NO_QUANT_FUSION"))
                 gpu.norm_quant = rt.get_kernel(gpu.image,"id46_norm_quant");
-            if (gpu.shared_attention && !std::getenv("XE_IMAGEGEN_NO_FAST_ATTN"))
+            if (gpu.shared_attention && !env_flag("XE_IMAGEGEN_NO_FAST_ATTN"))
                 gpu.speed_attention = rt.get_kernel(gpu.image,"id46_attention_speed");
-            if (gpu.speed_attention && !std::getenv("XE_IMAGEGEN_NO_I8_ATTN")) {
-                if (gpu.block_rope && !std::getenv("XE_IMAGEGEN_NO_ROPE_PACK"))
+            if (gpu.speed_attention && !env_flag("XE_IMAGEGEN_NO_I8_ATTN")) {
+                if (gpu.block_rope && !env_flag("XE_IMAGEGEN_NO_ROPE_PACK"))
                     gpu.rotate_pack_qk = rt.get_kernel(gpu.image,"id46_rotate_pack_qk");
                 else
                     gpu.pack_qk = rt.get_kernel(gpu.image,"id46_pack_qk");
                 gpu.attention_i8 = rt.get_kernel(gpu.image,"id46_attention_i8");
-                if (const char* v = std::getenv("XE_IMAGEGEN_I8_V"); v && std::string_view(v) == "1") {
+                if (env_flag("XE_IMAGEGEN_I8_V")) {
                     gpu.v_peaks = rt.get_kernel(gpu.image,"id46_v_peaks");
                     gpu.v_scales = rt.get_kernel(gpu.image,"id46_v_scales");
                     gpu.pack_v = rt.get_kernel(gpu.image,"id46_pack_v");
@@ -559,13 +564,7 @@ int Ideogram::render(Generation& request) {
     const bool speed = mode == "speed";
     bool qkv_int8 = speed;
     // Explicit mode wins over the older QKV-only experiment.
-    if (!preview) {
-        if (const auto* legacy = std::getenv("XE_IMAGEGEN_QKV_INT8"); legacy && mode.empty()) {
-            check(std::string_view(legacy) == "0" || std::string_view(legacy) == "1",
-                  "XE_IMAGEGEN_QKV_INT8 must be 0 or 1");
-            qkv_int8 = *legacy == '1';
-        }
-    }
+    if (!preview && mode.empty()) qkv_int8 = env_flag("XE_IMAGEGEN_QKV_INT8", qkv_int8);
     const char* cache_dir = speed ? std::getenv("XE_IMAGEGEN_PACKED_CACHE") : nullptr;
     check(!cache_dir || *cache_dir, "expected a private packed cache directory");
     const auto base = fs::canonical(manifest).parent_path();
@@ -648,16 +647,43 @@ int Ideogram::render(Generation& request) {
     const double preflight_ms = elapsed_ms(begin)-rewrite_ms;
     const auto device_start = Clock::now();
     ObserveJob::report(Phase::loading);
-    uint64_t retained = 0;
+    const auto hardware = [&]() {
+        if (owner) return std::pair{owner->gpu.l0_.total_vram_bytes_,owner->gpu.l0_.max_alloc_bytes_};
+        const auto devices = L0Runtime::probe_devices();
+        check(!devices.empty(),"No accessible Level Zero GPU");
+        const auto& dev = devices.front();
+        check(dev.support.supported(),dev.support.reason);
+        return std::pair{dev.vram_bytes,dev.max_alloc};
+    }();
+    const auto limit = std::min<uint64_t>(hardware.first,doc.at("profile").at("device_bytes").as_int());
+    const auto max_alloc = hardware.second;
     uint64_t cost = ws.expected;
+    // The biggest VAE frame and the longest attention sequence can occur
+    // in different jobs. If the combined arena fails admission, resize those
+    // two allocations between jobs. Keep all other maxima and the reserve.
+    const bool resize_batch = jobs.size()>1 && (ws.expected>limit || ws.largest>max_alloc);
+    if (resize_batch) {
+        cost = 0;
+        for (const auto& job : individual) {
+            ws.rows = job.rows;
+            ws.vae_pixels = job.vae_pixels;
+            ws.admit(doc.at("profile"), inventory.at("bf16_expanded"),speed);
+            check(ws.largest <= max_alloc, "job exceeds GPU allocation limit");
+            cost = std::max(cost,ws.expected);
+        }
+        ws.rows = individual.front().rows;
+        ws.vae_pixels = individual.front().vae_pixels;
+    }
+    check(ws.largest <= max_alloc, "job exceeds GPU allocation limit");
+    check((resize_batch ? cost : ws.expected) <= limit,"dynamic request exceeds device memory budget");
+    uint64_t retained = 0;
     if (retain_magic) {
         uint64_t room = 0;
         if (speed && jobs.size()==1 && doc.at("profile").at("reserve_bytes").as_int() >= (3LL<<30)) {
             // Only the two large encoder staging buffers scale with actual
             // token count. All other allocations retain the full margin.
             cost = ws.expected-uint64_t(2048-max_tokens)*53248*8;
-            room = available(std::min<uint64_t>(joint_limit,doc.at("profile").at("device_bytes").as_int()),
-                             cost+(512ULL<<20));
+            room = available(limit,cost+(512ULL<<20));
         }
         retained = retain_magic(room);
         check(retained<=room,"Magic Prompt exceeds joint budget");
@@ -672,27 +698,9 @@ int Ideogram::render(Generation& request) {
     auto& state = *owner;
     auto& gpu = state.gpu;
     auto& runtime = gpu.l0_;
-    check(runtime.device_id_ == 0xe223,"requires a B70");
-    const auto limit = std::min<uint64_t>(runtime.total_vram_bytes_,doc.at("profile").at("device_bytes").as_int());
-    // The biggest VAE frame and the longest attention sequence can occur
-    // in different jobs. If the combined arena fails admission, resize those
-    // two allocations between jobs. Keep all other maxima and the reserve.
-    const bool resize_batch = jobs.size()>1 && ws.expected>limit;
-    if (resize_batch) {
-        cost = 0;
-        for (const auto& job : individual) {
-            ws.rows = job.rows;
-            ws.vae_pixels = job.vae_pixels;
-            ws.admit(doc.at("profile"), inventory.at("bf16_expanded"),speed);
-            cost = std::max(cost,ws.expected);
-        }
-        ws.rows = individual.front().rows;
-        ws.vae_pixels = individual.front().vae_pixels;
-    }
-    check((resize_batch ? cost : ws.expected) <= limit,"dynamic request exceeds device memory budget");
     // The full conditioning tower is optional. Stream it when a larger
     // workspace or the independent Magic Prompt context needs its space.
-    const uint64_t cache_budget = (persistent || jobs.size()>1) && !std::getenv("XE_IMAGEGEN_STREAM_ENCODER")
+    const uint64_t cache_budget = (persistent || jobs.size()>1) && !env_flag("XE_IMAGEGEN_STREAM_ENCODER")
         ? std::min(encoder_budget,available(limit,cost+retained)) : 0;
     const auto previous_encoder_bytes = state.encoder_bytes;
     state.trim_encoder(cache_budget);

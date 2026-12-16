@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "imagegen/residency.hpp"
 #include <cassert>
+#include "gpu_support.hpp"
+#include <string_view>
+using xe2::gpu_support;
+constexpr uint64_t joint_limit = 1024;
+static_assert(!gpu_support(1,0xe223,0,100,10).supported());
+static_assert(!gpu_support(0x8086,0xe223,19u<<22,100,10).supported());
+static_assert(!gpu_support(0x8086,0xe223,0,100,0).supported());
+static_assert(!gpu_support(0x8086,0xe223,0,0,1).supported());
+static_assert(std::string_view(gpu_support(0x8086,0xe223,0,100,10).tier) == "verified");
+static_assert(std::string_view(gpu_support(0x8086,0xe20b,0,100,10).tier) == "experimental");
+static_assert(std::string_view(gpu_support(0x8086,0xe223,(20u<<22)|(1u<<14),100,10).arch) == "bmg_g21");
 #include <stdexcept>
 
 using namespace xe2::imagegen;
@@ -12,6 +23,7 @@ struct Fake : ResidentModel {
     ~Fake() override { --live; }
     Residency info() const override { return {bytes,0,bytes-80,2,Family::ideogram}; }
     bool share_with_magic() const override { return true; }
+    uint64_t joint_budget() const override { return joint_limit; }
     void trim_to(uint64_t budget) override { bytes = std::max<uint64_t>(80,budget); }
 };
 struct Exclusive final : Fake {

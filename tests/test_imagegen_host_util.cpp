@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "env_num.hpp"
 #include "host_util.hpp"
 #include "sha256.hpp"
 #include "imagegen/compute.hpp"
@@ -6,6 +7,20 @@
 #include <cassert>
 
 int main() {
+    constexpr auto knob = "XE_TEST_KNOB";
+    unsetenv(knob);
+    assert(xe2::env_flag(knob,true));
+    setenv(knob,"oFf",1);
+    assert(!xe2::env_flag(knob));
+    setenv(knob,"TrUe",1);
+    assert(xe2::env_flag(knob));
+    setenv(knob,"+2.5e-1",1);
+    assert(xe2::env_num(knob,0.,0.,1.) == .25);
+    for (auto bad : {" 1","1 ","1,0","+-1","nan","inf","0x1","1e500","2",""}) {
+        setenv(knob,bad,1);
+        try { xe2::env_num(knob,0.,-1.,1.,xe2::EmptyIs::Error); assert(false); } catch (const std::runtime_error&) {}
+        if (*bad) try { xe2::env_flag(knob); assert(false); } catch (const std::runtime_error&) {}
+    }
     auto bf = [](uint32_t bits) { return xe2::f32_to_bf16_rn(std::bit_cast<float>(bits)); };
     assert(bf(0x3f808000) == 0x3f80 && bf(0x3f818000) == 0x3f82);
     assert(bf(0x7f800000) == 0x7f80 && bf(0xff800000) == 0xff80);

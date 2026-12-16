@@ -35,6 +35,7 @@ class SafetensorsStore {
         int fd = -1;
         void* base = nullptr;
         size_t size = 0;
+        bool evict = false;
     };
     std::vector<MappedFile> files_;
     std::unordered_map<std::string, TensorView> tensors_;
@@ -66,26 +67,32 @@ public:
         H2DStream& operator=(const H2DStream&) = delete;
 
         void upload(const SafetensorsStore& st, const TensorView& tv, void* dst_dev);
-#ifdef XE_IMAGEGEN_METRICS
         uint64_t cached_bytes() const { return cached_bytes_; }
-#endif
+        static constexpr size_t max_open_shards = 8;
+        size_t open_shards() const { return fds_.size(); }
 
     private:
-        struct Fds { int dir = -1, buf = -1; };
+        struct Fds {
+            int dir = -1, buf = -1;
+            bool direct_ok = true;
+            uint64_t used = 0;
+            Fds() = default;
+            ~Fds();
+            Fds(const Fds&) = delete;
+            Fds& operator=(const Fds&) = delete;
+        };
         static constexpr size_t kIoAlign = 4096;
         static constexpr size_t kStageCap = kChunkBytes + kIoAlign;
 
         L0Runtime& l0_;
         uint8_t* stage_[2] = {nullptr, nullptr};
         bool imported_[2] = {false, false};
-        bool direct_ok_ = true;
-#ifdef XE_IMAGEGEN_METRICS
-        uint64_t cached_bytes_ = 0;
-#endif
+        uint64_t sequence_ = 0, cached_bytes_ = 0;
+        bool direct_upload_ = false;
         std::unordered_map<std::string, Fds> fds_;
 
         void ensure_stage();
-        const Fds& fds_for(const SafetensorsStore& st, uint32_t file_idx);
+        Fds& fds_for(const SafetensorsStore& st, uint32_t file_idx);
     };
 
     // Convenience one-tensor form. Callers that upload several large tensors should keep one H2DStream

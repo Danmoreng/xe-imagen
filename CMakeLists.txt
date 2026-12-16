@@ -113,7 +113,7 @@ endif()
 find_program(NODE node REQUIRED)
 find_program(NPM npm REQUIRED)
 file(GLOB_RECURSE STUDIO_SOURCES CONFIGURE_DEPENDS web/src/*)
-file(GLOB KERNEL_SOURCES CONFIGURE_DEPENDS kernels/*.cl)
+file(GLOB KERNEL_SOURCES CONFIGURE_DEPENDS kernels/*.cl kernels/*.clh kernels/flags.def)
 file(GLOB THIRD_PARTY_NOTICES CONFIGURE_DEPENDS third_party/*-LICENSE.txt)
 add_custom_command(OUTPUT studio.stamp
     COMMAND "${NPM}" run build

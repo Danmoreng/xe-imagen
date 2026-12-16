@@ -13,8 +13,7 @@
 // 256 columns. Eight workgroup columns share an L2 swizzle panel.
 // Read each K64 activation tile once, prefetch one tile ahead and keep
 // the two K32 weight blocks in registers. K is a multiple of 64.
-typedef ushort q4t_ushort64 __attribute__((ext_vector_type(64)));
-q4t_ushort64 __builtin_IB_subgroup_block_read_flat_u16_m32k16v2(long base, int width_m1, int height_m1, int pitch_m1, int2 coord);
+#include "read_w8a8.clh"
 
 static inline __attribute__((always_inline)) void w8a8_project(
     global const char*   restrict Xi8,    // [M, K] INT8 (H256 rotated & actq8'd)
@@ -71,7 +70,7 @@ static inline __attribute__((always_inline)) void w8a8_project(
     #define W8_LDB(WT, KB) as_int8(intel_sub_group_block_read8((WT) + (long)(KB) * 128))
     // 32 rows x k64: elements 0..31 are the k32 step KB, elements 32..63 the step KB + 1 (one row per element).
     #define W8_LDX(KB, ROW) \
-        __builtin_IB_subgroup_block_read_flat_u16_m32k16v2((long)Xi8, K - 1, M - 1, K - 1, (int2)((KB) * 16, (ROW)))
+        xe_read_w8a8(Xi8, K, M, (int2)((KB) * 16, (ROW)))
     #define W8_MM(XB, RB, B0, B1, C, D) { \
         const short8 _a = as_short8(__builtin_shufflevector(XB, XB, 8 * (RB), 8 * (RB) + 1, 8 * (RB) + 2, \
                                     8 * (RB) + 3, 8 * (RB) + 4, 8 * (RB) + 5, 8 * (RB) + 6, 8 * (RB) + 7)); \
@@ -95,8 +94,8 @@ static inline __attribute__((always_inline)) void w8a8_project(
                 intel_sub_group_2d_block_prefetch_32b_16r16x1c((global void*)wt1, 64, kb_tot * 8, 64, (int2)(0, (kb + 2) * 8));
             }
         }
-        const q4t_ushort64 x0 = W8_LDX(kb, rm0);
-        const q4t_ushort64 x1 = W8_LDX(kb, rm0 + 32);
+        const xe_ushort64 x0 = W8_LDX(kb, rm0);
+        const xe_ushort64 x1 = W8_LDX(kb, rm0 + 32);
         // Start x0 DPAS immediately while x1 finishes arriving; hide bb0/bb1 loads behind x1 DPAS.
         W8_GRP(x0, 0, ba0, ba1, c0, c1, c2, c3, d0, d1, d2, d3);
         const int8 bb0 = W8_LDB(wt0, min(kb + 1, kb_tot - 1)), bb1 = W8_LDB(wt1, min(kb + 1, kb_tot - 1));

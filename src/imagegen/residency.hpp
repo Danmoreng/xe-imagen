@@ -16,7 +16,6 @@ struct Residency {
 };
 static_assert(std::is_trivially_copyable_v<Residency>);
 
-constexpr uint64_t joint_limit = 29ULL << 30;
 constexpr uint64_t encoder_budget = 7000000000ULL;
 constexpr uint64_t available(uint64_t limit, uint64_t occupied) {
     return occupied < limit ? limit - occupied : 0;
@@ -27,6 +26,7 @@ struct ResidentModel {
     virtual Residency info() const = 0;
     // Opt in only if the backend can coexist with the Magic Prompt encoder.
     virtual bool share_with_magic() const { return false; }
+    virtual uint64_t joint_budget() const { return 0; }
     virtual void trim_to(uint64_t) {}
 };
 
@@ -50,7 +50,7 @@ public:
     void make_room(uint64_t bytes) {
         prepare_magic(true);
         if (!active) return;
-        const auto room = available(joint_limit, bytes);
+        const auto room = available(active->joint_budget(), bytes);
         if (info().image > room) active->trim_to(room);
         if (info().image > room) active.reset();
     }

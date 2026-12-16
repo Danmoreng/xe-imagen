@@ -76,9 +76,53 @@ ze_result_t __wrap_zeMemFree(ze_context_handle_t context, void* ptr) {
 }
 }
 
-static void runtime_checks(const std::string& kernels) {
+static void shard_checks(L0Runtime& rt, const fs::path& root) {
+    using Stream = SafetensorsStore::H2DStream;
+    constexpr size_t n = Stream::kMinStreamBytes;
+    Stream stream(rt);
+    DeviceBuffer tmp(rt, n);
+    std::vector<char> data(n);
+    auto write = [&](const fs::path& path, char value) {
+        const std::string header = R"({"x":{"dtype":"I8","shape":[4194304],"data_offsets":[0,4194304]}})";
+        const uint64_t length = header.size();
+        std::fill(data.begin(), data.end(), value);
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(&length), sizeof(length));
+        out << header;
+        out.write(data.data(), data.size());
+        out.close();
+        assert(out);
+    };
+    for (size_t i = 0; i < Stream::max_open_shards + 2; ++i) {
+        const auto path = root / ("shard-" + std::to_string(i));
+        write(path, char(i+1));
+        SafetensorsStore store;
+        store.open_file(path.string());
+        stream.upload(store, store.get("x"), tmp.get());
+        assert(stream.open_shards() == std::min(i + 1, Stream::max_open_shards));
+        std::fill(data.begin(), data.end(), 0);
+        rt.d2h(data.data(), tmp.get(), n);
+        rt.sync();
+        assert(std::all_of(data.begin(), data.end(), [i](char c) { return c == char(i+1); }));
+        fs::remove(path);
+    }
+    // A replacement under an evicted key must not mix a checked mapping
+    // and new data, including in direct upload mode.
+    const auto path = root / "shard-0";
+    write(path, 1);
+    SafetensorsStore old;
+    old.open_file(path.string());
+    fs::remove(path);
+    write(path, 2);
+    try { stream.upload(old, old.get("x"), tmp.get()); assert(false); }
+    catch (const std::runtime_error& e) { assert(std::string_view(e.what()).find("replaced") != std::string_view::npos); }
+    fs::remove(path);
+}
+
+static void runtime_checks(const std::string& kernels, const fs::path& root) {
     Device gpu(1, kernels);
     auto& rt = gpu.l0_;
+    shard_checks(rt, root);
     assert(gpu.rows == 1 && gpu.capacity_rows == image_rows);
     const auto baseline = bytes();
     assert(baseline == rt.alloc_device_bytes_.load());
@@ -255,7 +299,7 @@ int main(int argc, char** argv) try {
     if (argc != 4) throw std::invalid_argument("usage: test_imagegen_fault_gpu KERNEL_DIR MANIFEST NEW_DIRECTORY");
     const fs::path root = argv[3];
     if (!fs::create_directory(root)) throw std::invalid_argument("Use a new directory");
-    runtime_checks(argv[1]);
+    runtime_checks(argv[1], root);
     assert(live.empty());
     std::cout << "PASS allocation accounting, resize OOM and recorded queue drain\n";
     magic_checks(argv[2], argv[1], root);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "server.hpp"
+#include "l0_runtime.hpp"
 #include "admission.hpp"
 #include "output.hpp"
 #include "snapback.hpp"
@@ -52,7 +53,7 @@ struct Config {
     fs::path manifest, output = "outputs", lora, draft, cache, check;
     std::string kernels = "@embedded";
     fs::path guard, gallery_models;
-    bool gallery_b70 = false;
+    bool gallery_gpu = false;
     unsigned short port = 8147;
     int idle = -1;
     std::string preload;
@@ -88,8 +89,8 @@ Config configure(int argc, char** argv) {
         else if (key == "--gallery-models")
             c.gallery_models = fs::absolute(value);
         else if (key == "--gallery-device") {
-            require(value=="cpu" || value=="b70", "Use cpu or b70 for gallery indexing");
-            c.gallery_b70 = value=="b70";
+            require(value=="cpu" || value=="gpu" || value=="b70", "Use cpu or gpu for gallery indexing");
+            c.gallery_gpu = value!="cpu";
         } else if (key == "--magic-lora")
             c.lora = fs::canonical(value);
         else if (key == "--magic-dflash")
@@ -689,6 +690,17 @@ class Engine {
     bool released = true, sleeping = false, waiting_for_gpu = false;
     Family load_family = default_model.family;
     std::string loading, last_error;
+    // Property probe only. CPU-only Studio and isolated workers can still
+    // serve the gallery if the Level Zero loader cannot find a GPU.
+    const Json hardware = []() -> Json {
+        try {
+            auto devices = L0Runtime::probe_devices();
+            auto hw = devices.empty() ? GpuSupport{} : devices.front().support;
+            return {{"support_tier",hw.tier},{"support_reason",hw.reason},{"gpu_arch",hw.arch}};
+        } catch (const std::exception& e) {
+            return {{"support_tier","unsupported"},{"support_reason",e.what()},{"gpu_arch",""}};
+        }
+    }();
     std::thread worker;
 
     void archive(const std::string& id) {
@@ -790,6 +802,9 @@ class Engine {
 
     Json health() const {
         return {{"status", "ok"},
+                {"support_tier",hardware.at("support_tier")},
+                {"support_reason",hardware.at("support_reason")},
+                {"gpu_arch",hardware.at("gpu_arch")},
                 {"busy", busy && !waiting_for_gpu},
                 {"waiting_for_gpu", waiting_for_gpu},
                 {"pending", pending.size()},
@@ -835,7 +850,7 @@ class Engine {
                 if (!sleeping && gallery.pending() && (!session || Timer::now() < expires)) {
                     // Index one file at a time, yielding between images to renders, sleep
                     // and lease revocation. Never acquire a new GPU lease for indexing.
-                    const bool gpu = session && cfg.gallery_b70 && retained.mode == 2 &&
+                    const bool gpu = session && cfg.gallery_gpu && retained.mode == 2 &&
                                      retained.image + retained.magic < (28ull << 30);
                     lock.unlock();
                     bool ok = true;
@@ -1147,7 +1162,7 @@ class Engine {
 
   public:
     explicit Engine(Config config)
-        : cfg(std::move(config)), gallery(cfg.output, cfg.gallery_models, cfg.gallery_b70, key()),
+        : cfg(std::move(config)), gallery(cfg.output, cfg.gallery_models, cfg.gallery_gpu, key()),
           busy(!cfg.preload.empty()), loading(cfg.preload),
           worker([this] { run(); }) {}
     ~Engine() {

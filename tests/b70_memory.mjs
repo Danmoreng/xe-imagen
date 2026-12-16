@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const [binary, manifest, archive] = process.argv.slice(2)
-assert(archive, 'usage: node tests/b70_memory.mjs BINARY IDEOGRAM_MANIFEST B70_REPLAY_DIR')
+assert(archive, 'usage: node tests/b70_memory.mjs BINARY IDEOGRAM_MANIFEST B70_REPLAY_DIR [--caps]')
 const read = path => JSON.parse(readFileSync(path))
 for (const {job, manifest: file} of read(join(archive, 'manifest.json')).cases) {
   if (job.model === 'ideogram') continue
@@ -27,4 +27,23 @@ for (const {job, manifest: file} of read(join(archive, 'manifest.json')).cases) 
     assert.equal(row.peak_device_bytes, expected, name)
     console.log(name, expected, 'bytes matched')
   }
+}
+
+// A capped B70 checks admission without claiming G21 hardware validation.
+if (process.argv.includes('--caps')) {
+  const generate = (cap, mode) => {
+    const dir = join(archive, 'cap-' + cap + '-' + mode)
+    execFileSync(binary, ['generate', manifest, '@embedded', dir, '--jobs', join(archive, 'anima.json'), '--mode', mode],
+      {env:{...process.env, XE_VRAM_CAP_GIB:String(cap)}, stdio:['ignore','ignore','pipe']})
+    return read(join(dir, 'report.json')).results[0]
+  }
+  for (const mode of ['quality','speed']) {
+    const expected = read(join(archive, 'anima-' + mode, 'report.json')).results[0]
+    const row = generate(12, mode)
+    assert.equal(row.rgb_sha256, expected.rgb_sha256)
+    assert.equal(row.peak_device_bytes, expected.peak_device_bytes)
+  }
+  assert.throws(() => generate(5, 'quality'), e =>
+    e.status === 1 && e.stderr.toString().includes('Insufficient device memory for Anima Turbo'))
+  console.log('Anima 12 GiB cap matched both profiles, 5 GiB rejected')
 }

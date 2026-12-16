@@ -228,7 +228,6 @@ struct FluxState final : ResidentModel {
               std::vector<std::string> key, bool fast, const JsonVal& inventory, int pixels, size_t tokens)
         : identity(std::move(key)), gpu(max_rows, kernels, d), rt(gpu.l0_), speed(fast) {
         const auto &profile = doc.at("profile");
-        check(rt.device_id_ == 0xe223, "FLUX.3 requires a B70");
         const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").as_int());
         const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").as_int());
         if (capacity > reserve) cache_limit = capacity - reserve;
