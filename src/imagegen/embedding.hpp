@@ -6,6 +6,7 @@
 
 namespace xe2::imagegen {
 using Vector768 = std::array<float, 768>;
+void verify_gallery_models(const std::filesystem::path& models);
 int gallery_worker(const std::filesystem::path&, std::string mode);
 
 // Keep inference in a disposable instance of this executable. Closing the

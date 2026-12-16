@@ -21,6 +21,7 @@
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <poll.h>
 #include <set>
 #include <spawn.h>
 #include <sys/random.h>
@@ -137,7 +138,15 @@ void check_host(const Config& cfg) {
     pid_t pid;
     auto name = cfg.check.string();
     char* args[] = {name.data(), nullptr};
-    require(!::posix_spawn(&pid, args[0], nullptr, nullptr, args, environ), "Cannot check GPU availability");
+    posix_spawn_file_actions_t actions;
+    int err = ::posix_spawn_file_actions_init(&actions);
+    if (!err) {
+        err = ::posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+        if (!err)
+            err = ::posix_spawn(&pid, args[0], &actions, nullptr, args, environ);
+        ::posix_spawn_file_actions_destroy(&actions);
+    }
+    require(!err, "Cannot check GPU availability");
     int status = 0;
     const auto until = Timer::now() + 10s;
     for (;;) {
@@ -146,7 +155,7 @@ void check_host(const Config& cfg) {
             break;
         if (rc < 0 && errno != EINTR)
             throw std::runtime_error("Host check failed");
-        if (Timer::now() >= until) {
+        if (stop_requested() || Timer::now() >= until) {
             ::kill(pid, SIGKILL);
             while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
             }
@@ -454,7 +463,9 @@ ssize_t receive(int fd, void* data, size_t n) {
 }
 
 int guarded_loop(const Config& cfg) {
+    ::alarm(1200);
     StudioSession session(cfg.manifest, cfg.kernels, cfg.lora);
+    ::alarm(0);
     for (;;) {
         char packet[33];
         auto n = receive(STDIN_FILENO, packet, sizeof packet);
@@ -531,8 +542,15 @@ class Inference {
             rc = ::posix_spawn_file_actions_adddup2(&actions, pair[1], STDIN_FILENO);
             if (!rc)
                 rc = ::posix_spawn_file_actions_addclosefrom_np(&actions, 3);
-            if (!rc)
-                rc = ::posix_spawn(&pid, args[0], &actions, nullptr, args.data(), environ);
+            posix_spawnattr_t attr;
+            if (!rc && !(rc = ::posix_spawnattr_init(&attr))) {
+                rc = ::posix_spawnattr_setpgroup(&attr, 0);
+                if (!rc)
+                    rc = ::posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+                if (!rc)
+                    rc = ::posix_spawn(&pid, args[0], &actions, &attr, args.data(), environ);
+                ::posix_spawnattr_destroy(&attr);
+            }
             ::posix_spawn_file_actions_destroy(&actions);
         }
         ::close(pair[1]);
@@ -550,28 +568,69 @@ class Inference {
         ::close(socket);
         socket = -1;
         int status = 0;
-        pid_t rc;
-        do {
-            rc = ::waitpid(pid, &status, 0);
-        } while (rc < 0 && errno == EINTR);
-        return rc == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        auto wait_for_exit = [&](auto duration) {
+            const auto deadline = Timer::now() + duration;
+            for (;;) {
+                auto rc = ::waitpid(pid, &status, WNOHANG);
+                if (rc == pid || (rc < 0 && errno != EINTR))
+                    return rc;
+                if (Timer::now() >= deadline)
+                    return pid_t{0};
+                std::this_thread::sleep_for(10ms);
+            }
+        };
+        auto rc = wait_for_exit(5s);
+        if (rc != 0)
+            return rc == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        ::kill(-pid, SIGTERM);
+        if (wait_for_exit(3s) == 0) {
+            ::kill(-pid, SIGKILL);
+            while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        }
+        return false;
+    }
+
+    // The guard itself may stall before exec. Bound the entire exchange,
+    // including progress acknowledgements, independently of the worker alarm.
+    void wait_socket(short events, Timer::time_point deadline) const {
+        while (!stop_requested() && Timer::now() < deadline) {
+            pollfd p{socket, events, 0};
+            int rc = ::poll(&p, 1, 200);
+            if (rc > 0) {
+                if (p.revents & events) return;
+                break;
+            }
+            if (rc < 0 && errno != EINTR) break;
+        }
+        throw std::runtime_error("GPU session interrupted or timed out");
     }
     // SOCK_SEQPACKET preserves message boundaries. Each progress update
     // receives one continue/cancel reply before the next GPU operation.
     Residency exchange(std::string_view packet, const Observer& observer = {}) {
         static_assert(sizeof(Progress) < sizeof(Residency));
-        require(::send(socket, packet.data(), packet.size(), MSG_NOSIGNAL) == ssize_t(packet.size()),
-                "Cannot dispatch GPU job");
+        auto deadline = Timer::now() + 1200s;
+        auto send_packet = [&](std::string_view message) {
+            for (;;) {
+                wait_socket(POLLOUT, deadline);
+                auto n = ::send(socket, message.data(), message.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+                if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+                if (n != ssize_t(message.size())) throw std::runtime_error("GPU dispatch failed");
+                return;
+            }
+        };
+        send_packet(packet);
         for (;;) {
             Residency info;
-            auto size = receive(socket, &info, sizeof info);
+            wait_socket(POLLIN, deadline);
+            auto size = ::recv(socket, &info, sizeof info, MSG_TRUNC | MSG_DONTWAIT);
+            if (size < 0 && (errno == EINTR || errno == EAGAIN)) continue;
             if (size == sizeof info)
                 return info;
             require(size == sizeof(Progress) && observer, "Isolated GPU session failed");
             Progress p;
             std::memcpy(&p, static_cast<const void*>(&info), sizeof p);
             const char reply = observer(p) ? '+' : '-';
-            require(::send(socket, &reply, 1, MSG_NOSIGNAL) == 1, "Cannot acknowledge GPU progress");
+            send_packet({&reply, 1});
         }
     }
     Residency run(Job& job, const Observer& observer) {
@@ -775,7 +834,7 @@ class Engine {
                     return stopping || !pending.empty() || unload || !loading.empty() ||
                            (!sleeping && gallery.pending() && !session);
                 };
-                if (!session) {
+                if (!session || (cfg.idle < 0 && cfg.check.empty())) {
                     changed.wait(lock, ready);
                 } else {
                     auto deadline = cfg.check.empty() ? expires : std::min(expires, Timer::now() + 5s);
@@ -1182,6 +1241,7 @@ int serve(int argc, char** argv, bool worker) {
     auto config = configure(argc, argv);
     if (worker)
         return guarded_loop(config);
+    install_server_signals();
     auto port = config.port;
     Engine engine(std::move(config));
     return listen_local(port, [&](bool post, std::string_view path, const std::string& data) {

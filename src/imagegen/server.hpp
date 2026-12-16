@@ -17,5 +17,7 @@ struct Response {
     CachePolicy cache = CachePolicy::NoStore;
 };
 using Route = std::function<Response(bool post, std::string_view path, const std::string& body)>;
+void install_server_signals();
+bool stop_requested() noexcept;
 int listen_local(unsigned short port, Route route);
 } // namespace xe2::imagegen

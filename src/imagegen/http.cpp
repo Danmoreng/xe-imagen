@@ -23,9 +23,6 @@ void handle_signal(int) {
     g_stop_server.store(1, std::memory_order_relaxed);
 }
 
-bool stop_requested() {
-    return g_stop_server.load(std::memory_order_relaxed) != 0;
-}
 
 using xe2::to_lower_ascii;
 
@@ -210,11 +207,23 @@ int read_http_request(int fd, HttpRequest& req, std::string& read_ahead, const s
 }
 } // namespace
 
-int listen_local(unsigned short port, Route route) {
-    g_stop_server.store(0, std::memory_order_relaxed);
-    ::signal(SIGINT, handle_signal);
-    ::signal(SIGTERM, handle_signal);
+bool stop_requested() noexcept {
+    return g_stop_server.load(std::memory_order_relaxed) != 0;
+}
 
+void install_server_signals() {
+    g_stop_server.store(0, std::memory_order_relaxed);
+    struct sigaction action{};
+    sigemptyset(&action.sa_mask);
+    action.sa_handler = SIG_IGN;
+    if (::sigaction(SIGPIPE, &action, nullptr))
+        throw std::system_error(errno, std::generic_category(), "sigaction SIGPIPE");
+    action.sa_handler = handle_signal;
+    if (::sigaction(SIGINT, &action, nullptr) || ::sigaction(SIGTERM, &action, nullptr))
+        throw std::system_error(errno, std::generic_category(), "sigaction shutdown");
+}
+
+int listen_local(unsigned short port, Route route) {
     const int srv_fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (srv_fd < 0) throw std::system_error(errno, std::generic_category(), "socket");
     struct Listener {

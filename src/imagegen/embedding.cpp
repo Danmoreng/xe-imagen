@@ -6,6 +6,8 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <memory>
+#include <cerrno>
 #include <spawn.h>
 #include <stdexcept>
 #include <sys/socket.h>
@@ -24,6 +26,22 @@ namespace fs = std::filesystem;
 static void check(bool ok, const char* message) {
     if (!ok)
         throw std::runtime_error(message);
+}
+
+static constexpr size_t packet_limit = 8192;
+static ssize_t send_frame(int fd, const void* data, size_t size) {
+    ssize_t n;
+    do {
+        n = ::send(fd, data, size, MSG_NOSIGNAL);
+    } while (n < 0 && errno == EINTR);
+    return n;
+}
+static ssize_t receive_frame(int fd, void* data, size_t size) {
+    ssize_t n;
+    do {
+        n = ::recv(fd, data, size, MSG_TRUNC);
+    } while (n < 0 && errno == EINTR);
+    return n;
 }
 
 #ifdef XE_GEMMA
@@ -97,7 +115,11 @@ int gallery_worker(const fs::path& dir, std::string mode) {
     };
     llama_log_set(log, nullptr);
     mtmd_helper_log_set(log, nullptr);
+    verify_gallery_models(dir);
     llama_backend_init();
+    struct Backend {
+        ~Backend() { llama_backend_free(); }
+    } backend;
     ggml_backend_dev_t devices[] = {nullptr, nullptr};
     if (gpu) {
         for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
@@ -125,6 +147,7 @@ int gallery_worker(const fs::path& dir, std::string mode) {
     mp.devices = devices;
     mp.n_gpu_layers = gpu ? 999 : 0;
     auto* model = llama_model_load_from_file((dir / "embeddinggemma-2-BF16.gguf").c_str(), mp);
+    std::unique_ptr<llama_model, decltype(&llama_model_free)> model_owner(model, llama_model_free);
     check(model && llama_model_n_embd_out(model) == 768, "Expected EmbeddingGemma 2");
     auto cp = llama_context_default_params();
     cp.n_ctx = cp.n_batch = cp.n_ubatch = 1024;
@@ -136,8 +159,9 @@ int gallery_worker(const fs::path& dir, std::string mode) {
     cp.offload_kqv = cp.op_offload = gpu;
     cp.n_threads = cp.n_threads_batch = 4;
     auto* ctx = llama_init_from_model(model, cp);
+    std::unique_ptr<llama_context, decltype(&llama_free)> context_owner(ctx, llama_free);
     check(ctx, "Cannot create embedding context");
-    mtmd_context* vision = nullptr;
+    std::unique_ptr<mtmd_context, decltype(&mtmd_free)> vision(nullptr, mtmd_free);
     if (mode != "query") {
         auto vp = mtmd_context_params_default();
         vp.use_gpu = gpu;
@@ -145,37 +169,37 @@ int gallery_worker(const fs::path& dir, std::string mode) {
         vp.n_threads = 4;
         vp.warmup = false;
         vp.image_max_tokens = 280;
-        vision = mtmd_init_from_file((dir / "mmproj-embeddinggemma-2-BF16.gguf").c_str(), model, vp);
-        check(vision, "Cannot load EmbeddingGemma 2 projector");
+        vision.reset(mtmd_init_from_file((dir / "mmproj-embeddinggemma-2-BF16.gguf").c_str(), model, vp));
+        check(vision != nullptr, "Cannot load EmbeddingGemma 2 projector");
     }
-    char data[8192];
+    char data[packet_limit];
     for (;;) {
-        auto n = ::recv(0, data, sizeof data, MSG_TRUNC);
-        if (n <= 0 || size_t(n) >= sizeof data)
-            break;
-        data[n] = 0;
-        llama_memory_clear(llama_get_memory(ctx), true);
-        if (vision)
-            pixels(ctx, model, vision, data);
-        else
-            query(ctx, model, data);
-        const auto* raw = llama_get_embeddings_seq(ctx, 0);
-        check(raw, "No pooled embedding");
+        auto n = receive_frame(0, data, sizeof data);
+        if (n <= 0) break;
         Vector768 output{};
-        double norm = 0;
-        for (size_t i = 0; i < output.size(); ++i)
-            norm += double(raw[i]) * raw[i];
-        check(std::isfinite(norm) && norm > 1e-12, "Invalid embedding");
-        for (size_t i = 0; i < output.size(); ++i)
-            output[i] = raw[i] / std::sqrt(norm);
-        if (::send(0, output.data(), sizeof output, MSG_NOSIGNAL) != sizeof output)
-            break;
+        try {
+            check(size_t(n) < sizeof data, "Gallery request too large");
+            data[n] = 0;
+            llama_memory_clear(llama_get_memory(ctx), true);
+            if (vision)
+                pixels(ctx, model, vision.get(), data);
+            else
+                query(ctx, model, data);
+            const auto* raw = llama_get_embeddings_seq(ctx, 0);
+            check(raw, "No pooled embedding");
+            double norm = 0;
+            for (size_t i = 0; i < output.size(); ++i)
+                norm += double(raw[i]) * raw[i];
+            check(std::isfinite(norm) && norm > 1e-12, "Invalid embedding");
+            for (size_t i = 0; i < output.size(); ++i)
+                output[i] = raw[i] / std::sqrt(norm);
+        } catch (const std::exception& e) {
+            std::cerr << "Gallery embedding failed: " << e.what() << '\n';
+            if (send_frame(0, "!", 1) != 1) break;
+            continue;
+        }
+        if (send_frame(0, output.data(), sizeof output) != sizeof output) break;
     }
-    if (vision)
-        mtmd_free(vision);
-    llama_free(ctx);
-    llama_model_free(model);
-    llama_backend_free();
     return 0;
 }
 #else
@@ -191,7 +215,8 @@ void Embedder::close() {
     ::close(fd);
     fd = -1;
     for (int i = 0; i < 100; ++i) {
-        if (::waitpid(pid, nullptr, WNOHANG) == pid)
+        auto rc = ::waitpid(pid, nullptr, WNOHANG);
+        if (rc == pid || (rc < 0 && errno != EINTR))
             return;
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -200,6 +225,8 @@ void Embedder::close() {
     }
 }
 Vector768 Embedder::encode(const fs::path& models, std::string mode, std::string input) {
+    check(!input.empty() && input.size() < packet_limit && input.find('\0') == input.npos,
+          "Invalid embedding request");
     if (fd < 0) {
         int pair[2];
         check(!::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair), "Gallery socket failed");
@@ -222,11 +249,18 @@ Vector768 Embedder::encode(const fs::path& models, std::string mode, std::string
         }
         fd = pair[0];
         timeval limit{30, 0};
-        ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+        if (::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit) ||
+            ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit)) {
+            close();
+            throw std::runtime_error("Cannot bound embedding I/O");
+        }
     }
     Vector768 v{};
-    if (::send(fd, input.data(), input.size(), MSG_NOSIGNAL) != ssize_t(input.size()) ||
-        ::recv(fd, v.data(), sizeof v, MSG_TRUNC) != sizeof v) {
+    auto n = send_frame(fd, input.data(), input.size()) == ssize_t(input.size())
+                 ? receive_frame(fd, v.data(), sizeof v) : -1;
+    if (n == 1 && *reinterpret_cast<const char*>(v.data()) == '!')
+        throw std::runtime_error("Embedding request rejected");
+    if (n != sizeof v) {
         close();
         throw std::runtime_error("Embedding worker failed");
     }

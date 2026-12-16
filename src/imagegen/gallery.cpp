@@ -114,15 +114,21 @@ void annotations(Json& row, const Json& changes) {
     }
 }
 } // namespace
+#ifdef XE_GEMMA
+void verify_gallery_models(const fs::path& models) {
+    verify(models / "embeddinggemma-2-BF16.gguf",
+           "68bae29d62fb8c7d23e98d21fd4662753ddd636e6b62b8a70dfe059a9844f216");
+    verify(models / "mmproj-embeddinggemma-2-BF16.gguf",
+           "d2033b3cd0223cfb2e7a2b50dc80a664c78c816d375f5b017ec3ef80ee0bc766");
+}
+#endif
+
 Gallery::Gallery(Path output, Path model_dir, bool b70, std::string instance)
     : root(output), files(root / "gallery-files"), models(model_dir), epoch(instance), vulkan(b70) {
     if (!models.empty()) {
 #ifdef XE_GEMMA
         try {
-            verify(models / "embeddinggemma-2-BF16.gguf",
-                   "68bae29d62fb8c7d23e98d21fd4662753ddd636e6b62b8a70dfe059a9844f216");
-            verify(models / "mmproj-embeddinggemma-2-BF16.gguf",
-                   "d2033b3cd0223cfb2e7a2b50dc80a664c78c816d375f5b017ec3ef80ee0bc766");
+            verify_gallery_models(models);
         } catch (const std::exception& e) {
             std::cerr << "Semantic search disabled. Check EmbeddingGemma 2 files. " << e.what() << '\n';
             models.clear();

@@ -169,6 +169,7 @@ if(XE_TESTS)
     endif()
     add_test(NAME sampling_bench COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/sampling_bench.mjs" $<TARGET_FILE:xe-imagen>)
     add_test(NAME studio_http COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http.mjs" $<TARGET_FILE:xe-imagen>)
+    add_test(NAME studio_shutdown COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/worker-shutdown.mjs" $<TARGET_FILE:xe-imagen>)
     add_test(NAME studio_gallery COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/gallery.mjs" $<TARGET_FILE:xe-imagen>)
 endif()
 
