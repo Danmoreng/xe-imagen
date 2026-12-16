@@ -157,10 +157,28 @@ std::string verify_magic_weights(const fs::path& encoder, const fs::path& adapte
     return dflash.empty() ? "none" : community ? "veladraft-200k" : "veladraft-v0.3.1";
 }
 
-bool installed(const ModelProfile& model, const fs::path& manifest) {
+static auto discovery_time(const fs::path& path) {
+    std::error_code ec;
+    return fs::last_write_time(path,ec);
+}
+
+bool discovery_changed(const DiscoveryTimes& watch) {
+    return watch.empty() || std::any_of(watch.begin(),watch.end(),[](const auto& entry) {
+        return discovery_time(entry.first) != entry.second;
+    });
+}
+
+bool installed(const ModelProfile& model, const fs::path& manifest, DiscoveryTimes* watch) {
     if (model.family == default_model.family) return true;
+    auto track = [&](const fs::path& path) {
+        if (watch && !watch->contains(path)) watch->emplace(path,discovery_time(path));
+    };
     try {
+        track(manifest.parent_path().empty() ? "." : manifest.parent_path());
+        track(manifest);
         const auto root = fs::canonical(manifest).parent_path();
+        track(root);
+        track(root / model.manifest);
         const auto path = fs::canonical(root / model.manifest);
         if (path.parent_path() != root || !fs::is_regular_file(path)) return false;
         const auto size = fs::file_size(path);
@@ -170,6 +188,7 @@ bool installed(const ModelProfile& model, const fs::path& manifest) {
         if (!input.read(text.data(), text.size()) || input.peek() != std::char_traits<char>::eof()) return false;
         const auto doc = JsonParser::parse_document(text, true);
         if (doc.at("model_type").as_str() != model.type) return false;
+        if (model.extra_tokenizer) track(root / "tokenizer");
         if (model.extra_tokenizer && !fs::is_regular_file(root / "tokenizer" / model.extra_tokenizer))
             return false;
         for (auto role : {"dit", "encoder", "vae"}) {
@@ -178,7 +197,12 @@ bool installed(const ModelProfile& model, const fs::path& manifest) {
             for (const auto& file : files) {
                 const auto& name = file.at("path").as_str();
                 if (name.empty() || !fs::path(name).is_relative() || name.find(char(0)) != name.npos) return false;
-                const auto component = fs::canonical(root / name);
+                const auto candidate = (root / name).lexically_normal();
+                const auto rel = candidate.lexically_relative(root);
+                if (rel.empty() || *rel.begin() == "..") return false;
+                track(candidate.parent_path());
+                const auto component = fs::canonical(candidate);
+                track(component.parent_path());
                 const auto relative = component.lexically_relative(root);
                 if (relative.empty() || *relative.begin() == ".." || !fs::is_regular_file(component)) return false;
             }

@@ -702,6 +702,23 @@ class Engine {
         }
     }();
     std::thread worker;
+    // Keep filesystem probes independent from queue and GPU state.
+    std::mutex discovery_mutex;
+    DiscoveryTimes discovery;
+    std::set<Family> present;
+
+    std::set<Family> installed_models() {
+        std::lock_guard lock(discovery_mutex);
+        if (discovery_changed(discovery)) {
+            DiscoveryTimes next;
+            std::set<Family> found;
+            for (const auto& model : models)
+                if (installed(model,cfg.manifest,&next)) found.insert(model.family);
+            discovery.swap(next);
+            present.swap(found);
+        }
+        return present;
+    }
 
     void archive(const std::string& id) {
         history.push_front(id);
@@ -1238,8 +1255,9 @@ class Engine {
         }
         if (path == "/v1/options") {
             Json options = {{"modes", {"quality", "speed"}}, {"magic_prompt", !cfg.lora.empty()}};
+            const auto installed_set = installed_models();
             for (const auto& model : models) {
-                if (!installed(model, cfg.manifest)) continue;
+                if (!installed_set.contains(model.family)) continue;
                 options["models"].push_back(model.id);
                 auto& spec = options["model_profiles"][model.id];
                 spec = {{"label", model.label}, {"steps", model.steps}, {"cfg", model.cfg}, {"scheduler", model.scheduler},

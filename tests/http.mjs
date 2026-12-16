@@ -80,7 +80,18 @@ try {
   assert.equal(profile.max_references, 0)
   assert.equal(profile.speed_precision, 'BF16 + INT8')
   assert.equal(profile.steps, 10)
+  const discovered = async () => JSON.parse(await call('/v1/options',200)).models
+  assert.deepEqual(await discovered(), ['ideogram','anima'])
+  rmSync(join(cwd,'tokenizer','t5.json'))
+  assert.deepEqual(await discovered(), ['ideogram'])
+  writeFileSync(join(cwd,'tokenizer','t5.json'), '')
+  assert.deepEqual(await discovered(), ['ideogram','anima'])
+  writeFileSync(join(cwd,'anima-turbo.json'), '{}')
+  assert.deepEqual(await discovered(), ['ideogram'])
+  writeFileSync(join(cwd,'anima-turbo.json'), JSON.stringify(optional))
+  assert.deepEqual(await discovered(), ['ideogram','anima'])
   rmSync(join(cwd, 'anima-turbo.json'))
+  assert.deepEqual(await discovered(), ['ideogram'])
   assert(baseModel.guidance && baseModel.adaptive_cache)
   for (const model of ['missing', null, 2, 'flux3\0other']) {
     await call('/v1/load',400,{mode:'speed',model})

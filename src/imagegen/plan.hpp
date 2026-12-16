@@ -43,7 +43,9 @@ std::string verify_magic_weights(const std::filesystem::path& encoder, const std
 // Read a local v1 manifest, verify all named files and estimate residency.
 // Invalid input throws. A valid plan outside the profile returns fits=false.
 // Lightweight Studio discovery. Inference still verifies every file.
-bool installed(const ModelProfile& model, const std::filesystem::path& manifest);
+using DiscoveryTimes = std::map<std::filesystem::path,std::filesystem::file_time_type>;
+bool installed(const ModelProfile& model, const std::filesystem::path& manifest, DiscoveryTimes* watch = nullptr);
+bool discovery_changed(const DiscoveryTimes&);
 
 JsonVal plan(const std::filesystem::path& manifest, JsonVal* verified_manifest = nullptr);
 
