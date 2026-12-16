@@ -44,6 +44,6 @@ function save(name,rows) { writeFileSync(join(dir,name+'.json'),JSON.stringify(r
 save('scanline_sha256',hashes)
 for (const model of ['ideogram','anima','flux3']) {
   const jobs = suite.text.map(({name,prompt,seed})=>({model,name,prompt,seed,width:1024,height:1024}))
-  if (model==='flux3') jobs.push(...suite.edits.map(job=>({...job,model,width:1024,height:1024,reference:[job.name+'.png']})))
+  if (model!=='anima') jobs.push(...suite.edits.map(job=>({...job,model,width:1024,height:1024,reference:[job.name+'.png']})))
   save(model,jobs)
 }

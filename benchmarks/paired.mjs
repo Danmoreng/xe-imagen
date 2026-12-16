@@ -35,6 +35,9 @@ for (const model of models) {
       candidate:join(model+'-'+row.run,'native',s.png)})
   }
 }
+const {width,height}=rows[0].job
+assert(rows.every(r=>r.job.width===width && r.job.height===height))
+assert.equal(new Set(rows.map(r=>r.workload)).size,1)
 for (const key of ['date','commit','page_cache','harness_sha256','binary_sha256','comfy_commit','torch','device'])
   assert.equal(new Set(rows.filter(r=>key in r).map(r=>JSON.stringify(r[key]))).size,1,key)
 writeFileSync(join(root,'pairs.json'),JSON.stringify(pairs,null,2)+'\n')
@@ -56,5 +59,5 @@ for (const [i,{model,run,stats:s}] of shown.entries()) {
 <text x="690" y="${y+5}" font-size="14">${s.median.toFixed(3)} s [${s.p25.toFixed(3)}, ${s.p75.toFixed(3)}]</text>
 `
 }
-svg+=`<text x="26" y="488" font-size="13">${rows[0].date} · ${rows[0].commit.slice(0,12)} · 1152 × 768 · ComfyUI default · PNG level 4</text></g></svg>\n`
+svg+=`<text x="26" y="488" font-size="13">${rows[0].date} · ${rows[0].commit.slice(0,12)} · ${width} × ${height} · ComfyUI default · PNG level 4</text></g></svg>\n`
 writeFileSync(output+'.svg',svg)

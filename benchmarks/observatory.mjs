@@ -2,6 +2,7 @@
 // Measure Studio from submission through retrieval of the complete PNG.
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
+import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -10,6 +11,9 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const [build,manifest,output] = process.argv.slice(2).map(p=>resolve(p))
 assert(output,'node benchmarks/observatory.mjs BUILD MANIFEST NEW_DIRECTORY')
 const read = p => readFileSync(p,'utf8').trim()
+const cases=JSON.parse(read(new URL('../tests/fixtures/b70.json',import.meta.url))).cases
+const stepsFor = model => cases.find(c=>c.job.model===model).job.steps
+const materials=['brass','porcelain','wooden','glass','silver','ceramic']
 const cards = readdirSync('/sys/class/drm').filter(x=>/^card\d+$/.test(x) &&
   read('/sys/class/drm/'+x+'/device/device')==='0xe223')
 assert.equal(cards.length,1,'expected one Arc Pro B70')
@@ -57,13 +61,14 @@ const server = spawn(join(build,'xe-imagen'),['serve','--manifest',manifest,'--p
   {cwd:output,stdio:['ignore','pipe','inherit']})
 const closed=once(server,'close')
 const stop = () => server.kill('SIGTERM')
-const deadline=setTimeout(stop,720000)
+const deadline=setTimeout(stop,1000000)
 process.on('SIGTERM',stop)
 process.on('SIGINT',stop)
 try {
-  const [line]=await Promise.race([once(server.stdout,'data'),closed])
-  const base=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0]
-  server.stdout.resume()
+  const lines=createInterface({input:server.stdout})
+  const [line]=await Promise.race([once(lines,'line'),closed])
+  const base=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
+  assert(base,'Studio did not publish its listening address')
   async function call(path,body) {
     const response=await fetch(base+path,{signal:AbortSignal.timeout(60000),...(body ? {
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})})
@@ -75,9 +80,10 @@ try {
   for (const side of [768,1024]) for (const mode of ['quality','speed']) {
     for (const model of ['anima','flux3','ideogram']) {
       for (let i=0;i<6;++i) {
+        const steps=stepsFor(model)
+        const prompt=`A ${materials[i]} vase on a wooden table`
         const finish=meter()
-        const {id}=await call('/v1/images',{model,mode,width:side,height:side,steps:4,
-          seed:String(9570+i),prompt:'A ceramic vase on a wooden table'})
+        const {id}=await call('/v1/images',{model,mode,width:side,height:side,steps,seed:String(9570+i),prompt})
         let row
         do {
           await sleep(25)
@@ -89,7 +95,10 @@ try {
         const power=finish()
         assert(row.peak_device_bytes>0 && row.width===side && row.height===side)
         if (i) assert(row.image_weights_reused)
-        report.samples.push({model,mode,side,previous,steps:4,kind:i?'warm':previous?'switch':'first',
+        assert.equal(row.conditioning_reused,false)
+        if (model==='anima' && mode==='speed') assert(row.predicted_blocks>0)
+        report.samples.push({model,mode,side,previous,steps,prompt,conditioning_reused:row.conditioning_reused,
+          predicted_blocks:row.predicted_blocks,kind:i?'warm':previous?'switch':'first',
           peak_device_bytes:row.peak_device_bytes,...power})
         previous=model
         writeFileSync(join(output,'partial.json'),JSON.stringify(report,null,2)+'\n')

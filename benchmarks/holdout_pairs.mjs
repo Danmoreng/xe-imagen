@@ -9,7 +9,7 @@ assert(output,'expected MODEL REFERENCE_DIR CANDIDATE_DIR PAIRS.json')
 assert(['anima','ideogram','flux3'].includes(model))
 const read=path=>JSON.parse(readFileSync(path))
 const {text,edits}=read(new URL('holdout.json',import.meta.url))
-const jobs=model==='flux3'?[...text,...edits]:text
+const jobs=model!=='anima'?[...text,...edits]:text
 const reports=[reference,candidate].map(dir=>read(join(dir,'report.json')))
 for (const report of reports) assert(report.complete && report.results.length===jobs.length)
 const pairs=jobs.map(({name,prompt,seed,ocr},i)=>{

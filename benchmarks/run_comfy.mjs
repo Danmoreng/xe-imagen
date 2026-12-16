@@ -160,7 +160,11 @@ async function main() {
   const template = graph(fixture.job)
   const names = [template[1].inputs.clip_name, template[3].inputs.unet_name, template[10].inputs.vae_name]
   assert.deepEqual(weights.map(w=>basename(w.path)).sort(),names.sort())
-  const jobs = Array.from({length:count+1},(_,i)=>({...fixture.job,seed:fixture.job.seed+i-1}))
+  const workload = process.env.WORKLOAD || 'repeat'
+  assert(['repeat','vary'].includes(workload))
+  const jobs = Array.from({length:count+1},(_,i)=>({...fixture.job,seed:fixture.job.seed+i-1,
+    prompt:fixture.job.prompt+(workload==='vary' ? ' Scene number '+(i+1)+'.' : '')}))
+  const noMod = process.env.NO_MOD_CACHE==='1' && model==='anima'
   idle()
   mkdirSync(dir)
   write(join(dir,'jobs.json'),jobs)
@@ -170,20 +174,28 @@ async function main() {
     const digest=execFileSync('openssl',['dgst','-sha256','-r',path],{encoding:'utf8'}).slice(0,64)
     assert.equal(digest,weights[i].sha256,basename(path))
   }
-  const record = {run,model,date:new Date().toISOString().slice(0,10),commit:git(here,'rev-parse','HEAD'),
+  const record = {run,model,workload,noMod,date:new Date().toISOString().slice(0,10),commit:git(here,'rev-parse','HEAD'),
     harness_sha256:sha(fileURLToPath(import.meta.url)),manifest_sha256:sha(file),job:fixture.job,
     page_cache:cache,files:cacheState(files,cache),samples:[]}
   if (run==='quality' || run==='speed') {
     record.binary_sha256 = sha(source)
     const out = join(dir,'native')
-    execFileSync(resolve(source),['generate',resolve(manifest),'@embedded',out,'--png-compression','4',
+    execFileSync(resolve(source),['generate',resolve(manifest),'@embedded',out,'--png-compression','4',...(noMod?['--no-mod-cache']:[]),
       '--jobs',join(dir,'jobs.json'),'--mode',run],{stdio:['ignore','ignore','inherit'],timeout:900000})
     const report = read(join(out,'report.json'))
     assert(report.complete && report.results.length===jobs.length)
     for (const [i,row] of report.results.entries()) {
       assert.equal(row.seed,jobs[i].seed)
       assert.equal(row.png_compression,4)
-      const sample = {warmup:i===0}
+      assert.equal(row.prompt,jobs[i].prompt)
+      if (noMod) assert.equal(row.modulation_hits,0)
+      if (workload==='vary') assert.equal(row.conditioning_reused,false)
+      for (const key of ['through_png_s','through_decode_s','tokenize_ms','load_ms','encode_ms',
+        'denoise_ms','decode_ms','png_write_ms','peak_device_bytes'])
+        assert(Number.isFinite(row[key]) && row[key]>=0,key)
+      for (const key of ['noise_sha256','rgb_sha256']) assert.match(row[key],/^[0-9a-f]{64}$/)
+      assert(row.png && row.through_png_s>=row.through_decode_s && row.through_decode_s>0)
+      const sample = {warmup:i===0,conditioning_reused:row.conditioning_reused,modulation_hits:row.modulation_hits}
       for (const key of ['seed','through_png_s','through_decode_s','tokenize_ms','load_ms','encode_ms',
         'denoise_ms','decode_ms','png_write_ms','peak_device_bytes','noise_sha256','rgb_sha256','png'])
         sample[key] = row[key]

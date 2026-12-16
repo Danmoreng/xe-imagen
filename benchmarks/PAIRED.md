@@ -41,7 +41,7 @@ node benchmarks/holdout.mjs "$R/holdout"
 
 Plain SSIM retains the full-resolution valid-window RGB score. The optional `--multiscale` first box-filters and subsamples by max(1, round(shorter side / 256)). Five scales use standard exponents, averaging per-channel scores. Incomplete boxes are dropped. With `--json` the scorer reports both scores and decoded RGB digests. LPIPS runs at original resolution on CPU. Higher SSIM and lower LPIPS mean closer to reference. Inspect the worst cases visually.
 
-The [frozen holdout](holdout.json) has ten text jobs per model and five additional FLUX.3 reference edits. Never tune heuristics on these jobs. The generator writes the job lists, original CC0 geometric PNGs and SHA-256 digests of their filter-zero scanlines outside the checkout. For holdout evaluation pass an array of objects with `name`, `reference`, `candidate` and optional `ocr` (expected phrase) to perceptual.mjs. Paths resolve relative to the pair list. Normalization folds case and consecutive whitespace. OCR can miss stylized text, so inspect mismatches on both sides.
+The [frozen holdout](holdout.json) has ten text jobs per model and five additional reference edits for both FLUX.3 and Ideogram. Never tune heuristics on these jobs. The generator writes the job lists, original CC0 geometric PNGs and SHA-256 digests of their filter-zero scanlines outside the checkout. For holdout evaluation pass an array of objects with `name`, `reference`, `candidate` and optional `ocr` (expected phrase) to perceptual.mjs. Paths resolve relative to the pair list. Normalization folds case and consecutive whitespace. OCR can miss stylized text, so inspect mismatches on both sides.
 
 ## Observatory
 
@@ -50,7 +50,7 @@ cmake --build build --target test_imagegen_fault_gpu
 node benchmarks/observatory.mjs build "$M" "$R/observatory"
 ```
 
-The Linux fault test wraps Level Zero calls only in the test binary. It measures the first successful same-session retry after cancellation and injected allocation failure, verifies its RGB and checks all 50 subsequent jobs against the same allocated byte count. The Studio test runs both profiles and three models at 768 and 1024 square, with four sampling steps. Each group measures first image after switch and five warm images, including HTTP polling and PNG retrieval. The first group starts unloaded. The card energy counter supplies board Wh, average W and peak sampled interval W at roughly 100 ms. This peak cannot resolve shorter transients. The [raw observations](observatory-b70.json) include per-job tracked peak VRAM.
+The Linux fault test wraps Level Zero calls only in the test binary. It measures the first successful same-session retry after cancellation and injected allocation failure, verifies its RGB and checks all 50 subsequent jobs against the same allocated byte count. The Studio test runs both profiles and three models at 768 and 1024 square, with the fixture step count and a different prompt for each image. Each group measures first image after switch and five warm images, including HTTP polling and PNG retrieval. The first group starts unloaded. The card energy counter supplies board Wh, average W and peak sampled interval W at roughly 100 ms. This peak cannot resolve shorter transients. The [raw observations](observatory-b70.json) include per-job tracked peak VRAM.
 
 ## Historical edit
 
@@ -74,7 +74,7 @@ node benchmarks/holdout_pairs.mjs "$model" "$R/$model-holdout-quality" "$R/$mode
 node benchmarks/perceptual.mjs "$R/ssim" "$R/$model-pairs.json" "$R/$model-metrics.json"
 ```
 
-## B70 operational measurements · 16 December 2026
+## Historical four-step B70 operational measurements · 16 December 2026
 
 Warm columns show medians of five images. First includes the model switch, except for the first row which starts unloaded. Power covers the board during the complete request. The peak columns use maxima across all six images.
 
@@ -118,3 +118,9 @@ Visual review of the largest differences found a changed cord knot and center gr
 ### Optional compilation probe
 
 On this B70 with PyTorch 2.15.0+xpu, the Anima TorchCompileModel probe did not finish its first image within a 460-second process budget. After providing the matching intel-sycl-rt 2026.1.2 headers and ocloc 26.35.39758 to Inductor, compilation was still running at the first sampling step. No compiled latency is reported. The stock and deterministic runs completed without this node.
+
+## Additional controls after review
+
+The original paired run repeats one prompt, so the warm numbers include conditioning reuse. For a second workload set `WORKLOAD=vary` on all runs to add the same changing scene number in both engines. Set `NO_MOD_CACHE=1` to disable Anima modulation reuse in XE. Do not mix the workloads. The OCR results now include character error rate (normalized edit distance, which can exceed one for extra text).
+
+The historical four-step operational data used a constant prompt and missed the Anima residual prediction window. Current Observatory runs take the production step counts from the frozen fixture, change the vase material between requests and check that conditioning was recomputed. The harness verifies that Anima Speed actually predicted blocks.
