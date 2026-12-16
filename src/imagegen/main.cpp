@@ -177,8 +177,8 @@ int main(int argc, char** argv) try {
         BlockFixture fixture(argv[2]);
         return run_block(fixture, argv[3], count, argc == 6);
     }
-    std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR [--png-compression 0..9] [--no-mod-cache] --prompt TEXT [--model MODEL] [--mode quality|speed] [--seed N] [--width W --height H]\n"
-                 "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR [--png-compression 0..9] [--no-mod-cache] --jobs FILE.json [--mode quality|speed] [--allow-external-paths]\n"
+    std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR [--png-compression 0..9] [--no-mod-cache] [--no-block-skip] [--no-ref-cache] [--no-tile-skip] [--anima-int8 original|trial|off] --prompt TEXT [--model MODEL] [--mode quality|speed] [--seed N] [--width W --height H]\n"
+                 "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR [--png-compression 0..9] [--no-mod-cache] [--no-block-skip] [--no-ref-cache] [--no-tile-skip] [--anima-int8 original|trial|off] --jobs FILE.json [--mode quality|speed] [--allow-external-paths]\n"
                  "       xe-imagen bench-sampling MANIFEST KERNEL_DIR COUNT --prompt TEXT [--steps N] [--mode speed|quality]\n"
                  "       xe-imagen inspect MANIFEST --prompt-file TEXT_FILE [--sampler NAME --scheduler NAME --steps N]\n"
                  "       xe-imagen magic MANIFEST KERNEL_DIR LORA_OR_DASH NEW_DIR --prompt TEXT [--model MODEL] [--image FILE] [--mode quality|speed|reference] [--text-precision auto|bf16|w8a16|w8a8|legacy] [--temperature 0 --draft auto|off|lookup|dflash|hybrid [--dflash FILE] [--draft-tokens 1..7]]\n"

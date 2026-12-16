@@ -44,6 +44,21 @@ for (const { job, profiles, manifest: file, manifest_sha256 } of fixture.cases) 
     assert.equal(report.complete, true, name)
     assert.equal(report.results.length, 1)
     const [row] = report.results
+    if (!original && !checkOnly) {
+      assert.equal(row.profile, mode)
+      assert.equal(row.precision, mode === 'quality' ? 'bf16' : 'bf16+int8')
+      assert.equal(row.full_network, !row.skipped_blocks)
+      const depth = {anima:28, ideogram:34, flux3:38}[job.model]
+      assert.equal(row.transformer_blocks + row.skipped_blocks, depth*row.denoiser_calls)
+      if (mode === 'quality') {
+        assert.deepEqual(row.approximations, [])
+        assert.equal(row.int8_steps, 0)
+        assert(row.full_network)
+      } else {
+        assert(row.approximations.includes('w8a8'))
+        assert(row.int8_steps > 0 && row.int8_steps <= row.denoiser_calls)
+      }
+    }
     const expected = { ...profiles[mode] }
     if (!original) expected.rgb_sha256 = fixture.rgb_reference.rgb_sha256[name]
     for (const [key, value] of Object.entries({ ...job, render_mode: mode }))

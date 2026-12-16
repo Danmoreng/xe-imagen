@@ -12,7 +12,7 @@ void require(bool ok, const char* message) {
 
 bool Flux3::uses_reference_cache(const Request& job) {
     const auto& o = job.sampling;
-    return job.model == profile.id && job.mode == "speed" && !job.reference.empty() &&
+    return job.ref_cache && job.block_skip && job.model == profile.id && job.mode == "speed" && !job.reference.empty() &&
            job.init.empty() && o.sampler == "euler" && o.scheduler == "simple" && o.steps >= 8;
 }
 

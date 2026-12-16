@@ -249,12 +249,32 @@ static std::vector<Request> read_workload(int count, char** args, std::string& j
 std::vector<Request> read_requests(int count, char** args, std::string& jobs_hash) {
     // Benchmark controls precede the workload. Never reinterpret prompt text.
     int compression = -1;
-    bool cache = true;
+    bool cache = true, blocks = true, refs = true, tiles = true;
+    using Policy = Request::AnimaInt8;
+    auto policy = Policy::validated;
     while (count) {
         const std::string_view flag(args[0]);
         if (flag == "--no-mod-cache") {
             require(cache, "duplicate --no-mod-cache");
             cache = false;
+        } else if (flag == "--no-block-skip") {
+            require(blocks, "duplicate --no-block-skip");
+            blocks = false;
+        } else if (flag == "--no-ref-cache") {
+            require(refs, "duplicate --no-ref-cache");
+            refs = false;
+        } else if (flag == "--no-tile-skip") {
+            require(tiles, "duplicate --no-tile-skip");
+            tiles = false;
+        } else if (flag == "--anima-int8") {
+            require(count >= 2 && policy == Policy::validated, "expected one --anima-int8 original|trial|off");
+            const std::string_view value(args[1]);
+            if (value == "original") policy = Policy::original;
+            else if (value == "trial") policy = Policy::trial;
+            else if (value == "off") policy = Policy::off;
+            else throw std::invalid_argument("expected --anima-int8 original|trial|off");
+            --count;
+            ++args;
         } else if (flag == "--png-compression") {
             require(compression == -1 && count >= 2, "expected --png-compression 0..9");
             const std::string_view value(args[1]);
@@ -269,6 +289,13 @@ std::vector<Request> read_requests(int count, char** args, std::string& jobs_has
     auto jobs = read_workload(count, args, jobs_hash);
     for (auto& job : jobs) {
         require(cache || job.model == "anima", "--no-mod-cache requires Anima");
+        require((refs && tiles) || job.model == "flux3", "reference and tile controls require FLUX.3");
+        require(policy == Policy::validated || (job.model == "anima" && job.mode == "speed" && job.sampling.sampler == "euler"),
+                "--anima-int8 requires Anima Speed Euler");
+        job.block_skip = blocks;
+        job.ref_cache = refs;
+        job.tile_skip = tiles;
+        job.anima_int8 = policy;
         job.mod_cache = cache;
         job.png_compression = compression;
     }

@@ -136,6 +136,23 @@ int main() try {
         require(fails(7, controls));
         char* wrong[] = {off, prompt, off};
         require(fails(3, wrong));
+        char no_blocks[] = "--no-block-skip", no_refs[] = "--no-ref-cache", no_tiles[] = "--no-tile-skip";
+        char option[] = "--anima-int8", trial[] = "trial", flux[] = "flux3";
+        char* edit[] = {no_refs, no_tiles, no_blocks, model, flux, mode, speed, prompt, no_tiles};
+        rows = read_requests(9, edit, hash);
+        require(!rows[0].ref_cache && !rows[0].tile_skip && !rows[0].block_skip && rows[0].prompt == no_tiles);
+        edit[0] = no_tiles;
+        require(fails(9, edit));
+        edit[0] = no_refs;
+        edit[4] = anima;
+        require(fails(9, edit));
+        char* candidate[] = {option, trial, no_blocks, model, anima, mode, speed, prompt, trial};
+        rows = read_requests(9, candidate, hash);
+        require(rows[0].anima_int8 == Request::AnimaInt8::trial && !rows[0].block_skip && rows[0].prompt == trial);
+        candidate[4] = flux;
+        require(fails(9, candidate));
+        char* implicit[] = {option, trial, model, anima, prompt, trial};
+        require(fails(6, implicit));
     }
     require(parse(R"({"prompt":"x","encoder_mode":"xmx"})").encoder_mode == "xmx");
     require(parse(R"({"prompt":"x","encoder_mode":"reference"})").encoder_mode == "reference");

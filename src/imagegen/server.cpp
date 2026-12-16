@@ -431,7 +431,8 @@ void finish(Json& status, const fs::path& dir, Operation op) {
         for (auto k : {"dit_load_ms", "encoder_ms", "conditioning_reused", "h2d_bytes", "vae_tiles",
                        "vae_workspace_pixels", "encoder_cached_bytes", "encoder_evicted_bytes", "peak_device_bytes"})
             status[k] = row.at(k);
-        for (auto k : {"cache_threshold", "cache_probes", "cache_scores", "cache_reused",
+        for (auto k : {"profile", "precision", "approximations", "full_network", "skipped_blocks",
+                       "cache_threshold", "cache_probes", "cache_scores", "cache_reused",
                        "int8_attention_blocks", "fused_norm_blocks", "staged_qk_steps",
                        "reference_cache_hits", "residual_cache_hits", "residual_predictions", "reference_cache_bytes",
                        "reference_rows", "references_scaled", "vae_cache_hits", "cache_hits", "modulation_hits",

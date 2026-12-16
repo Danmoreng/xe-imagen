@@ -61,8 +61,8 @@ struct Workspace {
         pixels = std::max(pixels,w*h);
     }
     void include(Request& r) {
-        adaptive |= r.cache_threshold > 0;
-        cache_middle |= !r.reuse_steps.empty() || adaptive;
+        adaptive |= r.block_skip && r.cache_threshold > 0;
+        cache_middle |= (r.block_skip && !r.reuse_steps.empty()) || adaptive;
         auto& o = r.sampling;
         int ref_count = 0;
         auto inspect = [&](const fs::path& path, bool init) {
@@ -214,7 +214,15 @@ struct Solver {
     Device& gpu;
     DeviceBuffer x_storage, v_storage;
     size_t blocks_run = 0, hits = 0, staged_steps = 0;
-    bool packed_qk() const { return staged_steps || gpu.use_i8_attention(gpu.rows); }
+    // CFG branches may have different caption lengths. Accumulate dispatches
+    // across evaluations instead of inspecting only the last branch.
+    bool packed_qk = false, int8_v = false, fast_bf16 = false;
+    void record_attention(bool staged) {
+        const bool packed = staged || gpu.use_i8_attention(gpu.rows);
+        packed_qk |= packed;
+        int8_v |= gpu.use_i8_v(gpu.rows);
+        fast_bf16 |= !packed && gpu.speed_attention && gpu.use_shared_attention(gpu.rows);
+    }
     AdaptiveReuse adaptive;
     Solver(Device& device, const Workspace& ws) : gpu(device) {
         resize(ws.pixels);
@@ -245,16 +253,21 @@ struct Solver {
         Predict predict(gpu,weights);
         adaptive = {};
         staged_steps = 0;
+        packed_qk = int8_v = fast_bf16 = false;
         auto evaluate = [&](const Context& ctx, size_t index) {
             predict.run(ctx.cond,int(index),ctx.prefix,rows,ctx.rope.get(),x,v);
+            record_attention(false);
         };
         if (p.sampler == "euler" && !job.needs_negative() && images.mask.empty()) {
             L0Runtime::DmaUnwindGuard guard(runtime);
             const size_t cache_bytes = size_t(positive.prefix+rows)*hidden*2;
-            const bool dynamic = job.cache_threshold > 0;
+            // Preserve the original cache request for staged_qk eligibility.
+            // Turning off reuse must not silently enable another approximation.
+            const bool dynamic = job.block_skip && job.cache_threshold > 0;
+            const bool fixed = job.block_skip && !job.reuse_steps.empty();
             const bool allow_staged = gpu.attention_i8 &&
                                       Device::staged_range(positive.prefix + rows);
-            DeviceBuffer cache(runtime, dynamic || !job.reuse_steps.empty() ? cache_bytes : 0);
+            DeviceBuffer cache(runtime, dynamic || fixed ? cache_bytes : 0);
             DeviceBuffer scratch(runtime, dynamic ? AdaptiveReuse::bytes : 0);
             AdaptiveReuse current;
             if (dynamic) {
@@ -275,7 +288,7 @@ struct Solver {
                 if (sample_count) runtime.ts_begin();
                 const auto tick = sample_count ? Clock::now() : Clock::time_point{};
                 auto action = Predict::Middle::full;
-                if (next_hit < job.reuse_steps.size()) {
+                if (fixed && next_hit < job.reuse_steps.size()) {
                     const int until = job.reuse_steps[next_hit] - int(i+1);
                     if (until == 1) action = Predict::Middle::capture;
                     if (until == 0) {
@@ -287,6 +300,7 @@ struct Solver {
                 staged_steps += staged;
                 predict.run(positive.cond,int(i),positive.prefix,rows,positive.rope.get(),x,v,action,cache.get(),
                             dynamic ? &current : nullptr, staged);
+                record_attention(staged);
                 predict.advance(int(n),x,v,p.sigmas[i],p.sigmas[i+1]);
                 runtime.sync();
                 if (sample_count) times.push_back(elapsed_ms(tick));
@@ -768,8 +782,15 @@ int Ideogram::render(Generation& request) {
         uint64_t loop_uploads = 0;
         std::vector<double> times;
         auto z = solver.run(*weights,dit,job,images,positive,negative,draw,loop_uploads,sample_count,times);
+        const auto skipped = solver.hits * (layers - 2);
+        const auto calls = (solver.blocks_run + skipped) / layers;
+        const ExecutionProfile execution{render_mode, gpu.qkv_prefill ? calls : 0, 0, skipped};
         std::ostringstream cache_report;
-        if (job.cache_threshold)
+        cache_report << execution.fields({{speed, "w8a8"}, {!speed && gpu.qkv_prefill, "qkv_w8a8"},
+            {solver.packed_qk, "int8_qk"}, {solver.int8_v, "int8_value"},
+            {solver.fast_bf16, "fast_attention"},
+            {solver.hits > 0, "residual_reuse"}});
+        if (job.block_skip && job.cache_threshold)
             cache_report << ",\"cache_probes\":" << array(solver.adaptive.probes)
                          << ",\"cache_scores\":" << array(solver.adaptive.scores)
                          << ",\"cache_reused\":" << array(solver.adaptive.reused);
@@ -779,10 +800,10 @@ int Ideogram::render(Generation& request) {
             std::cout << '{' << describe(job,ids,neg,draw) << cache_report.str()
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"transformer_blocks\":" << solver.blocks_run << ",\"cache_hits\":" << solver.hits
-                      << ",\"int8_attention\":" << std::boolalpha << solver.packed_qk()
+                      << ",\"int8_attention\":" << std::boolalpha << solver.packed_qk
                       << ",\"staged_qk_steps\":" << solver.staged_steps
-                      << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && solver.packed_qk())
-                      << ",\"int8_value\":" << gpu.use_i8_v(gpu.rows)
+                      << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && solver.packed_qk)
+                      << ",\"int8_value\":" << solver.int8_v
                       << ",\"rows\":" << gpu.rows << ",\"in_loop_upload_bytes\":" << loop_uploads
                       << ",\"latent_sha256\":\"" << hash_bytes(z.data(),z.size()*sizeof(float)) << "\"}\n";
             return 0;
@@ -812,7 +833,7 @@ int Ideogram::render(Generation& request) {
             << ",\"encoder_evicted_bytes\":" << (index ? 0 : evicted)
             << ",\"reference_rows\":" << images.refs.rows() << ",\"vae_cache_hits\":" << vae_input.hits-old_hits
             << ",\"unit_cfg_fallback\":" << job.unit_cfg_fallback()
-            << ",\"denoiser_calls\":" << job.schedule.eval_sigmas.size()*(!job.evaluates_negative() ? 1 : 2)
+            << ",\"denoiser_calls\":" << calls
             << ",\"transformer_blocks\":" << solver.blocks_run << ",\"cache_hits\":" << solver.hits
             << ",\"input_ms\":" << input_ms << ",\"image_encoder_ms\":" << vae_ms
             << ",\"encoder_ms\":" << positive.encoder_ms+(!job.evaluates_negative() ? 0 : negative.encoder_ms)
@@ -827,10 +848,10 @@ int Ideogram::render(Generation& request) {
             << ",\"qkv_int8\":" << bool(gpu.qkv_prefill) << ",\"ffn_int8\":" << speed
             << ",\"silu_table\":" << bool(gpu.silu_values)
             << ",\"norm_quant\":" << bool(gpu.norm_quant)
-            << ",\"int8_attention\":" << solver.packed_qk()
+            << ",\"int8_attention\":" << solver.packed_qk
             << ",\"staged_qk_steps\":" << solver.staged_steps
-            << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && solver.packed_qk())
-            << ",\"int8_value\":" << gpu.use_i8_v(gpu.rows)
+            << ",\"fused_rope_pack\":" << bool(gpu.rotate_pack_qk && solver.packed_qk)
+            << ",\"int8_value\":" << solver.int8_v
             << ",\"fast_attention\":" << bool(gpu.speed_attention && gpu.use_shared_attention(gpu.rows))
             << ",\"fast_attention_positive\":" << bool(gpu.speed_attention &&
                 gpu.use_shared_attention(positive.prefix + int(draw.size()/128)))

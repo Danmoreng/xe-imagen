@@ -104,8 +104,14 @@ int Anima::render(Generation& request) {
         // the final Euler evaluation. Never shorten a custom schedule or
         // move the prediction earlier for a partial sampling benchmark.
         const auto evaluations = schedule.eval_sigmas.size();
-        const bool predict = speed && job.sampling.scheduler == "simple" && job.sampling.sampler == "euler" &&
-                             evaluations >= 8 && evaluations <= 12 && net->blocks == 28;
+        const bool simple = speed && job.sampling.scheduler == "simple" &&
+                            job.sampling.sampler == "euler" && net->blocks == 28;
+        const bool original = simple && evaluations >= 8 && evaluations <= 12;
+        const bool predict = original && job.block_skip;
+        using Policy = Request::AnimaInt8;
+        const bool extended = simple && (evaluations == 6 || evaluations == 16);
+        const bool allow_int8 = speed && job.anima_int8 != Policy::off &&
+            (original || job.anima_int8 == Policy::trial || (extended && job.anima_int8 == Policy::validated));
         net->mod_cache = job.mod_cache;
         net->modulation_hits = 0;
         int predicted = 0, int8_steps = 0;
@@ -130,7 +136,7 @@ int Anima::render(Generation& request) {
                     }
                 }
                 const float sigma = schedule.eval_sigmas.at(i);
-                const bool mixed = predict && net->prefill && sigma <= 0.75f;
+                const bool mixed = allow_int8 && net->prefill && sigma <= 0.75f;
                 int8_steps += mixed;
                 net->velocity(w, h, sigma, in, out, action, mixed);
                 times.push_back(elapsed_ms(step));
@@ -139,8 +145,11 @@ int Anima::render(Generation& request) {
         } catch (const EndProbe&) {
         }
         const auto denoise = elapsed_ms(sampling);
+        const ExecutionProfile execution{speed ? "speed" : "quality", size_t(int8_steps), size_t(predicted),
+                                         size_t(predicted)};
+        const auto details = execution.fields({{int8_steps > 0, "w8a8"}, {predicted > 0, "residual_prediction"}});
         if (sample_count) {
-            std::cout << '{' << describe_prompt(job, tokens[j], draw)
+            std::cout << '{' << describe_prompt(job, tokens[j], draw) << details
                       << ",\"benchmark\":\"sampling\",\"samples_ms\":" << array(times)
                       << ",\"denoise_ms\":" << denoise
                       << ",\"latent_sha256\":" << json_escape(hash_bytes(z.data(), z.size() * 4)) << "}\n";
@@ -158,7 +167,7 @@ int Anima::render(Generation& request) {
         const auto end = Clock::now();
         std::ostringstream row;
         row << '{' << describe_prompt(job, tokens[j], draw) << std::boolalpha
-            << ",\"png\":" << json_escape(stem + ".png") << ",\"precision\":\"bf16\"";
+            << ",\"png\":" << json_escape(stem + ".png") << details;
         timing.write(row, j, start, decoded, png, end, j ? 0 : load, enc, job.png_compression);
         row << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit
             << ",\"dit_load_ms\":" << (j ? 0 : load) << ",\"encoder_ms\":" << enc << ",\"denoise_ms\":" << denoise
@@ -166,8 +175,7 @@ int Anima::render(Generation& request) {
             << ",\"encoder_cached_bytes\":" << net->encoder_bytes
             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1,\"vae_workspace_pixels\":" << net->frame / 128
             << ",\"peak_device_bytes\":" << rt.image_peak_bytes_ << ",\"transformer_blocks\":" << net->blocks * count - predicted
-            << ",\"predicted_blocks\":" << predicted << ",\"modulation_hits\":" << net->modulation_hits << ",\"modulation_cache\":" << net->mod_cache
-            << ",\"int8_steps\":" << int8_steps
+            << ",\"modulation_hits\":" << net->modulation_hits << ",\"modulation_cache\":" << net->mod_cache
             << ",\"denoiser_calls\":" << count << '}';
         write(output / (stem + ".json"), row.str());
         if (!quiet)

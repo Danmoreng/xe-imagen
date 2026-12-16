@@ -24,7 +24,9 @@ Open **Generate → Parameters → Model**. Studio remembers the sampling settin
 | Speed optimizations | INT8 projections, staged Q/K and optional transformer cache | INT8 Q/K with BF16 values and reference reuse | Late INT8 projections and final-step block prediction |
 | CLI and HTTP model ID | `ideogram` (default) | `flux3` | `anima` |
 
-All three models offer **Quality** and **Speed** using one checkpoint per model. Ideogram and FLUX.3 use INT8 ConvRot checkpoints with BF16 diffusion projections in Quality. Anima uses a BF16 checkpoint and prepares both profiles when it loads. Studio hides Layout, Edit and reference controls for Anima.
+All three models offer **Quality** and **Speed** using one checkpoint per model. Ideogram and FLUX.3 use INT8 ConvRot checkpoints with BF16 diffusion projections in Quality. Anima loads BF16 weights and prepares additional INT8 copies when entering Speed. Studio hides Layout, Edit and reference controls for Anima.
+
+Check each image's `profile`, `precision`, `approximations` and `full_network` fields to see which optimizations actually ran. See [Speed diagnostics](benchmarks/ABLATIONS.md) for individual opt-outs and paired tests.
 
 ### Anima Turbo examples
 

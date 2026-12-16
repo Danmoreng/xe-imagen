@@ -40,6 +40,8 @@ struct FluxState final : ResidentModel {
     Device gpu;
     L0Runtime &rt;
     bool speed, flow;
+    bool tile_skip = true;
+    int tile_skip_blocks = 0;
     Weights cache;
     uint64_t encoder_bytes = 0;
     std::optional<Decoder> decoder;
@@ -390,7 +392,9 @@ struct FluxState final : ResidentModel {
             rt.launch(pack_qk, 2 * heads, pitch, 1, 16, 1, 1, gpu.qkv, b.qnorm, b.knorm, pos,
                       codes, keys, n, kv, split, nr, int(reuse));
             // Skipping low-probability tiles caused drift on text-only jobs.
-            rt.launch(nr ? attention_i8 : attention_i8_dense, (n + 511) / 512, heads, 1, 512, 1, 1,
+            const bool selective = nr && tile_skip;
+            tile_skip_blocks += selective;
+            rt.launch(selective ? attention_i8 : attention_i8_dense, (n + 511) / 512, heads, 1, 512, 1, 1,
                       gpu.qkv, a, keys, codes);
         } else {
             rt.launch(attention, (n + 255) / 256, heads, 1, 512, 1, 1, gpu.qkv, a, keys);

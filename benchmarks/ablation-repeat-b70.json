@@ -1,0 +1,182 @@
+{
+  "6": {
+    "speed": {
+      "seconds": [
+        1.25203,
+        1.25349,
+        1.2552,
+        1.25627,
+        1.24768
+      ],
+      "median_s": 1.25349,
+      "mad_s": 0.0017100000000001003,
+      "int8_steps": 0,
+      "skipped_blocks": 0,
+      "rgb_sha256": "dae21b601baf8f1f4db2b27233ca77f7623330a29823503e4a8266733b8b8d10"
+    },
+    "int8": {
+      "seconds": [
+        1.1298,
+        1.13056,
+        1.1175,
+        1.12833,
+        1.12893
+      ],
+      "median_s": 1.12893,
+      "mad_s": 0.0008699999999999264,
+      "int8_steps": 3,
+      "skipped_blocks": 0,
+      "rgb_sha256": "3d0c0accf5fde9b7b4f10363a3e4c343d0bc8e1239fc5ed0519d84dac8d3d918"
+    }
+  },
+  "8": {
+    "speed": {
+      "seconds": [
+        1.43771,
+        1.44186,
+        1.43792,
+        1.44233,
+        1.44093
+      ],
+      "median_s": 1.44093,
+      "mad_s": 0.0013999999999998458,
+      "int8_steps": 4,
+      "skipped_blocks": 3,
+      "rgb_sha256": "e71db7ac2b7ce917ddd43c95d8cd9750ff2f87324eb0c712b2eaed5a8b3db8b2"
+    },
+    "int8": {
+      "seconds": [
+        1.46588,
+        1.45781,
+        1.46727,
+        1.47051,
+        1.45799
+      ],
+      "median_s": 1.46588,
+      "mad_s": 0.004629999999999912,
+      "int8_steps": 4,
+      "skipped_blocks": 0,
+      "rgb_sha256": "86e3694436022d3ecfb7f4c3487c692b1f9b695b03cf25164bdf1cb847d496e4"
+    }
+  },
+  "10": {
+    "speed": {
+      "seconds": [
+        1.7764,
+        1.77986,
+        1.78039,
+        1.78375,
+        1.78409
+      ],
+      "median_s": 1.78039,
+      "mad_s": 0.0033600000000000296,
+      "int8_steps": 5,
+      "skipped_blocks": 3,
+      "rgb_sha256": "540ffdab80669caf23db7059888313c0e5d5e0192f95fbd9fa3b2d021aaeabbf"
+    },
+    "int8": {
+      "seconds": [
+        1.80787,
+        1.80704,
+        1.80439,
+        1.80838,
+        1.80721
+      ],
+      "median_s": 1.80721,
+      "mad_s": 0.000660000000000105,
+      "int8_steps": 5,
+      "skipped_blocks": 0,
+      "rgb_sha256": "8d056ea9f54fb3586cf9d5b46c78913903dbf4b987f57445d48b62160fce3143"
+    }
+  },
+  "12": {
+    "speed": {
+      "seconds": [
+        2.1135,
+        2.12376,
+        2.12084,
+        2.12206,
+        2.12163
+      ],
+      "median_s": 2.12163,
+      "mad_s": 0.0007900000000002905,
+      "int8_steps": 6,
+      "skipped_blocks": 3,
+      "rgb_sha256": "769f5e8e63af97586fd79ddae90e5b5b1e70f5e117a47b2e67260ac6f256c533"
+    },
+    "int8": {
+      "seconds": [
+        2.14492,
+        2.14343,
+        2.14585,
+        2.14605,
+        2.14391
+      ],
+      "median_s": 2.14492,
+      "mad_s": 0.0010099999999999554,
+      "int8_steps": 6,
+      "skipped_blocks": 0,
+      "rgb_sha256": "78fc8f36c6fe420c0a8de0de9cf83ed205ab96f2355efd0a894ff7faca8e3231"
+    }
+  },
+  "16": {
+    "speed": {
+      "seconds": [
+        3.1789,
+        3.17675,
+        3.17239,
+        3.17964,
+        3.18363
+      ],
+      "median_s": 3.1789,
+      "mad_s": 0.0021499999999998742,
+      "int8_steps": 0,
+      "skipped_blocks": 0,
+      "rgb_sha256": "d8f7c594320988dfeb18d37a9a135b4ec5d0bdd54d2d67c21c2b100912e51ba2"
+    },
+    "int8": {
+      "seconds": [
+        2.81943,
+        2.82243,
+        2.81831,
+        2.82285,
+        2.81369
+      ],
+      "median_s": 2.81943,
+      "mad_s": 0.0030000000000001137,
+      "int8_steps": 8,
+      "skipped_blocks": 0,
+      "rgb_sha256": "42ceac81956a3e19b9e25f825788d45b6f8286eb8d32faf09a61d8809057d0a6"
+    }
+  },
+  "custom": {
+    "speed": {
+      "seconds": [
+        2.03742,
+        2.03393,
+        2.03525,
+        2.02945,
+        2.02514
+      ],
+      "median_s": 2.03393,
+      "mad_s": 0.003490000000000215,
+      "int8_steps": 0,
+      "skipped_blocks": 0,
+      "rgb_sha256": "0df72f0badbe597cd460f216bf06a92a520b7affb197ae5a1e6cf594e88e24ee"
+    },
+    "int8": {
+      "seconds": [
+        1.76774,
+        1.76422,
+        1.76451,
+        1.76307,
+        1.76509
+      ],
+      "median_s": 1.76451,
+      "mad_s": 0.0005800000000000249,
+      "int8_steps": 6,
+      "skipped_blocks": 0,
+      "rgb_sha256": "2e3cfface8a4f3983859fb225132dc38d460f03e7a7ce7ee059b907ef98f131e"
+    }
+  }
+}

@@ -17,6 +17,9 @@ struct Request {
     std::string model = default_model.id;
     bool resize_references = false;
     bool mod_cache = true;
+    bool block_skip = true, ref_cache = true, tile_skip = true;
+    enum class AnimaInt8 { validated, original, trial, off };
+    AnimaInt8 anima_int8 = AnimaInt8::validated;
     int png_compression = -1; // Preserve the fast RLE writer unless explicitly overridden.
     bool explicit_encoder = false;
     std::string encoder_mode = "tiled";

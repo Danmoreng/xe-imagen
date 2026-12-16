@@ -142,6 +142,8 @@ int Flux3::render(Generation& request) {
         for (size_t k = 0; k < z.size(); ++k)
             z[k] = initial * z[k] + (images.init.empty() ? 0.f : (1 - initial) * images.init[k]);
         auto sampling = Clock::now();
+        s.tile_skip = job.tile_skip;
+        s.tile_skip_blocks = 0;
         s.blocks = s.int8_attention_blocks = s.fused_norm_blocks = 0;
         auto count = sample_count ? sample_count : plan.eval_sigmas.size();
         ObserveJob::report(Phase::sampling, 0, count);
@@ -173,8 +175,14 @@ int Flux3::render(Generation& request) {
             });
         }
         refs.release();
+        const ExecutionProfile execution{speed ? "speed" : "quality", speed ? count : 0,
+            size_t(refs.predictions) * 26, size_t(refs.hits) * 5 + size_t(refs.residual_hits) * 26};
+        const auto details = execution.fields({{speed, "w8a8"}, {s.int8_attention_blocks > 0, "int8_qk"},
+            {s.tile_skip_blocks > 0, "tile_skip"}, {refs.hits > 0, "reference_cache"},
+            {refs.residual_hits > refs.predictions, "residual_reuse"},
+            {refs.predictions > 0, "residual_prediction"}});
         if (sample_count) {
-            std::cout << '{' << describe(job, ids, {}, draw)
+            std::cout << '{' << describe(job, ids, {}, draw) << details
                       << ",\"reference_cache_hits\":" << refs.hits << ",\"reference_cache_bytes\":" << refs.bytes()
                       << ",\"residual_cache_hits\":" << refs.residual_hits << ",\"residual_predictions\":" << refs.predictions
                       << ",\"int8_attention_blocks\":" << s.int8_attention_blocks << ",\"fused_norm_blocks\":" << s.fused_norm_blocks
@@ -200,7 +208,7 @@ int Flux3::render(Generation& request) {
         save_png(output / (stem + ".png"), image, job.png_compression);
         const auto end = Clock::now();
         std::ostringstream row;
-        row << '{' << describe(job, ids, {}, draw) << std::boolalpha
+        row << '{' << describe(job, ids, {}, draw) << details << std::boolalpha
             << ",\"png\":" << json_escape(stem + ".png");
         timing.write(row, j, start, decoded, png, end, j ? 0 : load, enc, job.png_compression);
         row << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit

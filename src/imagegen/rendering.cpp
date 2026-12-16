@@ -10,6 +10,25 @@
 
 namespace xe2::imagegen {
 namespace fs = std::filesystem;
+std::string ExecutionProfile::fields(std::initializer_list<std::pair<bool, const char*>> methods) const {
+    std::ostringstream out;
+    out << ",\"profile\":" << json_escape(profile)
+        << ",\"precision\":" << json_escape(int8_steps ? "bf16+int8" : "bf16")
+        << ",\"int8_steps\":" << int8_steps << ",\"predicted_blocks\":" << predicted_blocks
+        << ",\"skipped_blocks\":" << skipped_blocks
+        << ",\"full_network\":" << std::boolalpha << (skipped_blocks == 0)
+        << ",\"approximations\":[";
+    bool first = true;
+    for (auto [used, name] : methods) {
+        if (!used) continue;
+        if (!first) out << ',';
+        out << json_escape(name);
+        first = false;
+    }
+    out << ']';
+    return out.str();
+}
+
 std::string hash_bytes(const void* ptr, size_t count) {
     Sha256 sha;
     sha.update({static_cast<const uint8_t*>(ptr), count});
@@ -158,8 +177,17 @@ std::string describe(const Request& r, const Tokens& ids, const Tokens& negative
       << ",\"negative_token_ids\":" << (negative.empty()?"null":array(negative))
       << ",\"noise_sha256\":" << json_escape(hash_bytes(draw.data(),draw.size()*4))
       << ",\"sigmas\":" << array(r.schedule.sigmas) << ",\"eval_sigmas\":" << array(r.schedule.eval_sigmas);
-    if (!r.reuse_steps.empty()) s << ",\"reuse_steps\":" << array(r.reuse_steps);
-    if (r.cache_threshold) s << ",\"cache_threshold\":" << r.cache_threshold;
+    if (!r.block_skip) s << ",\"block_skip_enabled\":false";
+    if (!r.ref_cache) s << ",\"reference_cache_enabled\":false";
+    if (!r.tile_skip) s << ",\"tile_skip_enabled\":false";
+    if (r.model == "anima") {
+        using Policy = Request::AnimaInt8;
+        const auto policy = r.anima_int8;
+        s << ",\"anima_int8_policy\":" << json_escape(policy == Policy::original ? "original" :
+            policy == Policy::trial ? "trial" : policy == Policy::off ? "off" : "validated");
+    }
+    if (r.block_skip && !r.reuse_steps.empty()) s << ",\"reuse_steps\":" << array(r.reuse_steps);
+    if (r.block_skip && r.cache_threshold) s << ",\"cache_threshold\":" << r.cache_threshold;
     if (!r.mode.empty()) s << ",\"render_mode\":" << json_escape(r.mode);
     if (!r.magic_lora.empty())
         s << ",\"original_prompt\":" << json_escape(r.original_prompt)

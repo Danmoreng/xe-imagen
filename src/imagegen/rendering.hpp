@@ -12,6 +12,16 @@ namespace xe2::imagegen {
 using Tokens = std::vector<int64_t>;
 using Latent = std::vector<float>;
 
+// Only extra denoiser approximations count. Checkpoint quantization and
+// exact conditioning caches are shared by both profiles.
+struct ExecutionProfile {
+    const char* profile;
+    size_t int8_steps;
+    size_t predicted_blocks;
+    size_t skipped_blocks;
+    std::string fields(std::initializer_list<std::pair<bool, const char*>> methods) const;
+};
+
 std::string hash_bytes(const void*, size_t);
 std::string image_digests(const std::vector<Request>&);
 PromptTokenizer prompt_tokenizer(const std::filesystem::path&);

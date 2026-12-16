@@ -10,12 +10,12 @@ The B70 keeps the self-attention Q, K and V weights in row order. For both BF16 
 
 On the B70, self-attention processes groups of 16, 8, 4 or 2 heads depending on the image token count. This limits the working set of keys and values. For captions of up to 128 T5 tokens, one subgroup handles 16 queries in cross-attention. The softmax denominator still includes all 512 keys in the original order, including zero padding.
 
-**Speed** uses two additional optimizations on Simple Euler jobs with 8–12 evaluations.
+**Speed** selects two optimizations independently on Simple Euler jobs.
 
-- On the B70, large image transformer projections use INT8 weights and activations at sigma ≤ 0.75. Self-attention reuses the query activation codes for the key and value projections. The text encoder, adapter, attention calculation and VAE retain Quality precision.
-- On the final evaluation only, Speed estimates the combined residual of blocks 13–15 (one-based). Given the previous two measured updates `a` and `b`, it uses `b + 0.4 × (b − a)`. The two measurements use spare frame storage and never cross job boundaries.
+- At 6, 8–12 and 16 evaluations, large image transformer projections use INT8 weights and activations at sigma ≤ 0.75. Self-attention reuses the query activation codes for the key and value projections. The text encoder, adapter, attention calculation and VAE retain Quality precision.
+- At 8–12 evaluations only, the final step estimates the combined residual of blocks 13–15 (one-based). Given the previous two measured updates `a` and `b`, it uses `b + 0.4 × (b − a)`. The two measurements use spare frame storage and never cross job boundaries.
 
-Other step counts and custom schedules retain the full BF16 path. The report includes `int8_steps`, `transformer_blocks` and `predicted_blocks`. Both modes retain the selected sampler, scheduler, step count, seed and output size.
+Other step counts and custom schedules retain the full BF16 path by default. See the [Speed controls](../benchmarks/ABLATIONS.md) for the opt-in INT8 experiment and the switch to disable prediction independently. The report includes `int8_steps`, `transformer_blocks` and `predicted_blocks`. Both modes retain the selected sampler, scheduler, step count, seed and output size.
 
 The resident model caches the adaptive normalization parameters for up to 32 exact sigma values in FIFO order (31.875 MiB for 28 blocks). A different prompt, resolution, seed or profile can reuse them. Only the checkpoint and sigma determine these parameters. Unloading the model clears the table. The CLI and job API report the number of hits per image in `modulation_hits`.
 
