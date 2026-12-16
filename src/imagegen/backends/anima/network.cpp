@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "network.hpp"
+#include "env_num.hpp"
 #include "vram_reserve.hpp"
 #include "imagegen/projection.hpp"
 #include "imagegen/progress.hpp"
@@ -20,7 +21,8 @@ void Network::upload(void* dst, const void* src, size_t bytes) {
 
 Network::Network(const std::filesystem::path& base, const JsonVal& doc, const std::string& kernels,
                  std::vector<std::string> key, bool fast, const JsonVal& inventory, size_t pixels)
-    : gpu(0, kernels, hidden), rt(gpu.l0_), module(rt.load_module(kernels, "anima")), identity(std::move(key)) {
+    : gpu(0, kernels, hidden), rt(gpu.l0_), module(rt.load_module(kernels, "anima")), identity(std::move(key)),
+      uniform(env_bool("XE_IMAGEGEN_ANIMA_UNIFORM")) {
     const auto& profile = doc.at("profile");
     const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").as_int());
     const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").as_int());
@@ -197,7 +199,10 @@ void Network::linear(const std::string& name, Word* in, Word* out, int rows, int
     // Unpartitioned, unbiased projections use the shared XMX kernel.
     constexpr int wave = 32;
     int parts = 1, stride = 0, tiles = 0, span = 0;
-    if (rows == 1 && k == hidden) {
+    if (uniform) {
+        // Keep one FP32 accumulator through the optional adapter bias.
+        // Plain and packed matrices use the shared, unsplit XMX paths.
+    } else if (rows == 1 && k == hidden) {
         parts = n == 256 ? 16 : 8;
         stride = n == 256 ? 32 : 0;
     } else if (n == 1024 && (k == 1024 || k == 4096) && rows <= 32) {

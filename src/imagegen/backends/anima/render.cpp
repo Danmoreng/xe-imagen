@@ -78,7 +78,8 @@ int Anima::render(Generation& request) {
     const double load = elapsed_ms(begin) - preflight;
     auto& rt = net->rt;
     std::ostringstream report;
-    report << std::boolalpha << "{\"model\":\"anima\",\"preflight_ms\":" << preflight
+    report << std::boolalpha << "{\"model\":\"anima\",\"uniform_gemm\":" << net->uniform
+           << ",\"preflight_ms\":" << preflight
            << ",\"manifest_sha256\":" << json_escape(key.front()) << ",\"jobs_sha256\":" << json_escape(jobs_hash)
            << ",\"magic_resident_bytes\":0,\"image_weights_reused\":" << reused << ",\"mode_switched\":" << switched
            << ",\"encoder_weights_reused\":" << reused << ",\"encoder_resident\":true,\"results\":[";
