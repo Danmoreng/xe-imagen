@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
+#include "imagegen/render_timing.hpp"
 #include "imagegen/generation.hpp"
 #include "imagegen/compute.hpp"
 #include "imagegen/decoder.hpp"
@@ -54,16 +55,20 @@ int Flux3::render(Generation& request) {
         return checkpoint_identity(path, contents, doc, {"vocab.json","tokenizer_config.json","merges.txt"});
     };
     auto key = versions();
+    RenderTiming timing(jobs.size());
     auto tokenizer = prompt_tokenizer(base / "tokenizer");
     std::vector<Tokens> inputs;
     bool speed = jobs.front().mode == "speed";
     for (auto &job : jobs) {
         if (preload) break;
+        const auto prep = Clock::now();
         inspect_inputs(job);
+        const auto tokenize = Clock::now();
         auto ids = tokenizer.tokenize(job.prompt);
         check(std::find(ids.begin(), ids.end(), 151643) == ids.end(), "unexpected padding token");
         ids.resize((ids.size() + 79) / 80 * 80, 151643);
         check(ids.size() <= FluxState::max_text, "prompt too long after FLUX.3 padding");
+        timing.prepare(inputs.size(), prep, tokenize);
         if (speed && !job.explicit_encoder) job.encoder_mode = "xmx";
         if (preview && !quiet)
             std::cout << '{'
@@ -100,6 +105,7 @@ int Flux3::render(Generation& request) {
            << ",\"magic_resident_bytes\":0,\"image_weights_reused\":" << reused
            << ",\"mode_switched\":" << switched << ",\"encoder_weights_reused\":" << reused
            << ",\"encoder_resident\":true,\"results\":[";
+    timing.begin(begin);
     for (size_t j = 0; j < jobs.size(); j++) {
         const auto start = Clock::now();
         auto &job = jobs[j];
@@ -175,15 +181,18 @@ int Flux3::render(Generation& request) {
             s.decoder->decode(unpack_vae(z, s.vae, scale, shift, o.width, o.height), o.width, o.height, true);
         auto image = decoder_image(pixels, o.height, o.width);
         auto decode_ms = elapsed_ms(decode);
+        const auto decoded = Clock::now();
         ObserveJob::report(Phase::saving);
         const auto stem = std::to_string(j) + "-" + job.name;
         postprocess_image(job, images.first, image, output, stem);
-        save_png(output / (stem + ".png"), image);
+        const auto png = Clock::now();
+        save_png(output / (stem + ".png"), image, job.png_compression);
+        const auto end = Clock::now();
         std::ostringstream row;
         row << '{' << describe(job, ids, {}, draw) << std::boolalpha
-            << ",\"png\":" << json_escape(stem + ".png")
-            << ",\"through_png_s\":" << (elapsed_ms(start) + (j ? 0 : load)) / 1000
-            << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit
+            << ",\"png\":" << json_escape(stem + ".png");
+        timing.write(row, j, start, decoded, png, end, j ? 0 : load, enc, job.png_compression);
+        row << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit
             << ",\"dit_load_ms\":" << (j ? 0 : load) << ",\"encoder_ms\":" << enc
             << ",\"denoise_ms\":" << denoise << ",\"decode_ms\":" << decode_ms
             << ",\"h2d_bytes\":" << s.rt.image_h2d_bytes_ - up

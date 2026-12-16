@@ -390,7 +390,7 @@ bool Network::encode(const Conditioning& input) {
 Word* Network::time_parameters(float sigma) {
     const size_t words = (3 * blocks + 1) * time_stride;
     for (int i = 0; i < time_slots; ++i)
-        if (times[i] == sigma) {
+        if (mod_cache && times[i] == sigma) {
             ++modulation_hits;
             return modulation + i * words;
         }
@@ -424,7 +424,7 @@ Word* Network::time_parameters(float sigma) {
     }
     prepare(3 * blocks, "final_layer.adaln_modulation", 2);
     rt.sync();
-    times[slot] = sigma;
+    if (mod_cache) times[slot] = sigma;
     next_slot = (slot + 1) % time_slots;
     return entry;
 }

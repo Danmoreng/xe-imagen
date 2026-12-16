@@ -109,6 +109,19 @@ int main() try {
         std::string hash;
         auto rows = read_requests(4,args,hash);
         require(rows.size()==1 && rows[0].mode=="speed" && rows[0].prompt=="--mode");
+        char off[] = "--no-mod-cache", level[] = "--png-compression", four[] = "4";
+        char model[] = "--model", anima[] = "anima", invalid[] = "10";
+        char* controls[] = {level, four, off, model, anima, prompt, off};
+        rows = read_requests(7, controls, hash);
+        require(rows[0].png_compression == 4 && !rows[0].mod_cache && rows[0].prompt == off);
+        controls[1] = invalid;
+        auto fails = [&](int n, char** argv) {
+            try { read_requests(n, argv, hash); } catch (const std::exception&) { return true; }
+            return false;
+        };
+        require(fails(7, controls));
+        char* wrong[] = {off, prompt, off};
+        require(fails(3, wrong));
     }
     require(parse(R"({"prompt":"x","encoder_mode":"xmx"})").encoder_mode == "xmx");
     require(parse(R"({"prompt":"x","encoder_mode":"reference"})").encoder_mode == "reference");

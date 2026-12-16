@@ -16,6 +16,8 @@ struct Request {
     std::string mode;
     std::string model = default_model.id;
     bool resize_references = false;
+    bool mod_cache = true;
+    int png_compression = -1; // Preserve the fast RLE writer unless explicitly overridden.
     bool explicit_encoder = false;
     std::string encoder_mode = "tiled";
     std::uint64_t seed = 0;

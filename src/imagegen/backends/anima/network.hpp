@@ -34,6 +34,7 @@ struct Network final : ResidentModel {
     static constexpr int time_stride = 3 * hidden;
     std::array<std::optional<float>, time_slots> times{};
     int next_slot = 0;
+    bool mod_cache = true;
     int modulation_hits = 0;
     Word* time_parameters(float sigma);
     Device gpu;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
+#include "imagegen/render_timing.hpp"
 #include "imagegen/generation.hpp"
 #include "imagegen/condition.hpp"
 #include "imagegen/decoder.hpp"
@@ -550,6 +551,7 @@ int Ideogram::render(Generation& request) {
     }
     const auto input_hashes = preview ? "{}" : image_digests(jobs);
     const auto tokenizer_start = Clock::now();
+    RenderTiming timing(jobs.size());
     auto tokenizer = prompt_tokenizer(base/"tokenizer");
     const double tokenizer_ms = elapsed_ms(tokenizer_start);
     auto tokens = [&](const std::string& prompt) {
@@ -557,11 +559,13 @@ int Ideogram::render(Generation& request) {
         check(std::find(ids.begin(),ids.end(),151643) == ids.end(),"padding markers in raw templates are unsupported");
         return ids;
     };
+    std::vector<Tokens> positive_ids(jobs.size()), negative_ids(jobs.size());
     bool created = false;
     double rewrite_ms = 0;
     size_t max_tokens = 0;
     for (size_t i = 0; i < jobs.size(); ++i) {
         auto& job = jobs[i];
+        const auto prep = Clock::now();
         if (!job.magic_lora.empty()) {
             check(!preview,"inspect is CPU-only. Use magic followed by inspect --prompt-file");
             if (!created) {
@@ -576,11 +580,15 @@ int Ideogram::render(Generation& request) {
             rewrite_ms += elapsed_ms(start);
         }
         if (preload) continue;
-        auto ids = tokens(job.prompt);
+        const auto tokenize = Clock::now();
+        auto& ids = positive_ids[i];
+        ids = tokens(job.prompt);
         // Long prompts amortize the split-BF16 encoder. Preserve explicit
         // encoder selection and the FP32 reduction order in Quality.
         if (speed && !job.explicit_encoder && ids.size() >= 128) job.encoder_mode = "xmx";
-        auto negative = !job.needs_negative() ? Tokens{} : tokens(job.negative);
+        auto& negative = negative_ids[i];
+        if (job.needs_negative()) negative = tokens(job.negative);
+        timing.prepare(i, prep, tokenize);
         max_tokens = std::max({max_tokens,ids.size(),negative.size()});
         check(max_tokens<=2048,"prompt too long");
         if (!job.reference.empty())
@@ -689,6 +697,7 @@ int Ideogram::render(Generation& request) {
            << ",\"image_weights_reused\":" << reused << ",\"mode_switched\":" << switched
            << ",\"encoder_weights_reused\":" << encoder_reused
            << ",\"budget_including_reserve\":" << cost+retained+cache_budget << ",\"results\":[";
+    timing.begin(begin);
     for (size_t index = 0; index < jobs.size(); ++index) {
         auto& job = jobs[index];
         const auto& o = job.sampling;
@@ -702,10 +711,11 @@ int Ideogram::render(Generation& request) {
             ws.vae_pixels = individual[index].vae_pixels;
             state.configure(ws,kernels,next);
         }
-        auto ids = preload ? Tokens{} : tokens(job.prompt);
-        auto neg = job.needs_negative() ? tokens(job.negative) : Tokens{};
+        const auto& ids = positive_ids[index];
+        const auto& neg = negative_ids[index];
         const auto draw = preload ? Latent{} : noise(job.seed,IdeogramGeometry(o.width,o.height).latent_elements());
         const auto input_ms = elapsed_ms(start);
+        const auto setup = Clock::now();
         if (!decoder) {
             open(encoder,"encoder");
             open(dit,"dit");
@@ -721,6 +731,7 @@ int Ideogram::render(Generation& request) {
             check(versions()==key,"model files changed during preload");
             return 0;
         }
+        const auto setup_ms = elapsed_ms(setup);
         const auto encode_start = Clock::now();
         ObserveJob::report(Phase::encoding);
         EncodedImages images;
@@ -730,6 +741,7 @@ int Ideogram::render(Generation& request) {
         const bool reuse = positive.prepare(gpu,ws,encoder,dit,ids,images.refs,job);
         if (job.evaluates_negative()) negative.prepare(gpu,ws,encoder,dit,neg,images.refs,job);
         else negative.clear(gpu);
+        const auto encode_ms = elapsed_ms(encode_start);
         const auto load = Clock::now();
         if (!weights) ObserveJob::report(Phase::loading);
         state.load(cache ? &*cache : nullptr);
@@ -763,13 +775,14 @@ int Ideogram::render(Generation& request) {
         auto pixels = decoder->decode(unpack_vae(z,vae,format.scale,format.shift,o.width,o.height),o.width,o.height);
         auto image = decoder_image(pixels,o.height,o.width);
         const auto decode_ms = elapsed_ms(decode);
-        const auto post = Clock::now();
+        const auto decoded = Clock::now();
+        const auto post = decoded;
         postprocess_image(job,images.first,image,output,stem);
         const auto post_ms = elapsed_ms(post);
         const auto png = Clock::now();
         ObserveJob::report(Phase::saving);
-        save_png(output/(stem+".png"),image);
-        const auto through_png_s = elapsed_ms(start)/1000;
+        save_png(output/(stem+".png"),image,job.png_compression);
+        const auto end = Clock::now();
         const auto png_ms = elapsed_ms(png);
         std::ostringstream row;
         row << '{' << describe(job,ids,neg,draw) << cache_report.str() << std::boolalpha << std::setprecision(10)
@@ -787,8 +800,10 @@ int Ideogram::render(Generation& request) {
             << ",\"encoder_ms\":" << positive.encoder_ms+(!job.evaluates_negative() ? 0 : negative.encoder_ms)
             << ",\"conditioning_ms\":" << positive.setup_ms+(!job.evaluates_negative() ? 0 : negative.setup_ms)
             << ",\"dit_load_ms\":" << load_ms << ",\"denoise_ms\":" << denoise_ms
-            << ",\"decode_ms\":" << decode_ms << ",\"post_ms\":" << post_ms << ",\"png_ms\":" << png_ms
-            << ",\"through_png_s\":" << through_png_s << ",\"in_loop_upload_bytes\":" << loop_uploads
+            << ",\"decode_ms\":" << decode_ms << ",\"post_ms\":" << post_ms << ",\"png_ms\":" << png_ms;
+        timing.write(row, index, start, decoded, png, end, setup_ms + load_ms + (index ? 0 : device_ms),
+                     encode_ms, job.png_compression);
+        row << ",\"in_loop_upload_bytes\":" << loop_uploads
             << ",\"packed_dit\":" << gpu.packed << ",\"shared_attention\":" << gpu.use_shared_attention(gpu.rows)
             << ",\"fused_ffn\":" << bool(gpu.gu_w8 || gpu.packed_swiglu) << ",\"fused_norm\":" << bool(gpu.norm_bridge) << ",\"block_rope\":" << gpu.block_rope
             << ",\"qkv_int8\":" << bool(gpu.qkv_prefill) << ",\"ffn_int8\":" << speed

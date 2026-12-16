@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "imagegen/render_timing.hpp"
 #include "network.hpp"
 #include "imagegen/generation.hpp"
 #include "imagegen/plan.hpp"
@@ -18,6 +19,7 @@ int Anima::render(Generation& request) {
     check(doc.at("model_type").as_str() == profile.type, "Expected an Anima Turbo manifest");
     const auto dir = base / "tokenizer";
     const auto t5 = dir / profile.extra_tokenizer;
+    RenderTiming timing(jobs.size());
     auto tokenizer = prompt_tokenizer(dir);
     auto versions = [&] {
         return checkpoint_identity(path, contents, doc,
@@ -33,7 +35,9 @@ int Anima::render(Generation& request) {
         if (preload)
             break;
         job.encoder_mode = "tiled";
+        const auto tokenize = Clock::now();
         tokens.push_back(anima::tokenize(tokenizer, t5, job.prompt));
+        timing.prepare(tokens.size()-1, tokenize, tokenize);
         if (preview && !quiet)
             std::cout << '{'
                       << describe_prompt(job, tokens.back(),
@@ -72,6 +76,7 @@ int Anima::render(Generation& request) {
            << ",\"manifest_sha256\":" << json_escape(key.front()) << ",\"jobs_sha256\":" << json_escape(jobs_hash)
            << ",\"magic_resident_bytes\":0,\"image_weights_reused\":" << reused << ",\"mode_switched\":" << switched
            << ",\"encoder_weights_reused\":" << reused << ",\"encoder_resident\":true,\"results\":[";
+    timing.begin(begin);
     for (size_t j = 0; j < jobs.size(); ++j) {
         auto start = Clock::now();
         auto& job = jobs[j];
@@ -95,6 +100,7 @@ int Anima::render(Generation& request) {
         const auto evaluations = schedule.eval_sigmas.size();
         const bool predict = speed && job.sampling.scheduler == "simple" && job.sampling.sampler == "euler" &&
                              evaluations >= 8 && evaluations <= 12 && net->blocks == 28;
+        net->mod_cache = job.mod_cache;
         net->modulation_hits = 0;
         int predicted = 0, int8_steps = 0;
         auto sampling = Clock::now();
@@ -138,20 +144,23 @@ int Anima::render(Generation& request) {
         auto decode = Clock::now();
         auto image = decoder_image(net->decode(w, h, z), h, w);
         auto decode_ms = elapsed_ms(decode);
+        const auto decoded = Clock::now();
         ObserveJob::report(Phase::saving);
         const auto stem = std::to_string(j) + "-" + job.name;
-        save_png(output / (stem + ".png"), image);
+        const auto png = Clock::now();
+        save_png(output / (stem + ".png"), image, job.png_compression);
+        const auto end = Clock::now();
         std::ostringstream row;
         row << '{' << describe_prompt(job, tokens[j], draw) << std::boolalpha
-            << ",\"png\":" << json_escape(stem + ".png") << ",\"precision\":\"bf16\""
-            << ",\"through_png_s\":" << (elapsed_ms(start) + (j ? 0 : load)) / 1000
-            << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit
+            << ",\"png\":" << json_escape(stem + ".png") << ",\"precision\":\"bf16\"";
+        timing.write(row, j, start, decoded, png, end, j ? 0 : load, enc, job.png_compression);
+        row << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit
             << ",\"dit_load_ms\":" << (j ? 0 : load) << ",\"encoder_ms\":" << enc << ",\"denoise_ms\":" << denoise
             << ",\"decode_ms\":" << decode_ms << ",\"h2d_bytes\":" << rt.image_h2d_bytes_ - up
             << ",\"encoder_cached_bytes\":" << net->encoder_bytes
             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1,\"vae_workspace_pixels\":" << net->side * net->side
             << ",\"peak_device_bytes\":" << rt.image_peak_bytes_ << ",\"transformer_blocks\":" << net->blocks * count - predicted
-            << ",\"predicted_blocks\":" << predicted << ",\"modulation_hits\":" << net->modulation_hits
+            << ",\"predicted_blocks\":" << predicted << ",\"modulation_hits\":" << net->modulation_hits << ",\"modulation_cache\":" << net->mod_cache
             << ",\"int8_steps\":" << int8_steps
             << ",\"denoiser_calls\":" << count << '}';
         write(output / (stem + ".json"), row.str());

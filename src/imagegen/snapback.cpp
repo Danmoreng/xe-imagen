@@ -97,7 +97,7 @@ struct PngWriter {
 
     ~PngWriter() { if (png) png_destroy_write_struct(&png, &info); }
 
-    bool write(FILE* file, int w, int h, int channels, const uint8_t* bytes) {
+    bool write(FILE* file, int w, int h, int channels, const uint8_t* bytes, int compression) {
         if (setjmp(png_jmpbuf(png))) return false;
         png_init_io(png, file);
         png_set_IHDR(png, info, w, h, 8, channels == 4 ? PNG_COLOR_TYPE_RGBA : PNG_COLOR_TYPE_RGB,
@@ -106,8 +106,8 @@ struct PngWriter {
         // Paeth predicts neighboring pixels well on renders. RLE compresses
         // flat regions without an expensive search for matching strings.
         png_set_filter(png, PNG_FILTER_TYPE_BASE, PNG_FILTER_PAETH);
-        png_set_compression_level(png, Z_BEST_SPEED);
-        png_set_compression_strategy(png, Z_RLE);
+        png_set_compression_level(png, compression < 0 ? Z_BEST_SPEED : compression);
+        if (compression < 0) png_set_compression_strategy(png, Z_RLE);
         png_write_info(png, info);
         for (int y = 0; y < h; ++y) png_write_row(png, bytes + size_t(y) * w * channels);
         png_write_end(png, info);
@@ -205,7 +205,7 @@ Image load_image(const std::filesystem::path& path) {
     throw std::invalid_argument("unsupported image format");
 }
 
-void save_png(const std::filesystem::path& path, const Image& image) {
+void save_png(const std::filesystem::path& path, const Image& image, int compression) {
     const auto n = validate(image);
     const int channels = image.alpha.empty() ? 3 : 4;
     std::vector<uint8_t> bytes(n * channels);
@@ -217,7 +217,7 @@ void save_png(const std::filesystem::path& path, const Image& image) {
     if (!writer.info) throw std::runtime_error("cannot initialize PNG writer");
     auto* out = std::fopen(path.c_str(), "wbx");
     if (!out) throw std::system_error(errno, std::generic_category(), "create PNG " + path.string());
-    const bool written = writer.write(out, image.width, image.height, channels, bytes.data());
+    const bool written = writer.write(out, image.width, image.height, channels, bytes.data(), compression);
     const bool closed = std::fclose(out) == 0;
     if (!written || !closed) {
         std::error_code ec;

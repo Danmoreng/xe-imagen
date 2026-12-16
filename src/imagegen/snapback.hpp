@@ -32,7 +32,7 @@ struct SnapbackOptions {
 };
 
 Image load_image(const std::filesystem::path& path);
-void save_png(const std::filesystem::path& path, const Image& image);
+void save_png(const std::filesystem::path& path, const Image& image, int compression = -1);
 Image decoder_image(std::span<const uint16_t> bf16_hwc, int height = 1024, int width = 1024);
 // LoadImageMask uses transparency (1 - alpha) or one of the RGB channels.
 Mask image_mask(const Image& image, MaskChannel channel = MaskChannel::Alpha);

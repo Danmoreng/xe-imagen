@@ -205,7 +205,7 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     return r;
 }
 
-std::vector<Request> read_requests(int count, char** args, std::string& jobs_hash) {
+static std::vector<Request> read_workload(int count, char** args, std::string& jobs_hash) {
     // Keep --mode out of the jobs digest so the very same workload can
     // be compared in either precision. Never scan free-form prompt values.
     bool external = false;
@@ -242,6 +242,35 @@ std::vector<Request> read_requests(int count, char** args, std::string& jobs_has
             require(job.mode.empty() || job.mode == mode, "conflicting mode in jobs file");
             job.mode = mode;
         }
+    }
+    return jobs;
+}
+
+std::vector<Request> read_requests(int count, char** args, std::string& jobs_hash) {
+    // Benchmark controls precede the workload. Never reinterpret prompt text.
+    int compression = -1;
+    bool cache = true;
+    while (count) {
+        const std::string_view flag(args[0]);
+        if (flag == "--no-mod-cache") {
+            require(cache, "duplicate --no-mod-cache");
+            cache = false;
+        } else if (flag == "--png-compression") {
+            require(compression == -1 && count >= 2, "expected --png-compression 0..9");
+            const std::string_view value(args[1]);
+            require(value.size() == 1 && value[0] >= '0' && value[0] <= '9', "invalid PNG compression");
+            compression = value[0] - '0';
+            --count;
+            ++args;
+        } else break;
+        --count;
+        ++args;
+    }
+    auto jobs = read_workload(count, args, jobs_hash);
+    for (auto& job : jobs) {
+        require(cache || job.model == "anima", "--no-mod-cache requires Anima");
+        job.mod_cache = cache;
+        job.png_compression = compression;
     }
     return jobs;
 }
