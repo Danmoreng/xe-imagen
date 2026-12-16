@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mount } from './mount'
 import type { ImageItem, ReferenceImage } from './desk'
 
 export async function api(path: string, body?: unknown, signal?: AbortSignal) {
-  const response = await fetch(path, {
+  const response = await fetch(mount + path, {
     signal,
     ...(body === undefined
       ? {}

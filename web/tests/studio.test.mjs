@@ -10,10 +10,10 @@ const png = Buffer.from(
 )
 
 // No server, network or GPU is needed. Render the production bundle at a loopback origin.
-async function fixture(t, profiles = {}) {
+async function fixture(t, profiles = {}, hasTouch = false) {
   const b = await chromium.launch({ args: ['--disable-gpu'] })
   t.after(() => b.close())
-  const p = await b.newPage({ viewport: { width: 1440, height: 910 } })
+  const p = await b.newPage({ hasTouch, viewport: { width: 1440, height: 910 } })
   p.setDefaultTimeout(4500)
   const memory = {
     sleeping: false,
@@ -1751,4 +1751,122 @@ test('editor: a parked layout and its history survive visiting Gallery', async t
   await p.reload()
   await p.getByText('Resume layout').click()
   assert.equal(await p.locator('.box').count(), 6)
+})
+
+test('editor: one click switches rows or boxes and Escape only cancels the current inspector', async t => {
+  const { p, errors } = await fixture(t)
+  await p.setViewportSize({width:1280, height:790})
+  await p.getByText('Layout tools').click()
+  await p.setInputFiles('input[accept=".json"]', '../tools/imagegen/poster.json')
+  const rows = p.locator('.layers button')
+  const dialog = p.getByRole('dialog', {name:'Object settings'})
+  await rows.first().click()
+  await dialog.getByLabel('Exact text').fill('NORTH')
+  await rows.nth(1).click()
+  assert.equal(await dialog.getByLabel('Exact text').inputValue(), 'BERLIN 22:15')
+  await dialog.getByLabel('Exact text').fill('SOUTH')
+  await p.keyboard.press('Escape')
+  await rows.first().click()
+  assert.equal(await dialog.getByLabel('Exact text').inputValue(), 'NORTH')
+  await p.locator('.box').nth(1).click()
+  assert.equal(await dialog.getByLabel('Exact text').inputValue(), 'BERLIN 22:15')
+  const b = await p.locator('.box').last().boundingBox()
+  await p.mouse.move(b.x + b.width / 2, b.y + 35)
+  await p.mouse.down()
+  await p.mouse.move(b.x + b.width / 2, b.y + 55, {steps:4})
+  await p.mouse.up()
+  assert.equal(await dialog.isVisible(), false)
+  assert.equal(await p.locator('.chosen').getAttribute('data-region'), '2')
+  assert.ok((await p.locator('.box').last().boundingBox()).y > b.y + 18)
+  assert.deepEqual(errors, [])
+})
+
+test('editor: cycle nested boxes by area and list order, then drag the selected layer', async t => {
+  const { p, errors } = await fixture(t)
+  await p.getByText('Layout tools').click()
+  const elements = [[50,50,950,950], [300,300,700,700], [300,300,700,700], [400,400,600,600]]
+    .map((bbox, i) => ({bbox, type:'obj', desc:'Layer ' + i}))
+  await p.setInputFiles('input[accept=".json"]', {
+    name:'nested.json', mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({high_level_description:'Nested boxes',elements})),
+  })
+  await p.waitForSelector('.box')
+  const paper = await p.locator('.paper').boundingBox()
+  const x = paper.x + paper.width / 2, y = paper.y + paper.height / 2
+  const chosen = p.locator('.box.chosen')
+  for (const [offset,index] of [[0,3],[5,1],[0,2],[0,0],[0,3],[15,3],[15,1]]) {
+    await p.mouse.click(x + offset, y)
+    await p.locator('.region-pop[open]').waitFor()
+    assert.equal(await chosen.getAttribute('data-region'), String(index))
+  }
+  const b = await chosen.boundingBox()
+  await p.mouse.move(x + 15, y)
+  await p.mouse.down()
+  await p.mouse.move(x + 45, y, {steps:4})
+  await p.mouse.up()
+  assert.equal(await chosen.getAttribute('data-region'), '1')
+  assert.ok((await chosen.boundingBox()).x > b.x + 28)
+  await p.mouse.click(x,y)
+  assert.equal(await chosen.getAttribute('data-region'), '3')
+  const handle = await chosen.locator('[data-handle="se"]').boundingBox()
+  const before = await chosen.boundingBox()
+  await p.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(handle.x + 25, handle.y + 25, {steps: 3})
+  await p.mouse.up()
+  assert.ok((await chosen.boundingBox()).width > before.width + 15)
+  await p.getByTitle('Undo', {exact:true}).click()
+  assert.deepEqual(await chosen.boundingBox(), before)
+  await p.mouse.click(paper.x + 5, paper.y + 5)
+  assert.equal(await chosen.count(), 0)
+  assert.equal(await p.locator('.region-pop[open]').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+test('editor: tablet taps cycle even when handles cover a tiny object and list rows stay accessible', async t => {
+  const { p, errors } = await fixture(t, {}, true)
+  await p.setViewportSize({width: 1180, height: 800})
+  await p.getByText('Layout tools').tap()
+  const elements = [[0,0,1000,1000], [495,495,505,505]]
+    .map((bbox, i) => ({bbox, type:'obj', desc:'Object ' + i}))
+  await p.setInputFiles('input[accept=".json"]', {
+    name:'tiny.json', mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({high_level_description:'Tiny detail',elements})),
+  })
+  await p.waitForSelector('.box')
+  const rows = p.locator('.layers button')
+  await rows.first().tap()
+  await rows.last().tap()
+  const paper = await p.locator('.paper').boundingBox()
+  for (const index of [1,0,1]) {
+    await p.touchscreen.tap(paper.x + paper.width / 2, paper.y + paper.height / 2)
+    await p.locator('.region-pop[open]').waitFor()
+    assert.equal(await p.locator('.box.chosen').getAttribute('data-region'), String(index))
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('embedded Studio keeps navigation, jobs and media under its same-origin mount', async t => {
+  const {p, errors, jobs} = await fixture(t)
+  const html = (await readFile('dist/index.html','utf8')).replaceAll('="/assets/', '="/api/studio/assets/')
+  const requests = []
+  await p.route('**/*', async r => {
+    const url = new URL(r.request().url())
+    if (url.pathname === '/host') return r.fulfill({contentType:'text/html', body:'<iframe style="width:1200px;height:780px" src="/api/studio/"></iframe>'})
+    requests.push(url.pathname)
+    if (url.pathname === '/api/studio/') return r.fulfill({contentType:'text/html',body:html})
+    url.pathname = url.pathname.replace(/^\/api\/studio\//,'/')
+    return r.fallback({url:url.href})
+  })
+  await p.goto('http://127.0.0.1:8147/host')
+  const studio = p.frameLocator('iframe')
+  await studio.locator('#run').click()
+  await studio.locator('#image').waitFor()
+  assert.equal(jobs.length,1)
+  await studio.locator('a[href="/api/studio/gallery"]').click()
+  await studio.locator('.desk-card-image').first().waitFor()
+  await p.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({studioPage:'/'},location.origin))
+  await studio.locator('#run').waitFor()
+  assert.deepEqual(requests.filter(path=>!path.startsWith('/api/studio/')),[])
+  assert.deepEqual(errors,[])
 })

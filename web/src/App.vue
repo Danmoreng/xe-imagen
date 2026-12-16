@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // SPDX-License-Identifier: Apache-2.0
+import { mount, route } from './studio/mount'
 import { nextTick, computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import PromptExpansionDialog from './studio/PromptExpansionDialog.vue'
 import { enhancing, expansion } from './studio/desk'
@@ -71,7 +72,7 @@ const routes = [
   ['/', 'studio', 'Generate'],
   ['/gallery', 'gallery', 'Gallery'],
 ] as const
-const tab = ref(location.pathname === '/gallery' ? '/gallery' : '/')
+const tab = ref(route() === '/gallery' ? '/gallery' : '/')
 const session = useEditorStore()
 const { prompt, canvas, showResult, batch, rawCaption } = storeToRefs(session)
 const { commitPrompt, pauseScene, resetHistory } = session
@@ -182,17 +183,26 @@ function applyCaption(value: string, design = false) {
 }
 function go(path: string) {
   if (path === '/layout') {
-    if (location.pathname === path) history.replaceState(null, '', '/')
+    if (route() === path) history.replaceState(null, '', mount + '/')
     showResult.value = false
     path = '/'
     if (canLayout.value && !draft.structured && !detected.value) startScene()
   }
-  if (path !== location.pathname) history.pushState(null, '', path)
+  if (path !== route()) history.pushState(null, '', mount + path)
   tab.value = path
+  if (mount && window.parent !== window) window.parent.postMessage({ studioPage: path }, location.origin)
   viewer.value = null
 }
+function navigate(event: MessageEvent) {
+  if (!mount || window.parent === window || event.origin !== location.origin || event.source !== window.parent) return
+  const path = event.data?.studioPage
+  if (path === '/' || path === '/gallery') {
+    history.replaceState(null, '', mount + path)
+    go(path)
+  }
+}
 function pop() {
-  go(location.pathname)
+  go(route())
 }
 function openViewer(image: ImageItem, collection = images.value) {
   viewerImages.value = collection
@@ -280,11 +290,12 @@ const gib = (n: number) => (n / 2 ** 30).toFixed(2) + ' GiB'
 let gpuTimer = 0
 onMounted(() => {
   window.addEventListener('pointerdown', closeGpuMenu)
+  window.addEventListener('message', navigate)
   window.addEventListener('popstate', pop)
   window.addEventListener('beforeunload', warn)
   void setup().then(() => {
     resetHistory()
-    if (location.pathname === '/layout') go('/layout')
+    if (route() === '/layout') go('/layout')
   })
   gpuTimer = window.setInterval(() => {
     if (!document.hidden && !controlling.value) void refreshGpu()
@@ -294,6 +305,7 @@ onUnmounted(() => {
   clearInterval(gpuTimer)
   stopPolling()
   window.removeEventListener('pointerdown', closeGpuMenu)
+  window.removeEventListener('message', navigate)
   window.removeEventListener('popstate', pop)
   window.removeEventListener('beforeunload', warn)
 })
@@ -310,7 +322,7 @@ onUnmounted(() => {
         <a
           v-for="[path, icon, label] in routes"
           :key="path"
-          :href="path"
+          :href="mount + path"
           :aria-current="tab === path ? 'page' : undefined"
           @click.prevent="go(path)"
         >

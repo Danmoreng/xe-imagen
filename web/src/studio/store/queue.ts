@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mount } from '../mount'
 import { defineStore, storeToRefs } from 'pinia'
 import { pinia } from './pinia'
 import {
@@ -261,7 +262,7 @@ export const useQueueStore = defineStore('queue', () => {
   async function collectRelation() {
     const task = relating.value
     if (!task?.id) return
-    const response = await fetch('/v1/images/' + task.id)
+    const response = await fetch(mount + '/v1/images/' + task.id)
     if (!response.ok && response.status !== 404) throw new Error('Relationship job unavailable')
     const job: Job = await response.json()
     if (['queued', 'running', 'cancelling', 'finalizing'].includes(job.state)) return
@@ -368,7 +369,7 @@ export const useQueueStore = defineStore('queue', () => {
 
   async function collect(item: Bookmark) {
     const { id, recipe, magic } = item
-    const response = await fetch('/v1/images/' + id)
+    const response = await fetch(mount + '/v1/images/' + id)
     if (response.status === 404) {
       error.value = 'A saved job expired or the server restarted.'
     } else {

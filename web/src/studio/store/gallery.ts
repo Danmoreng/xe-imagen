@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mount } from '../mount'
 import { defineStore, storeToRefs } from 'pinia'
 import { pinia } from './pinia'
 import { ref, computed, toRaw } from 'vue'
@@ -103,14 +104,14 @@ export const useGalleryStore = defineStore('gallery', () => {
     urls.delete(id)
   }
   const referenceMedia = (r: ReferenceImage, _variant?: string) =>
-    '/v1/gallery/references/' + r.id + '.png'
+    mount + '/v1/gallery/references/' + r.id + '.png'
   function media(image: ImageItem, variant = 'preview', _download = false) {
     if (variant === 'settings')
       return url(
         image.id + '-settings',
         new Blob([JSON.stringify(requestFields(image.recipe), null, 2)], { type: 'application/json' })
       )
-    return '/v1/gallery/' + (variant === 'thumb' ? 'thumb/' : 'media/') + image.id + '.png'
+    return mount + '/v1/gallery/' + (variant === 'thumb' ? 'thumb/' : 'media/') + image.id + '.png'
   }
   const library = ref({ revision: '', indexed: 0, failed: 0, semantic: false, device: 'off' })
   const canImport = ref(false)

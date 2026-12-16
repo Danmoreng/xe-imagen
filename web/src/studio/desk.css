@@ -1625,6 +1625,7 @@ html[data-density='compact'] .desk-gallery-grid {
 }
 .editor .region-pop {
   position: fixed;
+  z-index: 20;
   inset: auto;
   margin: 0;
   width: min(365px, calc(100vw - 16px));
@@ -1636,9 +1637,6 @@ html[data-density='compact'] .desk-gallery-grid {
   background: #1a1d21;
   color: #e5eef5;
   box-shadow: 0 12px 40px #0009;
-}
-.region-pop::backdrop {
-  background: #04080a26;
 }
 .region-pop .pop-actions {
   padding: 10px 14px;
@@ -1663,9 +1661,6 @@ html[data-density='compact'] .desk-gallery-grid {
   padding: 12px 14px;
   gap: 8px;
 }
-.integrated:has(dialog[open]) .box:not(.chosen) {
-  opacity: 0.55;
-}
 .integrated .box.chosen {
   outline: 2px solid #55efd6;
   outline-offset: 1px;
@@ -1678,9 +1673,6 @@ html[data-density='compact'] .desk-gallery-grid {
   .desk-action-bar {
     flex-wrap: wrap;
   }
-}
-.studio-root dialog.region-pop::backdrop {
-  background: #080d1026;
 }
 .region-pop .ed-xy {
   grid-template-columns: repeat(4, minmax(0, 1fr));

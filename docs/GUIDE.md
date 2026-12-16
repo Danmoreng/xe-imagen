@@ -119,7 +119,7 @@ On Ideogram and FLUX.3, the **Objects** section appears below the generation set
 ![The selected radio box and its object settings beside the shared prompt, parameters and object list](assets/layout.jpg)
 
 1. Choose **+ Object** or **+ Text** and drag on the canvas. To try the scene above, open **Layout tools**, then **Layout → Import JSON** and choose the [radio layout](../tools/imagegen/radio.json). A [poster layout](../tools/imagegen/poster.json) is also available.
-2. Select a box or its row in **Objects**. The settings open beside the selected box. Edit its description, colors, relationships or pixel bounds. Choose **Done** to keep changes or press Escape to cancel.
+2. Select a box or its row in **Objects**. The settings open beside the selected box. Edit its description, colors, relationships or pixel bounds. Click another box or row to keep your edits and switch directly. Escape cancels edits to the current object. Where boxes overlap, the smallest is selected first. Tap the same spot again to cycle through the others.
 3. Drag a box to move it or use its handles to resize it. **Scene & style** controls the background and visual style. **Layout → Overlay** lets you trace the [radio image](assets/radio-flux3.webp). This layout was traced after rendering. The benchmark used the plain caption.
 4. Choose **Generate**. Use the picture and layout icons beside the full-screen button to switch views. **Set layout aside** keeps the description for text generation. **Resume layout** restores the scene.
 

@@ -232,7 +232,39 @@ function point(e: PointerEvent) {
     Math.round(((e.clientY - top) * 1000) / height / step) * step,
   ]
 }
+// Match Diffusion Desk: rank all visible hits by area, then document
+// order. Use the actual pointer position even when grid snapping is on.
+type PickPoint = { x: number; y: number; hits: Region[] }
+let lastPick: PickPoint | undefined
+function hitTest(e: PointerEvent): PickPoint {
+  const rect = paper.value!.getBoundingClientRect()
+  const x = e.clientX - rect.left, y = e.clientY - rect.top
+  const px = x * 1000 / rect.width, py = y * 1000 / rect.height
+  const hits = doc.value.elements.filter((r, i) => {
+    if (!visible(r, i)) return false
+    const [top, left, bottom, right] = bounds(r)
+    return left <= px && px <= right && top <= py && py <= bottom
+  })
+  const area = (r: Region) => {
+    const [top, left, bottom, right] = bounds(r)
+    return (right - left) * (bottom - top)
+  }
+  hits.sort((a, b) => area(a) - area(b))
+  return {x, y, hits}
+}
+function visible(r: Region, i: number) {
+  return !donor.value || (r.crop && sourceNumber(r, draft) === sourceIndex.value) || i === selected.value
+}
+function clickBox(pick: PickPoint) {
+  const {x, y, hits} = pick
+  const prev = lastPick
+  const repeat = prev && Math.hypot(x - prev.x, y - prev.y) <= 8 &&
+    hits.length === prev.hits.length && hits.every((r, i) => r === prev.hits[i])
+  const next = repeat ? (hits.indexOf(region.value) + 1) % hits.length : 0
+  select(doc.value.elements.indexOf(hits[next]), pick)
+}
 let drag: null | {
+  pick?: PickPoint
   x: number
   y: number
   handle: string
@@ -249,7 +281,7 @@ function down(e: PointerEvent) {
   const before = past(),
     [x, y] = point(e)
   const target = e.target as HTMLElement
-  const hit = target.closest<HTMLElement>('[data-region]')
+  let pick: PickPoint | undefined
   let handle = target.dataset.handle || 'move'
   if (tool.value !== 'select') {
     handle = 'draw'
@@ -261,11 +293,23 @@ function down(e: PointerEvent) {
         color_palette: [],
         bbox: drawBox(x, y, x, y),
       }) - 1
+  } else if (handle !== 'move') {
+    // Tiny boxes can be entirely covered by their handles. A tap still
+    // selects, while moving the pointer always resizes via that handle.
+    const point = hitTest(e)
+    if (point.hits.length) pick = point
   } else {
-    selected.value = hit ? Number(hit.dataset.region) : -1
-    if (!hit) return
+    pick = hitTest(e)
+    if (!pick.hits.length) {
+      selected.value = -1
+      lastPick = undefined
+      return
+    }
+    // A drag keeps the selected layer. Only cycle on a completed click.
+    if (!pick.hits.includes(region.value)) selected.value = doc.value.elements.indexOf(pick.hits[0])
   }
-  drag = { x, y, handle, original: activeBox.value, before, pointer: e.pointerId, clientX: e.clientX, clientY: e.clientY, moved: false }
+  if (!pick) lastPick = undefined
+  drag = { x, y, pick, handle, original: activeBox.value, before, pointer: e.pointerId, clientX: e.clientX, clientY: e.clientY, moved: false }
   paper.value!.setPointerCapture(e.pointerId)
 }
 function move(e: PointerEvent) {
@@ -273,6 +317,7 @@ function move(e: PointerEvent) {
   const [x, y] = point(e)
   const d = drag
   if (!d.moved && Math.hypot(e.clientX - d.clientX, e.clientY - d.clientY) < 4) return
+  lastPick = undefined
   d.moved = true
   activeBox.value =
     d.handle === 'draw'
@@ -291,7 +336,7 @@ function end(e?: PointerEvent, cancel = false) {
     selected.value = i
   } else {
     if (d.handle === 'draw' && source.value && (!flux.value || adjusting.value)) region.value.crop = [...region.value.bbox]
-    if (d.handle === 'move' && !d.moved) select(selected.value)
+    if (d.pick && !d.moved) clickBox(d.pick)
     else remember(d.before)
     if (d.handle === 'draw') select(selected.value)
     if (d.handle === 'draw' && region.value.type === 'text')
@@ -393,7 +438,9 @@ function clearInputs() {
   }
 }
 const inspector = ref<InstanceType<typeof ObjectInspector>>()
-async function select(index: number) {
+async function select(index: number, pick?: PickPoint) {
+  lastPick = pick
+  inspector.value?.closeInspector()
   finish()
   selected.value = index
   tool.value = 'select'
@@ -594,7 +641,7 @@ defineExpose({json, importCaption, draw})
             v-for="(r, i) in doc.elements"
             :key="i"
             :data-region="i"
-            v-show="!donor || (r.crop && sourceNumber(r, draft) === sourceIndex) || i === selected"
+            v-show="visible(r, i)"
             class="box"
             :class="{
               chosen: i === selected,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // SPDX-License-Identifier: Apache-2.0
+import { mount } from './mount'
 import { ref, watch, computed } from 'vue'
 import { activeCount, capacity, queue, running, recent, images, cancelJob, cancelling,
   current, duration, media, modelProfile, progressText, canLayout, type ImageItem } from './desk'
@@ -118,7 +119,7 @@ const jobHistory = computed(() => {
             >
             <small v-if="job.error" class="text-danger">{{ job.error }}</small>
           </span>
-          <a v-if="job.image" :href="job.image" target="_blank" rel="noopener">PNG</a>
+          <a v-if="job.image" :href="mount + job.image" target="_blank" rel="noopener">PNG</a>
         </template>
       </div>
       <button

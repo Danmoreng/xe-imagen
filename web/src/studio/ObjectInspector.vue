@@ -89,12 +89,11 @@ function positionInspector() {
   const anchor = props.paper?.querySelector('.box.chosen')
   if (!panel?.open || !anchor) return
   const r = anchor.getBoundingClientRect()
-  const w = panel.offsetWidth, h = panel.offsetHeight
+  const w = panel.offsetWidth
   const right = window.innerWidth - r.right
   const below = window.innerHeight - r.bottom
   const horizontal = Math.max(right, r.left) >= w + 22
   const x = horizontal ? (right > r.left ? r.right + 14 : r.left - w - 14) : (r.left + r.right - w) / 2
-  const y = horizontal ? (r.top + r.bottom - h) / 2 : (below > r.top ? r.bottom + 14 : r.top - h - 14)
   const fit = (value: number, max: number) => Math.max(8, Math.min(value, max - 8)) + 'px'
   if (window.innerWidth < 850) {
     // Keep a strip of canvas visible above the inspector even on a phone.
@@ -104,19 +103,49 @@ function positionInspector() {
     panel.style.left = fit((window.innerWidth - w) / 2, window.innerWidth - w)
     return
   }
-  panel.style.maxHeight = ''
+  // On tablets the space beside a wide box can be shared with the
+  // object list. Keep the visible rows reachable as the sidebar scrolls.
+  const list = document.querySelector('.scene-controls .layers')?.getBoundingClientRect()
+  let top = 8, bottom = window.innerHeight - 8
+  if (list && x < list.right && x + w > list.left && list.top < bottom && list.bottom > top) {
+    if (list.top > window.innerHeight - list.bottom) bottom = Math.max(top + 210, list.top - 8)
+    else top = Math.min(bottom - 210, list.bottom + 8)
+  }
+  panel.style.maxHeight = (bottom - top) + 'px'
   panel.style.bottom = ''
+  const h = panel.offsetHeight
+  const y = horizontal ? (r.top + r.bottom - h) / 2 : (below > r.top ? r.bottom + 14 : r.top - h - 14)
   panel.style.left = fit(x, window.innerWidth - w)
-  panel.style.top = fit(y, window.innerHeight - h)
+  panel.style.top = Math.max(top, Math.min(y, bottom - h)) + 'px'
+}
+// Commit on the original pointerdown, before the next control handles it.
+// Leave the event intact so the same gesture can start a drag.
+function outside(event: Event) {
+  const panel = inspector.value
+  if (panel?.open && !event.composedPath().includes(panel)) closeInspector()
+}
+function escape(event: KeyboardEvent) {
+  if (!inspector.value?.open || event.key !== 'Escape' || event.defaultPrevented) return
+  event.preventDefault()
+  event.stopPropagation()
+  closeInspector(true)
 }
 const resizePanel = new ResizeObserver(positionInspector)
 onMounted(() => {
   resizePanel.observe(inspector.value!)
   window.addEventListener('resize', positionInspector)
+  document.addEventListener('scroll', positionInspector, true)
+  document.addEventListener('pointerdown', outside, true)
+  document.addEventListener('focusin', outside, true)
+  document.addEventListener('keydown', escape)
 })
 onUnmounted(() => {
   resizePanel.disconnect()
   window.removeEventListener('resize', positionInspector)
+  document.removeEventListener('scroll', positionInspector, true)
+  document.removeEventListener('pointerdown', outside, true)
+  document.removeEventListener('focusin', outside, true)
+  document.removeEventListener('keydown', escape)
 })
 watch([selected, doc], positionInspector, { deep: true, flush: 'post' })
 function closeInspector(cancel = false) {
@@ -132,7 +161,7 @@ function open() {
   if (inspector.value && !inspector.value.open) {
     rollback = session.checkpoint()
     inspecting.value = true
-    inspector.value.showModal()
+    inspector.value.show()
     inspector.value.scrollTop = 0
     if (window.innerWidth < 850 && box) {
       window.scrollBy(0, box.getBoundingClientRect().top - 76)
