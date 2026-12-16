@@ -632,7 +632,7 @@ std::string expand(std::unique_ptr<Prepared>& resident, const fs::path& manifest
     check(available(gpu.l0_.total_vram_bytes_, vram_reserve_bytes()) >= options.cold_device_budget() &&
           gpu.l0_.max_alloc_bytes_ >= head_bytes, "Magic Prompt exceeds GPU memory or allocation limit");
     if (warm) gpu.l0_.image_peak_bytes_ = gpu.l0_.alloc_device_bytes_.load();
-    auto references = magic_vision(gpu,prepared.encoder,options.base_model() ? nullptr : &prepared.adapter,options.images);
+    auto references = magic_vision(gpu,prepared.encoder,options.base_model() ? nullptr : &prepared.adapter,options.images,options.studio_uploads);
     const auto& images = references.dimensions;
     const auto language = Clock::now();
     if (!warm) {

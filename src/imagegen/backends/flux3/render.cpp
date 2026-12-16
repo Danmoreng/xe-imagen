@@ -17,11 +17,11 @@
 namespace xe2::imagegen {
 namespace fs = std::filesystem;
 namespace {
-void inspect_inputs(Request& job) {
+void inspect_inputs(Request& job, const InputImages& decoded) {
     auto& o = job.sampling;
     size_t rows = 0;
     auto inspect = [&](const fs::path& path, bool init) {
-        const auto image = load_image(path);
+        const auto& image = decoded.geometry(path);
         const int w = image.width/16*16, h = image.height/16*16;
         if (job.auto_size && (init || (!rows && job.init.empty()))) {
             o.width = w;
@@ -33,8 +33,6 @@ void inspect_inputs(Request& job) {
     };
     if (!job.init.empty()) inspect(job.init,true);
     for (const auto& path : job.reference) inspect(path,false);
-    if (!job.noise_mask.empty()) (void)load_image(job.noise_mask);
-    if (!job.mask.empty()) (void)load_image(job.mask);
     (void)Flux2VaeGeometry(o.width,o.height);
     check(o.width <= Flux3::profile.max_side && o.height <= Flux3::profile.max_side,
           "FLUX.3 output exceeds 4096 per side");
@@ -56,13 +54,14 @@ int Flux3::render(Generation& request) {
     };
     auto key = versions();
     RenderTiming timing(jobs.size());
+    InputImages decoded(jobs,preview);
     auto tokenizer = prompt_tokenizer(base / "tokenizer");
     std::vector<Tokens> inputs;
     bool speed = jobs.front().mode == "speed";
     for (auto &job : jobs) {
         if (preload) break;
         const auto prep = Clock::now();
-        inspect_inputs(job);
+        inspect_inputs(job,decoded);
         const auto tokenize = Clock::now();
         auto ids = tokenizer.tokenize(job.prompt);
         check(std::find(ids.begin(), ids.end(), 151643) == ids.end(), "unexpected padding token");
@@ -113,6 +112,7 @@ int Flux3::render(Generation& request) {
     auto load = elapsed_ms(begin) - preflight;
     std::ostringstream report;
     report << std::boolalpha << "{\"model\":\"flux3\",\"preflight_ms\":" << preflight
+           << ",\"input_image_sha256\":" << decoded.digests(jobs)
            << ",\"magic_resident_bytes\":0,\"image_weights_reused\":" << reused
            << ",\"mode_switched\":" << switched << ",\"encoder_weights_reused\":" << reused
            << ",\"encoder_resident\":true,\"results\":[";
@@ -127,7 +127,7 @@ int Flux3::render(Generation& request) {
         ObserveJob::report(Phase::encoding);
         EncodedImages images;
         const auto hits = s.vae_input.hits;
-        images.prepare(job, *s.decoder, s.vae, LatentFormat{}, s.vae_input, ReferenceLayout::individual);
+        images.prepare(job,decoded, *s.decoder, s.vae, LatentFormat{}, s.vae_input, ReferenceLayout::individual);
         const bool hit = s.prepare(ids, job, images.refs);
         const auto enc = elapsed_ms(start);
         auto draw = noise(job.seed, s.rows * 128);
@@ -193,17 +193,17 @@ int Flux3::render(Generation& request) {
             s.decoder->decode(unpack_vae(z, s.vae, scale, shift, o.width, o.height), o.width, o.height, true);
         auto image = decoder_image(pixels, o.height, o.width);
         auto decode_ms = elapsed_ms(decode);
-        const auto decoded = Clock::now();
+        const auto decode_end = Clock::now();
         ObserveJob::report(Phase::saving);
         const auto stem = std::to_string(j) + "-" + job.name;
-        postprocess_image(job, images.first, image, output, stem);
+        postprocess_image(job, decoded, image, output, stem);
         const auto png = Clock::now();
         save_png(output / (stem + ".png"), image, job.png_compression);
         const auto end = Clock::now();
         std::ostringstream row;
         row << '{' << describe(job, ids, {}, draw) << details << std::boolalpha
             << ",\"png\":" << json_escape(stem + ".png");
-        timing.write(row, j, start, decoded, png, end, j ? 0 : load, enc, job.png_compression);
+        timing.write(row, j, start, decode_end, png, end, j ? 0 : load, enc, job.png_compression);
         row << ",\"rgb_sha256\":" << json_escape(rgb_hash(image)) << ",\"conditioning_reused\":" << hit
             << ",\"dit_load_ms\":" << (j ? 0 : load) << ",\"encoder_ms\":" << enc
             << ",\"denoise_ms\":" << denoise << ",\"decode_ms\":" << decode_ms

@@ -15,6 +15,7 @@ struct Request {
     // A generation process owns a single resident DiT weight layout.
     std::string mode;
     std::string model = default_model.id;
+    bool studio_uploads = false; // Internal transport only, never parsed from job JSON.
     bool resize_references = false;
     bool mod_cache = true;
     bool block_skip = true, ref_cache = true, tile_skip = true;

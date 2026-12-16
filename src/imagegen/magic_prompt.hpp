@@ -12,6 +12,7 @@ namespace xe2::imagegen {
 
 struct MagicOptions {
     std::string prompt;
+    bool studio_uploads = false;
     bool grounding = false, relationship = false, flux_caption = false;
     bool base_model() const { return grounding || relationship || flux_caption; }
     std::string mode = "quality";

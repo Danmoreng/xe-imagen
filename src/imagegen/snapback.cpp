@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 #include "snapback.hpp"
+#include "sha256.hpp"
+#include <fstream>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -53,14 +55,14 @@ struct PngReader {
 
     ~PngReader() { if (png) png_destroy_read_struct(&png, &info, nullptr); }
 
-    Image read(FILE* file) {
+    Image read(FILE* file, std::ostream* spool = nullptr) {
         if (!info) throw std::runtime_error("cannot initialize PNG reader");
         if (setjmp(png_jmpbuf(png))) throw std::runtime_error("invalid PNG image");
         png_init_io(png, file);
         png_set_user_limits(png, 16384, 16384);
         png_read_info(png, info);
         const int h = int(png_get_image_height(png, info)), w = int(png_get_image_width(png, info));
-        const size_t n = pixel_count(h, w);
+        (void)pixel_count(h,w);
         png_set_expand(png);  // palette, low-bit grayscale and tRNS
         png_set_gray_to_rgb(png);
         png_set_interlace_handling(png);
@@ -77,6 +79,17 @@ struct PngReader {
         png_read_image(png, rows.data());
         png_read_end(png, nullptr);
 
+        if (spool) {
+            const uint32_t fields[]{uint32_t(w),uint32_t(h),uint32_t(channels),uint32_t(bits)};
+            spool->write(reinterpret_cast<const char*>(fields),sizeof fields);
+            spool->write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+            return {};
+        }
+        return unpack(w,h,channels,bits,pixels);
+    }
+
+    static Image unpack(int w, int h, int channels, int bits, std::span<const uint8_t> pixels) {
+        const auto n = pixel_count(h,w);
         Image out{h, w, std::vector<float>(3 * n)};
         if (channels == 4) out.alpha.resize(n);
         auto sample = [&](size_t i) {
@@ -183,26 +196,90 @@ Image read_bmp(FILE* file) {
     return out;
 }
 
-} // namespace
-
-Image load_image(const std::filesystem::path& path) {
-    auto close = [](FILE* stream) { std::fclose(stream); };
-    std::unique_ptr<FILE, decltype(close)> file(std::fopen(path.c_str(), "rb"), close);
-    if (!file) throw std::system_error(errno, std::generic_category(), "open image " + path.string());
+using File = std::unique_ptr<FILE,int(*)(FILE*)>;
+Image decode_image(FILE* file) {
     std::array<uint8_t, 8> magic{};
-    if (std::fread(magic.data(), 1, magic.size(), file.get()) != magic.size() ||
-        std::fseek(file.get(), 0, SEEK_SET))
+    if (std::fread(magic.data(), 1, magic.size(), file) != magic.size() ||
+        std::fseek(file, 0, SEEK_SET))
         throw std::runtime_error("cannot read image signature");
-    if (png_sig_cmp(magic.data(), 0, 8) == 0) return PngReader{}.read(file.get());
-    if (magic[0] == 'B' && magic[1] == 'M') return read_bmp(file.get());
+    if (png_sig_cmp(magic.data(), 0, 8) == 0) return PngReader{}.read(file);
+    if (magic[0] == 'B' && magic[1] == 'M') return read_bmp(file);
     if (magic[0] == 0xff && magic[1] == 0xd8) {
 #ifdef XE_IMAGEGEN_JPEG
-        return JpegReader{}.read(file.get());
+        return JpegReader{}.read(file);
 #else
         throw std::runtime_error("JPEG input requires a build with libjpeg");
 #endif
     }
     throw std::invalid_argument("unsupported image format");
+}
+
+std::string digest(std::string_view bytes) {
+    return sha256_hex(sha256_bytes({reinterpret_cast<const uint8_t*>(bytes.data()),bytes.size()}));
+}
+} // namespace
+
+Image load_image(const std::filesystem::path& path) {
+    File file(std::fopen(path.c_str(),"rb"),std::fclose);
+    if (!file) throw std::system_error(errno, std::generic_category(), "open image " + path.string());
+    return decode_image(file.get());
+}
+
+void spool_upload(const std::filesystem::path& path, std::string& png) {
+    File file(fmemopen(png.data(),png.size(),"rb"),std::fclose);
+    if (!file) throw std::runtime_error("Cannot open uploaded PNG");
+    std::ofstream out(path,std::ios::binary);
+    out << digest(png);
+    PngReader{}.read(file.get(),&out);
+    out.close();
+    if (!out) throw std::runtime_error("Cannot spool uploaded PNG");
+}
+
+InputImage read_input_image(const std::filesystem::path& path, bool spooled, bool geometry_only) {
+    std::ifstream in(path,std::ios::binary);
+    if (!in) throw std::runtime_error("Cannot open input image");
+    if (spooled) {
+        std::string hash(64,0);
+        uint32_t fields[4]{};
+        in.read(hash.data(),64);
+        in.read(reinterpret_cast<char*>(fields),sizeof fields);
+        const auto [w,h,channels,bits] = fields;
+        if (!in || hash.find_first_not_of("0123456789abcdef") != hash.npos ||
+            !w || !h || w > 8192 || h > 8192 || w*h > 4194304 ||
+            (channels != 3 && channels != 4) || (bits != 8 && bits != 16))
+            throw std::runtime_error("Invalid private image header");
+        if (geometry_only) return {{int(h),int(w),{}},hash};
+        std::vector<uint8_t> bytes(size_t(w)*h*channels*(bits/8));
+        if (!in.read(reinterpret_cast<char*>(bytes.data()),bytes.size()) || in.peek() != EOF)
+            throw std::runtime_error("Invalid private image size");
+        return {PngReader::unpack(int(w),int(h),int(channels),int(bits),bytes),hash};
+    }
+    // Hash and decode the same snapshot, even if a pathname is replaced.
+    in.seekg(0,std::ios::end);
+    auto size = in.tellg();
+    if (size <= 0) throw std::runtime_error("Invalid image file size");
+    if (size > (64LL << 20)) {
+        // Keep host memory bounded even for large uncompressed BMPs.
+        File snapshot(std::tmpfile(),std::fclose);
+        if (!snapshot) throw std::runtime_error("Cannot stage input image");
+        in.seekg(0);
+        std::array<uint8_t,65536> buf;
+        Sha256 hash;
+        while (in.read(reinterpret_cast<char*>(buf.data()),buf.size()) || in.gcount()) {
+            const auto count = size_t(in.gcount());
+            hash.update({buf.data(),count});
+            if (std::fwrite(buf.data(),1,count,snapshot.get()) != count)
+                throw std::runtime_error("Cannot stage image bytes");
+        }
+        if (!in.eof() || in.bad() || std::fseek(snapshot.get(),0,SEEK_SET))
+            throw std::runtime_error("Cannot read staged input image");
+        return {decode_image(snapshot.get()),sha256_hex(hash.finish())};
+    }
+    std::string bytes(size,0);
+    if (!in.seekg(0).read(bytes.data(),size)) throw std::runtime_error("Short image read");
+    File file(fmemopen(bytes.data(),bytes.size(),"rb"),std::fclose);
+    if (!file) throw std::runtime_error("Cannot open image snapshot");
+    return {decode_image(file.get()),digest(bytes)};
 }
 
 void save_png(const std::filesystem::path& path, const Image& image, int compression) {

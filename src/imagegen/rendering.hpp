@@ -6,6 +6,9 @@
 #include "prompt.hpp"
 #include "request.hpp"
 #include <iomanip>
+#include <cstdio>
+#include <memory>
+#include <map>
 #include <sstream>
 
 namespace xe2::imagegen {
@@ -23,14 +26,33 @@ struct ExecutionProfile {
 };
 
 std::string hash_bytes(const void*, size_t);
-std::string image_digests(const std::vector<Request>&);
+// Shared by preflight, VAE and snapback. A batch can refer to the same
+// file in multiple jobs or roles. Keep large batches bounded by spilling
+// decoded planes to a single anonymous file.
+class InputImages {
+    struct Entry {
+        InputImage input;
+        long offset = -1;
+        bool alpha = false;
+    };
+    std::map<std::filesystem::path,Entry> files;
+    size_t resident = 0;
+    std::unique_ptr<FILE,int(*)(FILE*)> spill{nullptr,std::fclose};
+    Image restored;
+public:
+    explicit InputImages(const std::vector<Request>& jobs, bool preview);
+    const Image& geometry(const std::filesystem::path& path) const { return files.at(path).input.image; }
+    // A spilled view is valid until the next get().
+    const Image& get(const std::filesystem::path& path);
+    std::string digests(const std::vector<Request>& jobs) const;
+};
 PromptTokenizer prompt_tokenizer(const std::filesystem::path&);
 std::vector<std::string> checkpoint_identity(const std::filesystem::path& manifest,
     const std::string& contents, const JsonVal& doc, std::initializer_list<const char*> tokenizer_files);
 std::string describe(const Request&, const Tokens&, const Tokens&, const Latent&);
 void write(const std::filesystem::path&, const std::string&);
 std::string rgb_hash(const Image&);
-void postprocess_image(const Request&, const Image& original, Image& image,
+void postprocess_image(const Request&, InputImages&, Image& image,
                        const std::filesystem::path& output, const std::string& stem);
 
 template<typename T>
@@ -49,10 +71,9 @@ struct LatentFormat {
 };
 
 struct EncodedImages {
-    Image first;
     ReferenceTokens refs;
     Latent init, mask;
-    void prepare(const Request&, Decoder&, SafetensorsStore&, const LatentFormat&,
+    void prepare(const Request&, InputImages&, Decoder&, SafetensorsStore&, const LatentFormat&,
                  LastVaeInput&, ReferenceLayout);
 };
 } // namespace xe2::imagegen

@@ -62,13 +62,13 @@ struct Workspace {
         vae_pixels = std::max(vae_pixels,tiles.capacity);
         pixels = std::max(pixels,w*h);
     }
-    void include(Request& r) {
+    void include(Request& r, const InputImages& decoded) {
         adaptive |= r.block_skip && r.cache_threshold > 0;
         cache_middle |= (r.block_skip && !r.reuse_steps.empty()) || adaptive;
         auto& o = r.sampling;
         int ref_count = 0;
         auto inspect = [&](const fs::path& path, bool init) {
-            const auto im = load_image(path);
+            const auto& im = decoded.geometry(path);
             int w = im.width/16*16, h = im.height/16*16;
             if (r.auto_size && (init || (!ref_count && r.init.empty()))) {
                 o.width = init ? w : w/32*32;
@@ -81,8 +81,6 @@ struct Workspace {
         };
         if (!r.init.empty()) inspect(r.init,true);
         for (const auto& path : r.reference) inspect(path,false);
-        if (!r.noise_mask.empty()) (void)load_image(r.noise_mask);
-        if (!r.mask.empty()) (void)load_image(r.mask);
         if (r.auto_size) r.schedule = make_sampling_plan(o);
         const auto shape = IdeogramGeometry(o.width,o.height);
         include_image(o.width,o.height);
@@ -561,13 +559,14 @@ int Ideogram::render(Generation& request) {
     const auto doc = JsonParser::parse_document(manifest_text,true);
     check(doc.at("model_type").as_str()==profile.type,"expected an Ideogram 4.6 manifest");
     const auto format = load_format(base/"tokenizer");
+    InputImages decoded(jobs,preview);
     Workspace ws;
     std::vector<Workspace> individual(jobs.size());
     for (size_t i=0; i<jobs.size(); ++i) {
-        individual[i].include(jobs[i]);
+        individual[i].include(jobs[i],decoded);
         ws.merge(individual[i]);
     }
-    const auto input_hashes = preview ? "{}" : image_digests(jobs);
+    const auto input_hashes = preview ? "{}" : decoded.digests(jobs);
     const auto tokenizer_start = Clock::now();
     RenderTiming timing(jobs.size());
     auto tokenizer = prompt_tokenizer(base/"tokenizer");
@@ -765,7 +764,7 @@ int Ideogram::render(Generation& request) {
         ObserveJob::report(Phase::encoding);
         EncodedImages images;
         const auto old_hits = vae_input.hits;
-        images.prepare(job,*decoder,vae,format,vae_input,ReferenceLayout::grouped);
+        images.prepare(job,decoded,*decoder,vae,format,vae_input,ReferenceLayout::grouped);
         const auto vae_ms = elapsed_ms(encode_start);
         const bool reuse = positive.prepare(gpu,ws,encoder,dit,ids,images.refs,job);
         if (job.evaluates_negative()) negative.prepare(gpu,ws,encoder,dit,neg,images.refs,job);
@@ -811,9 +810,9 @@ int Ideogram::render(Generation& request) {
         auto pixels = decoder->decode(unpack_vae(z,vae,format.scale,format.shift,o.width,o.height),o.width,o.height);
         auto image = decoder_image(pixels,o.height,o.width);
         const auto decode_ms = elapsed_ms(decode);
-        const auto decoded = Clock::now();
-        const auto post = decoded;
-        postprocess_image(job,images.first,image,output,stem);
+        const auto decode_end = Clock::now();
+        const auto post = decode_end;
+        postprocess_image(job,decoded,image,output,stem);
         const auto post_ms = elapsed_ms(post);
         const auto png = Clock::now();
         ObserveJob::report(Phase::saving);
@@ -837,7 +836,7 @@ int Ideogram::render(Generation& request) {
             << ",\"conditioning_ms\":" << positive.setup_ms+(!job.evaluates_negative() ? 0 : negative.setup_ms)
             << ",\"dit_load_ms\":" << load_ms << ",\"denoise_ms\":" << denoise_ms
             << ",\"decode_ms\":" << decode_ms << ",\"post_ms\":" << post_ms << ",\"png_ms\":" << png_ms;
-        timing.write(row, index, start, decoded, png, end, setup_ms + load_ms + (index ? 0 : device_ms),
+        timing.write(row, index, start, decode_end, png, end, setup_ms + load_ms + (index ? 0 : device_ms),
                      encode_ms, job.png_compression);
         row << ",\"in_loop_upload_bytes\":" << loop_uploads
             << ",\"packed_dit\":" << gpu.packed << ",\"shared_attention\":" << gpu.use_shared_attention(gpu.rows)

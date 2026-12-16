@@ -185,7 +185,7 @@ std::string key() {
     return result;
 }
 
-std::pair<int, int> save_png(const Json& value, const fs::path& path) {
+std::string upload_bytes(const Json& value) {
     require(value.is_string(), "Expected a base64 PNG");
     const auto& data = value.get_ref<const std::string&>();
     constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -216,6 +216,11 @@ std::pair<int, int> save_png(const Json& value, const fs::path& path) {
     };
     auto w = dimension(16), h = dimension(20);
     require(w && h && w <= 8192 && h <= 8192 && w * h <= 4194304, "Invalid upload dimensions");
+    return raw;
+}
+
+std::pair<int, int> save_png(const Json& value, const fs::path& path) {
+    const auto raw = upload_bytes(value);
     std::ofstream out(path, std::ios::binary);
     out.write(raw.data(), raw.size());
     out.close();
@@ -334,6 +339,10 @@ struct Job {
         if (seed.is_number_unsigned())
             seed = std::to_string(seed.get<uint64_t>());
         require(seed.is_string() && seed.get_ref<const std::string&>().size() <= 20, "Invalid seed");
+        auto store = [&](const Json& data, const fs::path& path) {
+            auto bytes = upload_bytes(data);
+            spool_upload(path,bytes);
+        };
         for (std::string field : {"reference", "init", "mask", "noise_mask"}) {
             auto k = field + "_png";
             if (!body.contains(k))
@@ -342,13 +351,13 @@ struct Job {
             if (field == "reference" && upload.is_array()) {
                 require(upload.size() && upload.size() <= size_t(model.studio_references), "Invalid reference count");
                 for (size_t i = 0; i < upload.size(); ++i) {
-                    auto name = field + "-" + std::to_string(i) + ".png";
-                    save_png(upload[i], dir / name);
+                    auto name = field + "-" + std::to_string(i) + ".pixels";
+                    store(upload[i], dir / name);
                     body[field].push_back(name);
                 }
             } else {
-                save_png(upload, dir / (field + ".png"));
-                body[field] = field + ".png";
+                store(upload, dir / (field + ".pixels"));
+                body[field] = field + ".pixels";
             }
             body.erase(k);
         }
@@ -359,6 +368,7 @@ struct Job {
         require(data.size() <= 1u << 20, "Job exceeds 1 MiB");
         hash = sha256_hex(sha256_bytes({reinterpret_cast<const uint8_t*>(data.data()), data.size()}));
         auto jobs = parse_jobs(data, dir);
+        jobs.at(0).studio_uploads = true;
         // Base Qwen jobs have their own chat context and no DiT prompt budget.
         if (validate_prompt && op != Operation::ground && op != Operation::relate)
             generate(cfg.manifest, "", {}, jobs, hash, true, {}, true);
@@ -463,6 +473,7 @@ Residency execute(StudioSession& session, const Config& cfg, Request& req, const
             options.width = req.sampling.width;
             options.height = req.sampling.height;
             options.images = req.reference;
+            options.studio_uploads = req.studio_uploads;
             options.temperature = 0;
             if (!options.base_model() && !cfg.draft.empty() && options.images.size() <= 1) {
                 options.dflash = cfg.draft;
@@ -511,6 +522,7 @@ int guarded_loop(const Config& cfg) {
         const auto dir = cfg.output / (".request-" + id);
         auto data = read_input(dir / "job.json");
         auto jobs = parse_jobs(data, dir);
+        jobs.at(0).studio_uploads = true;
         require(jobs.size() == 1 && jobs.front().name == "image" && jobs.front().magic_lora.empty(),
                 "Expected one Studio request");
         auto hash = sha256_hex(sha256_bytes({reinterpret_cast<const uint8_t*>(data.data()), data.size()}));
@@ -1126,9 +1138,9 @@ class Engine {
             } else {
                 body["seed"] = std::to_string(batch.front()->request.seed + i);
                 // Only the seed changes. Give each job independent paths to the
-                // same immutable PNGs so cancellation can drop any job first.
+                // same immutable uploads so cancellation can drop any job first.
                 for (const auto& file : fs::directory_iterator(batch.front()->dir))
-                    if (file.path().extension() == ".png") {
+                    if (file.path().extension() == ".pixels") {
                         auto dest = job->dir / file.path().filename();
                         std::error_code ec;
                         fs::create_hard_link(file.path(), dest, ec);

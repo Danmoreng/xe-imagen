@@ -512,7 +512,7 @@ struct Vision {
 
 MagicReferences magic_vision(GpuContext& gpu, const SafetensorsStore& encoder,
                              const SafetensorsStore* lora,
-                             std::span<const std::filesystem::path> paths) {
+                             std::span<const std::filesystem::path> paths, bool spooled) {
     if (paths.empty()) return {};
     if (paths.size() > 50) throw std::invalid_argument("Magic Prompt supports up to 50 references");
     MagicReferences result;
@@ -522,7 +522,7 @@ MagicReferences magic_vision(GpuContext& gpu, const SafetensorsStore& encoder,
     int merged_tokens = 0;
     for (const auto& path : paths) {
         // The temporary full-resolution image dies before the vision pass.
-        const auto input = magic_detail::patches(load_image(path));
+        const auto input = magic_detail::patches(spooled ? read_input_image(path,true).image : load_image(path));
         merged_tokens += input.width * input.height / 4;
         if (merged_tokens >= magic_detail::context_limit)
             throw std::invalid_argument("Magic Prompt references alone fill the 32768-token context");

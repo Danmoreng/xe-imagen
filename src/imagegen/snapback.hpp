@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <span>
 #include <vector>
+#include <string>
 
 namespace xe2::imagegen {
 
@@ -32,6 +33,14 @@ struct SnapbackOptions {
 };
 
 Image load_image(const std::filesystem::path& path);
+// Private Studio spool. Keep the original file digest and the unfiltered
+// PNG samples so isolated workers never have to decompress the upload again.
+struct InputImage {
+    Image image;
+    std::string digest;
+};
+void spool_upload(const std::filesystem::path&, std::string& png);
+InputImage read_input_image(const std::filesystem::path&, bool spooled, bool geometry_only = false);
 void save_png(const std::filesystem::path& path, const Image& image, int compression = -1);
 Image decoder_image(std::span<const uint16_t> bf16_hwc, int height = 1024, int width = 1024);
 // LoadImageMask uses transparency (1 - alpha) or one of the RGB channels.

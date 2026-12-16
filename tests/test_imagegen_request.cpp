@@ -27,6 +27,20 @@ int main() try {
         char pattern[] = "/tmp/xe-confined-XXXXXX";
         const auto* path = ::mkdtemp(pattern);
         require(path != nullptr);
+        const auto png = fs::path(path) / "alpha.png";
+        const auto upload = fs::path(path) / "alpha.pixels";
+        save_png(png, Image{1,2,{1,0,0,0,1,0},{0,1}});
+        auto bytes = read_regular_file_bounded(png,4096);
+        spool_upload(upload,bytes);
+        const auto original = read_input_image(png,false);
+        const auto header = read_input_image(upload,true,true);
+        const auto decoded = read_input_image(upload,true);
+        require(original.digest == decoded.digest && header.digest == decoded.digest);
+        require(header.image.width == 2 && header.image.height == 1 && header.image.rgb.empty());
+        require(original.image.rgb == decoded.image.rgb && original.image.alpha == decoded.image.alpha);
+        fs::resize_file(upload,fs::file_size(upload)-1);
+        try { (void)read_input_image(upload,true); require(false); }
+        catch (const std::runtime_error& e) { require(std::string_view(e.what()).find("size") != std::string_view::npos); }
         auto link = fs::path(path) / "dangling";
         fs::create_symlink("../missing-" + link.parent_path().filename().string(), link);
         bool rejected = false;

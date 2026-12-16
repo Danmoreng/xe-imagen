@@ -30,7 +30,7 @@ struct MagicReferences {
 
 MagicReferences magic_vision(GpuContext& gpu, const SafetensorsStore& encoder,
                              const SafetensorsStore* lora,
-                             std::span<const std::filesystem::path> paths);
+                             std::span<const std::filesystem::path> paths, bool spooled);
 
 namespace magic_detail {
 // CPU boundaries for comparing preprocessing and layout without a device.

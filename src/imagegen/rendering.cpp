@@ -36,26 +36,66 @@ std::string hash_bytes(const void* ptr, size_t count) {
 }
 
 std::string input_path(const Request& r, const fs::path& p) {
-    return (r.base.empty() || p.is_absolute() != r.base.is_absolute()
-            ? p : p.lexically_relative(r.base)).string();
+    auto path = (r.base.empty() || p.is_absolute() != r.base.is_absolute()
+            ? p : p.lexically_relative(r.base));
+    if (r.studio_uploads && path.extension() == ".pixels") path.replace_extension(".png");
+    return path.string();
 }
 
-// Fingerprint each reference, initial image and mask during preflight.
-// Jobs and paths alone do not identify images replaced in-place.
-std::string image_digests(const std::vector<Request>& jobs) {
-    std::map<std::string,std::string> files;
+InputImages::InputImages(const std::vector<Request>& jobs, bool preview) {
+    for (const auto& job : jobs) {
+        auto add = [&](const fs::path& path) {
+            if (path.empty() || files.contains(path)) return;
+            auto& e = files[path];
+            e.input = read_input_image(path,job.studio_uploads,preview);
+            auto& image = e.input.image;
+            const size_t bytes = (image.rgb.size()+image.alpha.size())*sizeof(float);
+            if (!preview && resident + bytes <= (512u << 20)) {
+                resident += bytes;
+                return;
+            }
+            if (!preview) {
+                if (!spill) spill.reset(std::tmpfile());
+                if (!spill || (e.offset = std::ftell(spill.get())) < 0)
+                    throw std::runtime_error("Cannot create image staging file");
+                e.alpha = !image.alpha.empty();
+                for (auto plane : {&image.rgb,&image.alpha})
+                    if (!plane->empty() && std::fwrite(plane->data(),sizeof(float),plane->size(),spill.get()) != plane->size())
+                        throw std::runtime_error("Cannot stage image data");
+            }
+            image = Image{image.height,image.width,{}};
+        };
+        for (const auto& path : job.reference) add(path);
+        add(job.init);
+        add(job.mask);
+        add(job.noise_mask);
+    }
+}
+
+const Image& InputImages::get(const fs::path& path) {
+    const auto& e = files.at(path);
+    const auto& image = e.input.image;
+    if (e.offset < 0) return image;
+    if (std::fseek(spill.get(),e.offset,SEEK_SET)) throw std::runtime_error("Cannot seek staged image");
+    const auto pixels = size_t(image.width)*image.height;
+    restored.width = image.width;
+    restored.height = image.height;
+    restored.rgb.resize(3*pixels);
+    restored.alpha.resize(e.alpha ? pixels : 0);
+    for (auto plane : {&restored.rgb,&restored.alpha})
+        if (!plane->empty() && std::fread(plane->data(),sizeof(float),plane->size(),spill.get()) != plane->size())
+            throw std::runtime_error("Cannot read staged image");
+    return restored;
+}
+
+std::string InputImages::digests(const std::vector<Request>& jobs) const {
+    std::map<std::string,std::string> hashes;
     for (const auto& job : jobs) {
         auto record = [&](const fs::path& p) {
             if (p.empty()) return;
             const auto key = input_path(job,p);
-            if (files.contains(key)) return;
-            std::ifstream in(p,std::ios::binary);
-            Sha256 hash;
-            std::array<uint8_t,65536> buf;
-            while (in.read(reinterpret_cast<char*>(buf.data()),buf.size()) || in.gcount())
-                hash.update({buf.data(),size_t(in.gcount())});
-            check(in.eof() && !in.bad(),"cannot read input image for SHA-256");
-            files.emplace(key,sha256_hex(hash.finish()));
+            if (hashes.contains(key)) return;
+            hashes.emplace(key,files.at(p).input.digest);
         };
         for (const auto& image : job.reference) record(image);
         record(job.init);
@@ -63,7 +103,7 @@ std::string image_digests(const std::vector<Request>& jobs) {
         record(job.noise_mask);
     }
     std::string result = "{";
-    for (const auto& [key,hash] : files) {
+    for (const auto& [key,hash] : hashes) {
         if (result.size()>1) result += ',';
         result += json_escape(key) + ":" + json_escape(hash);
     }
@@ -106,7 +146,7 @@ std::vector<std::string> checkpoint_identity(const fs::path& manifest,
     return key;
 }
 
-void EncodedImages::prepare(const Request& r, Decoder& decoder, SafetensorsStore& vae,
+void EncodedImages::prepare(const Request& r, InputImages& inputs, Decoder& decoder, SafetensorsStore& vae,
                             const LatentFormat& fmt, LastVaeInput& cache, ReferenceLayout layout) {
     const auto& o = r.sampling;
     auto encode_one = [&](const Image& image) {
@@ -114,7 +154,7 @@ void EncodedImages::prepare(const Request& r, Decoder& decoder, SafetensorsStore
         return pack_vae(mean,vae,fmt.scale,fmt.shift,image.width,image.height);
     };
     for (const auto& file : r.reference) {
-        auto im = load_image(file);
+        const auto& im = inputs.get(file);
         auto crop = center_crop(im);
         if (r.resize_references) {
             auto [w,h] = flux_reference_size(crop.width,crop.height,r.reference.size());
@@ -123,27 +163,26 @@ void EncodedImages::prepare(const Request& r, Decoder& decoder, SafetensorsStore
         const auto& z = cache.get(crop,encode_one);
         refs.append(z,crop.width,crop.height,layout);
         if (file == r.init && crop.width == o.width && crop.height == o.height) init = z;
-        if (first.rgb.empty()) first = std::move(im);
     }
     if (!r.init.empty() && init.empty()) {
-        auto image = load_image(r.init);
-        if (first.rgb.empty() && r.use_snapback) first = image;
+        const auto& image = inputs.get(r.init);
         if (image.width/16*16 == o.width && image.height/16*16 == o.height)
             init = cache.get(center_crop(image),encode_one);
         else init = cache.get(resize_image(image,o.height,o.width),encode_one);
     }
     if (!r.noise_mask.empty()) {
-        auto image = load_image(r.noise_mask);
+        const auto& image = inputs.get(r.noise_mask);
         mask = image_mask(resize_image(image,o.height/16,o.width/16,Resize::Bilinear),r.channel).values;
     }
 }
 
-void postprocess_image(const Request& job, const Image& original, Image& image,
+void postprocess_image(const Request& job, InputImages& inputs, Image& image,
                        const fs::path& output, const std::string& stem) {
     if (!job.use_snapback) return;
     if (job.save_raw) save_png(output/(stem+"-raw.png"),image);
     Mask mask;
-    if (!job.mask.empty()) mask = image_mask(load_image(job.mask),job.channel);
+    if (!job.mask.empty()) mask = image_mask(inputs.get(job.mask),job.channel);
+    const auto& original = inputs.get(job.reference.empty() ? job.init : job.reference.front());
     image = snapback(image,original,job.snap,job.mask.empty() ? nullptr : &mask);
 }
 
