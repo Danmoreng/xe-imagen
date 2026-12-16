@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pictureLabel, updatePictures } from './pictureLabels'
 import { studioText as st } from './copy.js';
 import AppIcon from '../components/AppIcon.vue';
 import { computed, nextTick, ref } from 'vue';
@@ -26,9 +27,7 @@ import {
 
 const limit = computed(() => activeModel.value.max_references)
 function insertLabel(index: number) {
-  if (!flux.value) return emit('insert', `<Picture ${index + 1}>`)
-  if (draft.init && index === 0) return emit('insert', 'the starting image')
-  emit('insert', `<ref_image_${index - Number(draft.init)}>`)
+  emit('insert', pictureLabel(index))
 }
 const promptReferenceHint = computed(() => flux.value ? 'Tap a picture to insert its FLUX label. Large references are scaled to fit.' : st('First picture is the edit target. Tap a thumbnail to insert its label.'));
 const emit = defineEmits<{ insert: [text: string] }>();
@@ -50,14 +49,14 @@ async function chooseFiles(event: Event) {
   field.value = '';
 }
 function remove(index: number) {
-  draft.referenceIds.splice(index, 1);
+  updatePictures(draft.referenceIds.filter((_, i) => i !== index));
 }
 function move(index: number, direction: number) {
   const next = index + direction;
   if (next < 0 || next >= draft.referenceIds.length) return;
   const ids = [...draft.referenceIds];
   [ids[index], ids[next]] = [ids[next]!, ids[index]!];
-  draft.referenceIds = ids;
+  updatePictures(ids);
 }
 async function openLibrary() {
   pickerError.value = '';
@@ -100,7 +99,7 @@ async function removeUpload(reference: ReferenceImage) {
           type="button"
           :class="{ active: draft.mode === 'generate' }"
           :aria-pressed="draft.mode === 'generate'"
-          @click="draft.mode === 'edit' && createMode()"
+          @click="draft.mode === 'edit' && (updatePictures([]), createMode())"
         >
           {{ st('Create') }}
         </button>

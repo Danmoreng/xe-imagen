@@ -5,10 +5,12 @@ import {
   draft,
   flux,
   activeModel,
-  checkModelSize,
   options,
   relate,
   relating,
+  relationJob,
+  cancelJob,
+  cancelling,
   linkTransaction,
   gpuBlocked,
   layoutSource,
@@ -28,19 +30,21 @@ import {
   type Layout,
   type Region,
 } from './desk'
-import { readLayout, encodeLayout, sizeCheck, roundGrid } from './schema.js'
-import Resolution from './Resolution.vue'
+import { updatePictures } from './pictureLabels'
+import { readLayout, encodeLayout, roundGrid } from './schema.js'
+
 import { applyDetections, composite } from './cutouts'
 import { moved, preferDetails, previewMask } from './layoutEdit'
 import { canLink, detachRegion, duplicateRegion, reorderRegions, unlink } from './relationships'
 import { captionLayout } from './composition.js'
 import { transform, pixels, drawBox } from './geometry.js'
 import poster from '../../../tools/imagegen/poster.json'
+import ActionMenu from './ActionMenu.vue'
 import Icon from '../components/AppIcon.vue'
 import Train from './Train.vue'
 import Palette from './Palette.vue'
 
-const emit = defineEmits<{ apply: [] }>()
+const emit = defineEmits<{ apply: []; reveal: [] }>()
 const selected = ref(doc.value.elements.length ? 0 : -1),
   region = computed(() => doc.value.elements[selected.value])
 const tool = ref<'select' | 'text' | 'obj'>('select'),
@@ -107,6 +111,7 @@ const activeBox = computed({
 function openImage() {
   const result = detected.value
   if (!result) return false
+  closeInspector()
   detected.value = null
   const { image, regions } = result
   const { scene, matched } = applyDetections(image, regions)
@@ -152,6 +157,7 @@ function pixelMode(mode: string) {
 }
 function detach() {
   sourceIndex.value = -1
+  updatePictures([])
   createMode()
   change(() => {
     layoutSource.value = {
@@ -246,53 +252,35 @@ function restore(from: string[], to: string[]) {
   doc.value = value
   selected.value = index
 }
-function replace(raw: unknown, name: string, prompt = '') {
+function replace(raw: unknown, name: string) {
   try {
     const enhanced =
-      !!prompt ||
       (raw &&
         typeof raw === 'object' &&
         ('compositional_deconstruction' in raw || 'instruction_caption' in raw))
-    const result = enhanced ? captionLayout(raw, draft.width, draft.height) : null
+    const result = enhanced ? captionLayout(raw, doc.value.width, doc.value.height) : null
     const value = (result ? result.layout : readLayout(raw)) as Layout
+    install(value, name, draft.prompt, result)
+  } catch (e) {
+    error.value = String(e)
+  }
+}
+function install(value: Layout, name: string, prompt: string, result: ReturnType<typeof captionLayout> | null) {
     change(() => {
       layoutSource.value = result
         ? {
-            prompt: prompt || draft.prompt,
-            width: draft.width,
-            height: draft.height,
+            prompt,
+            width: value.width,
+            height: value.height,
             suggested: result.suggested,
             edit: result.edit,
           }
-        : layoutSource.value && {
-            ...layoutSource.value,
-            imageId: undefined,
-            suggested: 0,
-            edit: false,
-          }
+        : null
       doc.value = value
       selected.value = value.elements.length ? 0 : -1
       filename.value = name
       setGuide('')
     })
-  } catch (e) {
-    error.value = String(e)
-  }
-}
-function size(w: number, h: number) {
-  try {
-    sizeCheck(w, h)
-    checkModelSize(w, h)
-    change(() => Object.assign(doc.value, { width: w, height: h }))
-  } catch (e) {
-    error.value = String(e)
-  }
-}
-function setSize(e: Event, key: 'width' | 'height') {
-  const el = e.target as HTMLInputElement
-  const n = el.valueAsNumber
-  size(key === 'width' ? n : doc.value.width, key === 'height' ? n : doc.value.height)
-  el.value = String(doc.value[key])
 }
 function setPixel(i: number, e: Event) {
   const el = e.target as HTMLInputElement
@@ -404,6 +392,9 @@ let drag: null | {
   original: number[]
   before: string
   pointer: number
+  clientX: number
+  clientY: number
+  moved: boolean
 } = null
 function down(e: PointerEvent) {
   if (e.button !== 0 || drag) return
@@ -427,13 +418,15 @@ function down(e: PointerEvent) {
     selected.value = hit ? Number(hit.dataset.region) : -1
     if (!hit) return
   }
-  drag = { x, y, handle, original: activeBox.value, before, pointer: e.pointerId }
+  drag = { x, y, handle, original: activeBox.value, before, pointer: e.pointerId, clientX: e.clientX, clientY: e.clientY, moved: false }
   paper.value!.setPointerCapture(e.pointerId)
 }
 function move(e: PointerEvent) {
   if (!drag || drag.pointer !== e.pointerId) return
   const [x, y] = point(e)
   const d = drag
+  if (!d.moved && Math.hypot(e.clientX - d.clientX, e.clientY - d.clientY) < 4) return
+  d.moved = true
   activeBox.value =
     d.handle === 'draw'
       ? drawBox(d.x, d.y, x, y)
@@ -451,14 +444,17 @@ function end(e?: PointerEvent, cancel = false) {
     selected.value = i
   } else {
     if (d.handle === 'draw' && source.value && (!flux.value || adjusting.value)) region.value.crop = [...region.value.bbox]
-    remember(d.before)
+    if (d.handle === 'move' && !d.moved) select(selected.value)
+    else remember(d.before)
+    if (d.handle === 'draw') select(selected.value)
     if (d.handle === 'draw' && region.value.type === 'text')
       nextTick(() => lettering.value?.focus())
   }
   tool.value = 'select'
 }
 function key(e: KeyboardEvent) {
-  if ((e.target as HTMLElement).matches('input,textarea,select')) return
+  if (!paper.value?.getClientRects().length || document.querySelector('dialog[open]') ||
+      (e.target as HTMLElement).closest('input,textarea,select,[contenteditable],.desk-controls form')) return
   if (e.key === 'Escape') {
     end(undefined, true)
     tool.value = 'select'
@@ -507,32 +503,7 @@ function fit() {
 }
 const observer = new ResizeObserver(fit)
 onMounted(() => {
-  // The parent restores the saved text and layout during its own mount.
-  nextTick(() => {
-    if (openImage()) return
-    const prompt = draft.prompt.trim()
-    if (draft.structured) return
-    if (flux.value && prompt && !prompt.startsWith('{') && layoutSource.value?.prompt !== prompt) {
-      replace({ high_level_description: prompt, width: draft.width, height: draft.height }, 'layout.json', prompt)
-      return
-    }
-    if (!prompt.startsWith('{')) return
-    const source = layoutSource.value
-    if (source?.prompt === prompt) {
-      if (source.imageId) return
-      if (draft.width !== source.width || draft.height !== source.height) {
-        size(draft.width, draft.height)
-        source.width = draft.width
-        source.height = draft.height
-      }
-      return
-    }
-    try {
-      replace(JSON.parse(prompt), 'enhanced.json', prompt)
-    } catch {
-      error.value = 'Invalid prompt JSON. Your previous layout is unchanged.'
-    }
-  })
+  openImage()
   observer.observe(paper.value!)
   window.addEventListener('keydown', key)
 })
@@ -564,23 +535,120 @@ function save() {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
-function apply(fresh: boolean) {
+function clearInputs() {
   try {
-    useLayout(fresh)
+    useLayout()
+    updatePictures([])
+    createMode()
     emit('apply')
   } catch (e) {
     error.value = String(e)
   }
 }
-function select(index: number) {
+const inspector = ref<HTMLDialogElement>()
+const inspecting = ref(false)
+let baseline = ''
+let initialUndo: string[] = []
+let initialRedo: string[] = []
+function positionInspector() {
+  const panel = inspector.value
+  const anchor = paper.value?.querySelector('.box.chosen')
+  if (!panel?.open || !anchor) return
+  const r = anchor.getBoundingClientRect()
+  const w = panel.offsetWidth, h = panel.offsetHeight
+  const right = window.innerWidth - r.right
+  const below = window.innerHeight - r.bottom
+  const horizontal = Math.max(right, r.left) >= w + 22
+  const x = horizontal ? (right > r.left ? r.right + 14 : r.left - w - 14) : (r.left + r.right - w) / 2
+  const y = horizontal ? (r.top + r.bottom - h) / 2 : (below > r.top ? r.bottom + 14 : r.top - h - 14)
+  const fit = (value: number, max: number) => Math.max(8, Math.min(value, max - 8)) + 'px'
+  if (window.innerWidth < 850) {
+    // Keep a strip of canvas visible above the inspector even on a phone.
+    panel.style.maxHeight = '62dvh'
+    panel.style.top = 'auto'
+    panel.style.bottom = '8px'
+    panel.style.left = fit((window.innerWidth - w) / 2, window.innerWidth - w)
+    return
+  }
+  panel.style.maxHeight = ''
+  panel.style.bottom = ''
+  panel.style.left = fit(x, window.innerWidth - w)
+  panel.style.top = fit(y, window.innerHeight - h)
+}
+const resizePanel = new ResizeObserver(positionInspector)
+onMounted(() => {
+  resizePanel.observe(inspector.value!)
+  window.addEventListener('resize', positionInspector)
+})
+onUnmounted(() => {
+  resizePanel.disconnect()
+  window.removeEventListener('resize', positionInspector)
+})
+watch([selected, doc], positionInspector, { deep: true, flush: 'post' })
+function closeInspector(cancel = false) {
+  finish()
+  inspecting.value = false
+  inspector.value?.close()
+  if (cancel && baseline) {
+    const [value, index, source] = JSON.parse(baseline)
+    doc.value = value
+    selected.value = index
+    layoutSource.value = source
+    undo.value = initialUndo
+    redo.value = initialRedo
+  }
+  baseline = ''
+}
+async function select(index: number) {
+  finish()
   selected.value = index
   tool.value = 'select'
+  emit('reveal')
+  if (donor.value && region.value?.crop) sourceIndex.value = region.value.reference_index ?? 0
+  await nextTick()
+  if (!region.value || !inspector.value) return
+  const box = paper.value?.querySelector('.chosen')
+  box?.scrollIntoView({block: window.innerWidth < 850 ? 'center' : 'nearest'})
+  if (!inspector.value.open) {
+    baseline = past()
+    initialUndo = [...undo.value]
+    initialRedo = [...redo.value]
+    inspecting.value = true
+    inspector.value.showModal()
+    inspector.value.scrollTop = 0
+    if (window.innerWidth < 850 && box) {
+      window.scrollBy(0, box.getBoundingClientRect().top - 76)
+    }
+  }
+  positionInspector()
 }
+function draw(type: 'obj' | 'text') {
+  tool.value = type
+  emit('reveal')
+  nextTick(() => paper.value?.scrollIntoView({block:'nearest'}))
+}
+function importCaption(text: string, result: ReturnType<typeof captionLayout>) {
+  install(result.layout as Layout, 'layout.json', text, result)
+  emit('reveal')
+}
+defineExpose({json, importCaption, draw})
 </script>
 <template>
-  <div class="editor" @focusin="begin" @focusout="finish">
-    <div class="ed-toolbar island">
-      <strong>Layout editor</strong>
+  <div class="editor integrated" @focusin="begin" @focusout="finish">
+    <Teleport defer to="#canvas-tools">
+    <div class="ed-toolbar">
+      <div class="ed-tools island">
+        <button
+          v-for="[id, label] in tools"
+          :key="id"
+          :aria-label="label"
+          :title="label"
+          :aria-pressed="tool === id"
+          @click="tool = id"
+        >
+          <b>{{ id === 'text' ? 'T' : id === 'obj' ? '□' : '↖' }}</b> {{ label }}
+        </button>
+      </div>
       <button
         class="desk-icon-button"
         title="Undo"
@@ -597,13 +665,29 @@ function select(index: number) {
       >
         <Icon name="redo" />
       </button>
+      <ActionMenu label="Layout">
+        <button :aria-pressed="grid" @click="grid = !grid">Grid</button>
+        <button :aria-pressed="snap" title="Snap to a 25-unit grid" @click="snap = !snap">
+          Snap
+        </button>
+        <button v-if="!layoutSource?.imageId && !donor" @click="guideInput?.click()">Overlay</button>
+        <button v-if="layoutSource?.imageId" class="desk-text-button" @click="detach">
+          Layout only</button>
+        <button v-else-if="current" class="desk-text-button" @click="trace">Trace result</button>
+        <button
+          v-if="current?.hasLayout && options.grounding && layoutSource?.imageId !== current.id"
+          class="desk-text-button"
+          title="Detect regions in the rendered image instead of using the saved boxes"
+          @click="locate(current)"
+        >
+          Detect regions
+        </button>
       <button
         class="desk-text-button"
         @click="replace({ width: doc.width, height: doc.height }, 'layout.json')"
       >
         New
       </button>
-      <button class="desk-text-button" @click="replace(poster, 'poster.json')">Example</button>
       <input type="file" hidden ref="importInput" accept=".json" @change="load($event)" />
       <input
         type="file"
@@ -624,103 +708,24 @@ function select(index: number) {
           @click="edit"
           :title="flux ? 'Use original references with FLUX source and target boxes' : 'Use the original and automatically mask moved regions'"
         >
-          Edit from original ↗
+          Edit from original
         </button>
       </template>
-      <button
-        v-else-if="draft.referenceIds.length"
-        class="btn btn-secondary"
-        :disabled="saving || !!relating"
-        @click="apply(false)"
-        title="Keep the current input pictures and edit settings"
-      >
-        Keep inputs ↗
-      </button>
-      <button
-        class="btn btn-primary"
-        :disabled="saving || !!relating"
-        @click="apply(true)"
-        title="Create from the layout without any input pictures"
-      >
-        Generate from layout ↗
-      </button>
+      <button v-if="draft.referenceIds.length" class="btn btn-secondary" :disabled="saving || !!relating"
+        @click="clearInputs" title="Use the layout without input pictures">Clear inputs</button>
+      </ActionMenu>
     </div>
-    <aside class="ed-left island">
-      <section>
-        <h3>Canvas <small>Pixels</small></h3>
-        <div class="ed-size">
-          <label
-            >Width<input
-              class="form-control"
-              type="number"
-              step="16"
-              :value="doc.width"
-              @change="setSize($event, 'width')"
-          /></label>
-          <button
-            title="Swap dimensions"
-            class="desk-icon-button"
-            @click="size(doc.height, doc.width)"
-          >
-            <Icon name="swap" />
-          </button>
-          <label
-            >Height<input
-              class="form-control"
-              type="number"
-              step="16"
-              :value="doc.height"
-              @change="setSize($event, 'height')"
-          /></label>
-        </div>
-        <Resolution :limit="activeModel.max_side" :width="doc.width" :height="doc.height" @resize="size" />
-        <select
-          aria-label="Canvas presets"
-          class="form-select"
-          :value="doc.width + 'x' + doc.height"
-          @change="
-            size(
-              ...(($event.target as HTMLSelectElement).value.split('x').map(Number) as [
-                number,
-                number,
-              ])
-            )
-          "
-        >
-          <option disabled value="">Presets</option>
-          <option
-            v-for="p in [
-              '1024x1024',
-              '2048x2048',
-              '3072x3072',
-              '4096x4096',
-              '768x1024',
-              '1024x768',
-              '1344x768',
-              '768x1344',
-              '1536x1024',
-              '1024x1536',
-            ]"
-            :key="p"
-            :value="p"
-          >
-            {{ p.replace('x', ' × ') }}
-          </option>
-        </select>
-      </section>
+    </Teleport>
+    <Teleport defer to="#composition-controls">
+    <div class="editor scene-controls" @focusin="begin" @focusout="finish">
+    <details class="ed-left">
+      <summary>Scene &amp; style</summary>
       <section>
         <h3>Scene</h3>
         <p v-if="layoutSource?.edit" class="caption-note">
-          Edit instructions converted to a scene. Return to text for the original edit prompt.
+          Edit instructions converted to a scene.
         </p>
         <small v-if="flux">Link a description to a region with &lt;obj_1&gt;, &lt;obj_2&gt; and so on.</small>
-        <label
-          >Description<textarea
-            rows="4"
-            class="form-control"
-            v-model="doc.high_level_description"
-          />
-        </label>
         <label>Background<textarea rows="3" class="form-control" v-model="doc.background" /></label>
       </section>
       <section>
@@ -757,177 +762,14 @@ function select(index: number) {
             "
         /></label>
       </section>
-    </aside>
-    <section class="ed-stage">
-      <div class="ed-tools island">
-        <button
-          v-for="[id, label] in tools"
-          :key="id"
-          :aria-pressed="tool === id"
-          @click="tool = id"
-        >
-          <b>{{ id === 'text' ? 'T' : id === 'obj' ? '□' : '↖' }}</b> {{ label }}
-        </button>
-        <button :aria-pressed="grid" @click="grid = !grid">Grid</button>
-        <button :aria-pressed="snap" title="Snap to a 25-unit grid" @click="snap = !snap">
-          Snap
-        </button>
-        <select v-if="flux && !draft.init && draft.referenceIds.length && (!source || layoutSource?.referenceId)"
-          class="form-select" aria-label="Layout view" v-model.number="sourceIndex">
-          <option :value="-1">Target layout</option>
-          <option v-for="(_, i) in selectedReferences" :key="i" :value="i">Source {{ i + 1 }}</option>
-        </select>
-        <button v-if="!layoutSource?.imageId && !donor" @click="guideInput?.click()">Overlay</button>
-      </div>
-      <div v-if="source && layoutSource && !donor" class="ed-tools island pixel-tools">
-        <button
-          v-for="name in ['Adjust crops', 'Move pixels', 'Copy pixels']"
-          :key="name"
-          :aria-pressed="
-            adjusting
-              ? name === 'Adjust crops'
-              : name === (layoutSource.copy ? 'Copy pixels' : 'Move pixels')
-          "
-          @click="pixelMode(name)"
-        >
-          {{ name }}
-        </button>
-        <button
-          v-if="!flux && hasMoves && !adjusting"
-          :aria-pressed="showMask"
-          @click="maskOverride = !showMask"
-        >
-          Mask preview
-        </button>
-      </div>
-      <div class="ed-info">
-        <span v-if="donor">Draw the source box, then switch to Target layout to position it.</span>
-        <span v-else-if="source"
-          >{{ picked }} / {{ doc.elements.length }} crops ·
-          {{
-            adjusting ? 'Adjust or draw boxes on the original' : 'Drag a box to rearrange pixels'
-          }}</span
-        >
-        <span v-else>{{
-          tool !== 'select'
-            ? 'Drag to draw a region'
-            : layoutSource?.suggested
-              ? 'Suggested positions · drag to adjust'
-              : 'Preview · objects are placeholders'
-        }}</span
-        ><span>{{ doc.width }} × {{ doc.height }}</span>
-      </div>
-      <div v-if="guide" class="ed-tools island">
-        <label
-          >Opacity <input type="range" min="0" max="100" v-model.number="guideOpacity"
-        /></label>
-        <button @click="setGuide('')">Clear overlay</button>
-      </div>
-      <div class="ed-frame">
-        <div
-          ref="paper"
-          class="paper"
-          :class="{ grid, drawing: tool !== 'select' }"
-          :style="{
-            '--ratio': doc.width / doc.height,
-            '--stock': doc.color_palette[0] || '#f8f6ef',
-            '--sun': doc.color_palette[2] || '#DB2717',
-          }"
-          @pointerdown.prevent="down"
-          @pointermove="move"
-          @pointerup="end($event)"
-          @pointercancel="end($event, true)"
-          @lostpointercapture="end($event, true)"
-        >
-          <img v-if="donor" :src="referenceMedia(donor)" alt="Source picture" />
-          <template v-if="source">
-            <img
-              ref="sourceImage"
-              :key="source.id"
-              v-show="!donor && (adjusting || !ready)"
-              :src="'name' in source ? referenceMedia(source) : media(source)"
-              alt="Original image"
-              @load="ready = true"
-              @error="error = 'Cannot load the source image.'"
-            />
-            <canvas
-              ref="montage"
-              v-show="ready && !adjusting && !donor"
-              class="montage"
-              aria-label="Composite preview"
-            />
-          </template>
-          <img v-else-if="guide && !donor" :src="guide" alt="" :style="{ opacity: guideOpacity / 100 }" />
-          <div
-            v-for="(r, i) in doc.elements"
-            :key="i"
-            :data-region="i"
-            v-show="!donor || (r.crop && (r.reference_index ?? 0) === sourceIndex) || i === selected"
-            class="box"
-            :class="{
-              chosen: i === selected,
-              located: source && r.crop,
-              unmatched: source && !r.crop,
-            }"
-            :style="style(bounds(r))"
-          >
-            <div
-              class="box-content"
-              :style="{ color: r.color_palette[0] || doc.color_palette[1] || '#151515' }"
-            >
-              <template v-if="!guide && !source && !donor">
-                <span v-if="r.type === 'text'" class="letters">{{ r.text || 'Text' }}</span>
-                <Train v-else-if="r.desc === poster.elements[2].desc" />
-                <div
-                  v-else
-                  class="object"
-                  :title="r.desc"
-                  :style="{ background: (r.color_palette[0] || '#14b8a6') + '30' }"
-                >
-                  <span>{{ r.desc || 'Object ' + (i + 1) }}</span>
-                </div>
-              </template>
-            </div>
-            <template v-if="i === selected && tool === 'select'">
-              <i
-                v-for="h in handles"
-                :key="h"
-                :data-handle="h"
-                :style="{
-                  top: h.includes('n') ? '0' : h.includes('s') ? '100%' : '50%',
-                  left: h.includes('w') ? '0' : h.includes('e') ? '100%' : '50%',
-                  cursor: h + '-resize',
-                }"
-              />
-            </template>
-          </div>
-        </div>
-      </div>
-      <div class="ed-info">
-        <span v-if="layoutSource?.imageId">{{
-          !source
-            ? 'Source unavailable in Gallery.'
-            : showMask && !adjusting
-              ? 'Teal shows the edit area on the original.'
-              : 'Cutout preview only. Edits start from the original.'
-        }}</span
-        ><span v-else>Arrow keys move · Shift for larger steps</span
-        ><button v-if="layoutSource?.imageId" class="desk-text-button" @click="detach">
-          Layout only</button
-        ><button v-else-if="current" class="desk-text-button" @click="trace">Trace result</button>
-        <button
-          v-if="current?.hasLayout && options.grounding && layoutSource?.imageId !== current.id"
-          class="desk-text-button"
-          title="Detect regions in the rendered image instead of using the saved boxes"
-          @click="locate(current)"
-        >
-          Detect regions
-        </button>
-      </div>
-    </section>
+    </details>
     <aside class="ed-right island">
       <section>
-        <h3>Regions · {{ doc.elements.length }} <small>Prompt order</small></h3>
+        <div class="scene-start">
+          <h3>Objects · {{ doc.elements.length }}</h3>
+          <button class="desk-text-button" @click="draw('obj')">+ Object</button>
+          <button class="desk-text-button" @click="draw('text')">+ Text</button>
+        </div>
         <div class="layers">
           <button
             v-for="(r, i) in doc.elements"
@@ -979,11 +821,158 @@ function select(index: number) {
           </button>
         </div>
       </section>
+    </aside>
+    </div>
+    </Teleport>
+    <section class="ed-stage">
+        <select v-if="flux && !draft.init && draft.referenceIds.length && (!source || layoutSource?.referenceId)"
+          class="form-select" aria-label="Layout view" v-model.number="sourceIndex">
+          <option :value="-1">Target layout</option>
+          <option v-for="(_, i) in selectedReferences" :key="i" :value="i">Source {{ i + 1 }}</option>
+        </select>
+      <div v-if="source && layoutSource && !donor" class="ed-tools island pixel-tools">
+        <button
+          v-for="name in ['Adjust crops', 'Move pixels', 'Copy pixels']"
+          :key="name"
+          :aria-pressed="
+            adjusting
+              ? name === 'Adjust crops'
+              : name === (layoutSource.copy ? 'Copy pixels' : 'Move pixels')
+          "
+          @click="pixelMode(name)"
+        >
+          {{ name }}
+        </button>
+        <button
+          v-if="!flux && hasMoves && !adjusting"
+          :aria-pressed="showMask"
+          @click="maskOverride = !showMask"
+        >
+          Mask preview
+        </button>
+      </div>
+      <div class="ed-info" v-if="donor || source || layoutSource?.suggested">
+        <span v-if="donor">Draw the source box, then switch to Target layout to position it.</span>
+        <span v-else-if="source"
+          >{{ picked }} / {{ doc.elements.length }} crops ·
+          {{
+            adjusting ? 'Adjust or draw boxes on the original' : 'Drag a box to rearrange pixels'
+          }}</span
+        >
+        <span v-else>Suggested positions · drag to adjust</span>
+      </div>
+      <span v-if="tool !== 'select'" class="drawing-tip">Drag to draw a region</span>
+      <div v-if="layoutSource?.imageId" class="ed-info">
+        <span>{{
+          !source
+            ? 'Source unavailable in Gallery.'
+            : showMask && !adjusting
+              ? 'Teal shows the edit area on the original.'
+              : 'Cutout preview only. Edits start from the original.'
+        }}</span
+        >
+      </div>
+      <div v-if="guide" class="ed-tools island">
+        <label
+          >Opacity <input type="range" min="0" max="100" v-model.number="guideOpacity"
+        /></label>
+        <button @click="setGuide('')">Clear overlay</button>
+      </div>
+      <div class="ed-frame">
+        <div
+          ref="paper"
+          class="paper"
+          :class="{ grid, drawing: tool !== 'select' }"
+          :style="{
+            '--ratio': doc.width / doc.height,
+            '--stock': doc.color_palette[0] || '#f8f6ef',
+            '--sun': doc.color_palette[2] || '#DB2717',
+          }"
+          @pointerdown.prevent="down"
+          @pointermove="move"
+          @pointerup="end($event)"
+          @pointercancel="end($event, true)"
+          @lostpointercapture="end($event, true)"
+        >
+          <img v-if="donor" :src="referenceMedia(donor)" alt="Source picture" />
+          <template v-if="source">
+            <img
+              ref="sourceImage"
+              :key="source.id"
+              v-show="!donor && (adjusting || !ready)"
+              :src="'name' in source ? referenceMedia(source) : media(source)"
+              alt="Original image"
+              @load="ready = true"
+              @error="error = 'Cannot load the source image.'"
+            />
+            <canvas
+              ref="montage"
+              v-show="ready && !adjusting && !donor"
+              class="montage"
+              aria-label="Composite preview"
+            />
+          </template>
+          <img v-else-if="current?.hasLayout && !guide && !donor" :src="media(current)" alt="Rendered image" />
+          <img v-else-if="guide && !donor" :src="guide" alt="" :style="{ opacity: guideOpacity / 100 }" />
+          <div
+            v-for="(r, i) in doc.elements"
+            :key="i"
+            :data-region="i"
+            v-show="!donor || (r.crop && (r.reference_index ?? 0) === sourceIndex) || i === selected"
+            class="box"
+            :class="{
+              chosen: i === selected,
+              located: source && r.crop,
+              unmatched: source && !r.crop,
+            }"
+            :style="style(bounds(r))"
+          >
+            <div
+              class="box-content"
+              :style="{ color: r.color_palette[0] || doc.color_palette[1] || '#151515' }"
+            >
+              <template v-if="!guide && !source && !donor && !current?.hasLayout">
+                <span v-if="r.type === 'text'" class="letters">{{ r.text || 'Text' }}</span>
+                <Train v-else-if="r.desc === poster.elements[2].desc" />
+                <div
+                  v-else
+                  class="object"
+                  :title="r.desc"
+                  :style="{ background: (r.color_palette[0] || '#14b8a6') + '30' }"
+                >
+                  <span>{{ r.desc || 'Object ' + (i + 1) }}</span>
+                </div>
+              </template>
+            </div>
+            <template v-if="i === selected && tool === 'select'">
+              <i
+                v-for="h in handles"
+                :key="h"
+                :data-handle="h"
+                :style="{
+                  top: h.includes('n') ? '0' : h.includes('s') ? '100%' : '50%',
+                  left: h.includes('w') ? '0' : h.includes('e') ? '100%' : '50%',
+                  cursor: h + '-resize',
+                }"
+              />
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+    <dialog class="region-pop" ref="inspector" aria-label="Object settings" @cancel.prevent="closeInspector(true)">
+      <div class="pop-actions">
+        <strong>{{ region?.type === 'text' ? 'Text' : 'Object' }} {{ selected + 1 }}</strong>
+        <button class="desk-text-button" @click="closeInspector(true)">Cancel</button>
+        <button class="btn btn-primary" @click="closeInspector()">Done</button>
+      </div>
+      <div v-if="relating && inspecting" class="pop-actions" role="status">
+        Linking objects…
+        <button v-if="relationJob" class="desk-text-button" :disabled="!!cancelling" @click="cancelJob(relationJob)">Stop</button>
+      </div>
+      <aside class="ed-right">
       <template v-if="region">
         <section>
-          <h3>
-            Region details <small>{{ String(selected + 1).padStart(2, '0') }}</small>
-          </h3>
           <small v-if="source">{{
             region.crop
               ? 'Source · ' + region.crop.join(', ')
@@ -1105,7 +1094,11 @@ function select(index: number) {
           <small>Bounding box · {{ bounds(region).join(', ') }}</small>
         </section>
       </template>
-      <section v-else>Select a region, or choose Text or Object and drag on the canvas.</section>
-    </aside>
+      <div class="pop-actions">
+        <button class="desk-text-button" @click="duplicate">Duplicate</button>
+        <button class="desk-text-button" @click="closeInspector(); remove()">Delete</button>
+      </div>
+      </aside>
+    </dialog>
   </div>
 </template>

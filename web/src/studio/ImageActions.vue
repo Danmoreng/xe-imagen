@@ -2,11 +2,11 @@
 import AppIcon from '../components/AppIcon.vue';
 import { canEdit, canLayout, modelProfile, media, options, uploading, type ImageItem } from './desk.js';
 import { studioText as st } from './copy.js';
-defineProps<{ image: ImageItem; compact?: boolean; iconsOnly?: boolean }>();
+defineProps<{ image: ImageItem }>();
 const emit = defineEmits<{ layout: [image: ImageItem]; reuse: [image: ImageItem]; edit: [image: ImageItem] }>();
 </script>
 <template>
-  <div class="desk-image-actions" :class="{ compact, 'icons-only': iconsOnly }">
+  <div class="desk-image-actions">
     <button
       type="button"
       class="btn btn-sm btn-secondary"
@@ -15,7 +15,7 @@ const emit = defineEmits<{ layout: [image: ImageItem]; reuse: [image: ImageItem]
       :aria-label="st('Reuse prompt & settings')"
       @click="emit('reuse', image)"
     >
-      <AppIcon name="reuse" /><span v-if="!iconsOnly">{{ st('Reuse') }}</span>
+      <AppIcon name="reuse" /><span>{{ st('Reuse') }}</span>
     </button>
     <button
       type="button"
@@ -27,7 +27,7 @@ const emit = defineEmits<{ layout: [image: ImageItem]; reuse: [image: ImageItem]
       :aria-label="st('Edit image')"
       @click="emit('edit', image)"
     >
-      <AppIcon name="edit" /><span v-if="!iconsOnly && !compact">{{ st('Edit') }}</span>
+      <AppIcon name="edit" /><span>{{ st('Edit') }}</span>
     </button>
     <button
       v-if="canLayout && modelProfile(image.recipe.model).layout !== 'none' && (image.hasLayout || options.grounding)"
@@ -38,7 +38,7 @@ const emit = defineEmits<{ layout: [image: ImageItem]; reuse: [image: ImageItem]
       :aria-label="image.hasLayout ? 'Open saved layout' : 'Design layout from this image'"
       @click="emit('layout', image)"
     >
-      <AppIcon name="layout" /><span v-if="!iconsOnly && !compact">{{ image.hasLayout ? 'Open layout' : 'Design layout' }}</span>
+      <AppIcon name="layout" /><span>{{ image.hasLayout ? 'Open layout' : 'Design layout' }}</span>
     </button>
     <a
       class="btn btn-sm btn-secondary"
@@ -47,7 +47,7 @@ const emit = defineEmits<{ layout: [image: ImageItem]; reuse: [image: ImageItem]
       download
       :title="st('Download original')"
       :aria-label="st('Download original')"
-      ><AppIcon name="download" /><span v-if="!iconsOnly && !compact">{{ st('Download') }}</span></a
+      ><AppIcon name="download" /><span>{{ st('Download') }}</span></a
     >
   </div>
 </template>
@@ -66,13 +66,5 @@ const emit = defineEmits<{ layout: [image: ImageItem]; reuse: [image: ImageItem]
   min-height: 36px;
   font-size: 12px;
   padding: 6px 8px;
-}
-.icons-only .btn {
-  width: 34px;
-  min-height: 34px;
-  padding: 5px;
-}
-.compact {
-  flex-wrap: nowrap;
 }
 </style>

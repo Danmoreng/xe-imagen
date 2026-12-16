@@ -148,29 +148,19 @@ onUnmounted(() => {
         <aside class="desk-viewer-details">
           <h2>{{ image.title }}</h2>
           <div class="desk-viewer-flags">
+            <RatingInput
+              :model-value="image.rating"
+              @update:model-value="annotate(image, { rating: $event })"
+            />
             <button
               class="btn btn-sm btn-secondary"
-              :aria-pressed="image.favorite"
-              @click="annotate(image, { favorite: !image.favorite })"
-            >
-              <AppIcon
-                name="heart"
-                :filled="image.favorite"
-                :class="{ 'text-danger': image.favorite }"
-              />
-              {{ st('Favorite') }}</button
-            ><button
-              class="btn btn-sm btn-secondary"
               :aria-pressed="image.pinned"
+              title="Keep at the top of the gallery"
               @click="annotate(image, { pinned: !image.pinned })"
             >
               <AppIcon name="pin" :filled="image.pinned" /> {{ st('Pin') }}
             </button>
           </div>
-          <RatingInput
-            :model-value="image.rating"
-            @update:model-value="annotate(image, { rating: $event })"
-          />
           <ImageActions
             :image="image"
             @layout="emit('layout', $event)"

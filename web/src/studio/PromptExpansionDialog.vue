@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // SPDX-License-Identifier: Apache-2.0
-import { ref, watch, nextTick } from 'vue'
+import { captionLayout } from './composition.js'
+import { computed, ref, watch, nextTick } from 'vue'
 import {
+  canLayout,
   expansion,
   enhancing,
   enhancement,
@@ -11,7 +13,7 @@ import {
   cancelJob,
   cancelling,
 } from './desk'
-const emit = defineEmits<{ apply: [value: string, design: boolean] }>()
+const emit = defineEmits<{ keep: [text: string]; apply: [value: string, design: boolean] }>()
 const dialog = ref<HTMLDialogElement>(),
   candidate = ref('')
 watch([expansion, enhancing], async ([result, pending], [previous]) => {
@@ -24,6 +26,22 @@ watch([expansion, enhancing], async ([result, pending], [previous]) => {
 function dismiss() {
   if (!enhancing.value) expansion.value = null
 }
+const structured = computed(() => /^\s*(\{|\x60{3})/.test(candidate.value))
+const preview = computed(() => {
+  if (!structured.value) return null
+  try {
+    const raw = JSON.parse(
+      candidate.value
+        .trim()
+        .replace(/^\x60{3}(json)?\s*/i, '')
+        .replace(/\x60{3}$/, ''),
+    )
+    const result = captionLayout(raw, draft.width, draft.height)
+    return { scene: result.layout as import('./desk').Layout, suggested: result.suggested }
+  } catch {
+    return null
+  }
+})
 function apply(design = false) {
   const value = candidate.value.trim()
   if (!value) return
@@ -50,10 +68,20 @@ function apply(design = false) {
     </div>
     <template v-if="expansion">
       <p v-if="expansion.rate" class="desk-muted">
-        {{ expansion.rate.toFixed(1) }} tokens/s during decode ·
-        {{ expansion.elapsed.toFixed(1) }} s total
+        {{ expansion.rate.toFixed(1) }} tokens/s during decode · {{ expansion.elapsed.toFixed(1) }} s
+        total
       </p>
-      <label for="expanded-prompt">Expanded prompt</label>
+      <template v-if="preview">
+        <p>{{ preview.scene.high_level_description }}</p>
+        <strong
+          >{{ preview.scene.elements.length }} objects · {{ preview.suggested }} suggested
+          positions</strong
+        >
+        <p v-if="draft.structured">
+          Applying the layout replaces the scene. Using only the description keeps your current objects.
+        </p>
+      </template>
+      <label for="expanded-prompt">{{ structured ? 'Layout JSON' : 'Expanded prompt' }}</label>
       <textarea id="expanded-prompt" v-model="candidate" spellcheck="false" />
       <details>
         <summary>Original prompt</summary>
@@ -77,15 +105,14 @@ function apply(design = false) {
     </footer>
     <footer v-else>
       <button class="btn btn-secondary" :disabled="enhancing" @click="dismiss">Discard</button>
-      <button
-        v-if="expansion && candidate.trim().startsWith('{')"
-        class="btn btn-secondary"
-        @click="apply(true)"
-      >
-        Design layout
+      <button v-if="preview && canLayout" class="btn btn-secondary" @click="emit('keep', candidate)">
+        Use original JSON
+      </button>
+      <button v-if="expansion && structured && canLayout" class="btn btn-secondary" @click="apply(true)">
+        Apply layout
       </button>
       <button class="btn btn-primary" :disabled="enhancing || !candidate.trim()" @click="apply()">
-        Use prompt
+        {{ structured ? 'Use description only' : 'Use prompt' }}
       </button>
     </footer>
   </dialog>

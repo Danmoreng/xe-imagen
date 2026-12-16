@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // SPDX-License-Identifier: Apache-2.0
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { nextTick, computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import PromptExpansionDialog from './studio/PromptExpansionDialog.vue'
 import { expand, enhancing, expansion } from './studio/desk'
 import { moved } from './studio/layoutEdit'
@@ -8,10 +8,12 @@ import Layout from './studio/Layout.vue'
 import Resolution from './studio/Resolution.vue'
 import DeskGallery from './studio/DeskGallery.vue'
 import ImageViewer from './studio/ImageViewer.vue'
-import ImageActions from './studio/ImageActions.vue'
 import ReferencePanel from './studio/ReferencePanel.vue'
 import Icon from './components/AppIcon.vue'
-import Train from './studio/Train.vue'
+import PicturePrompt from './studio/PicturePrompt.vue'
+import { updatePictures } from './studio/pictureLabels'
+import { readLayout } from './studio/schema.js'
+import { captionLayout } from './studio/composition.js'
 import {
   setup,
   editingLayout,
@@ -61,10 +63,6 @@ import {
   options,
   connected,
   galleryReference,
-  library,
-  canImport,
-  importBrowser,
-  importing,
   layout,
   uploading,
   media,
@@ -77,23 +75,134 @@ import {
 
 const routes = [
   ['/', 'studio', 'Generate'],
-  ['/layout', 'layout', 'Layout'],
   ['/gallery', 'gallery', 'Gallery'],
 ] as const
-const visibleRoutes = computed(() => routes.filter(([path]) => path !== '/layout' || canLayout.value))
-const tab = ref(location.pathname)
-watch(canLayout, (allowed) => {
-  if (!allowed && tab.value === '/layout') go('/')
+const tab = ref(location.pathname === '/gallery' ? '/gallery' : '/')
+const showResult = ref(false)
+const canvasVisible = computed(() => canLayout.value && draft.structured && (!showResult.value || !current.value))
+watch(() => current.value?.id, id => { showResult.value = !!id && !layoutSource.value?.imageId })
+watch(() => draft.structured, () => { showResult.value = false })
+const editorKey = ref(0)
+const editor = ref<InstanceType<typeof Layout>>()
+const picturePrompt = ref<InstanceType<typeof PicturePrompt>>()
+const rawDialog = ref<HTMLDialogElement>()
+const rawText = ref('')
+const parseError = ref('')
+const prompt = computed({
+  get: () => draft.structured ? layout.value.high_level_description : draft.prompt,
+  set: (text: string) => {
+    if (draft.structured) layout.value.high_level_description = text
+    else draft.prompt = text
+  },
 })
+const isJson = (text: string) => /^\s*(\{|\x60{3})/.test(text)
+function cleanJSON(text: string) {
+  return text.trim().replace(/^\x60{3}(json)?\s*/i, '').replace(/\x60{3}$/, '').trim()
+}
+function parseScene(text: string) {
+  const json = JSON.parse(cleanJSON(text))
+  return captionLayout(json, canvas.value.width, canvas.value.height)
+}
+function showJSON(text?: string) {
+  rawText.value = text ?? editor.value?.json ?? (isJson(draft.prompt) ? draft.prompt : '')
+  parseError.value = ''
+  rawDialog.value?.showModal()
+}
+function paste(e: ClipboardEvent) {
+  const text = e.clipboardData?.getData('text/plain') || ''
+  if (canLayout.value && isJson(text)) {
+    e.preventDefault()
+    showJSON(text)
+  }
+}
+function importScene(text: string) {
+  if (!canLayout.value) throw new Error('This model does not support layouts.')
+  const result = parseScene(text)
+  if (editor.value) editor.value.importCaption(text, result)
+  else {
+    layout.value = result.layout as typeof layout.value
+    layoutSource.value = { prompt: text, width: draft.width, height: draft.height,
+      suggested: result.suggested, edit: result.edit }
+    draft.structured = true
+  }
+  go('/')
+}
+function keepCaption(text: string) {
+  // Preserve the original caption path, including instruction captions without boxes.
+  try {
+    parseScene(text)
+    commitPrompt()
+    draft.prompt = cleanJSON(text)
+    draft.width = canvas.value.width
+    draft.height = canvas.value.height
+    draft.structured = false
+    commitPrompt()
+    rawDialog.value?.close()
+    expansion.value = null
+  } catch (e) {
+    if (expansion.value) error.value = String(e)
+    else parseError.value = String(e)
+  }
+}
+function applyJSON() {
+  try {
+    importScene(rawText.value)
+    rawDialog.value?.close()
+  } catch (e) { parseError.value = String(e) }
+}
+function startScene(tool?: 'obj' | 'text') {
+  if (!draft.structured) {
+    if (isJson(draft.prompt)) {
+      try { importScene(draft.prompt) } catch { showJSON(draft.prompt); return }
+    } else {
+      layout.value = readLayout({ width: draft.width, height: draft.height, high_level_description: draft.prompt }) as typeof layout.value
+      layoutSource.value = null
+      draft.structured = true
+    }
+  }
+  if (tool) nextTick(() => editor.value?.draw(tool))
+}
+function pauseScene() {
+  commitPrompt()
+  draft.prompt = layout.value.high_level_description
+  draft.width = layout.value.width
+  draft.height = layout.value.height
+  draft.structured = false
+  commitPrompt()
+}
+function switchModel(id: string) {
+  if (id === draft.model) return
+  const profile = modelProfile(id)
+  if (profile.layout === 'none' && isJson(draft.prompt)) {
+    try { draft.prompt = (parseScene(draft.prompt).layout as typeof layout.value).high_level_description }
+    catch { draft.prompt = '' }
+  }
+  if (draft.referenceIds.length) updatePictures(profile.max_references ? draft.referenceIds : [], draft.init, id === 'flux3')
+  chooseModel(id)
+  promptHistory.value = [prompt.value]
+  promptIndex.value = 0
+}
 const viewer = ref<ImageItem | null>(null),
   viewerImages = ref<ImageItem[]>([])
-const count = ref(0),
-  promptField = ref<HTMLTextAreaElement>(),
-  promptExpanded = ref(false),
-  starter = ref('')
+const promptHeight = ref(136)
+function resizePrompt(height: number) {
+  promptHeight.value = Math.max(116, Math.min(height, 640))
+}
+function dragPrompt(e: PointerEvent) {
+  const grip = e.currentTarget as HTMLElement
+  const start = promptHeight.value
+  grip.setPointerCapture(e.pointerId)
+  grip.onpointermove = ev => resizePrompt(start + ev.clientY - e.clientY)
+  grip.onlostpointercapture = () => { grip.onpointermove = null }
+}
 const batch = ref(1),
-  panel = ref(Number(localStorage.getItem('imagen.panel')) || 540)
+  panel = ref(Number(localStorage.getItem('imagen.panel')) || Math.min(540, Math.round(window.innerWidth * 0.44)))
 const showQueue = ref(false)
+const queueDialog = ref<HTMLDialogElement>()
+watch(showQueue, open => {
+  if (open) queueDialog.value?.showModal()
+  else queueDialog.value?.close()
+}, { flush: 'post' })
 const historyLimit = ref(30)
 const jobHistory = computed(() => {
   // Completed jobs outlive the server's short in-memory queue log.
@@ -113,8 +222,9 @@ const jobHistory = computed(() => {
 })
 function viewResult(image: ImageItem, original = false) {
   selectResult(image, original)
+  editorKey.value++
   // Undo must stay within the selected result.
-  promptHistory.value = [image.recipe.prompt]
+  promptHistory.value = [draft.structured || isJson(image.recipe.prompt) ? prompt.value : image.recipe.prompt]
   promptIndex.value = 0
   commitPrompt()
   showQueue.value = false
@@ -146,18 +256,28 @@ function changeSize(e: Event) {
 function applyCaption(value: string, design = false) {
   if (!expansion.value) return
   commitPrompt()
-  Object.assign(draft, expansion.value.original, { prompt: value, structured: false })
-  expansion.value = null
-  commitPrompt()
-  go(design ? '/layout' : '/')
+  try {
+    if (isJson(value)) {
+      if (design) importScene(value)
+      else {
+        const description = (parseScene(value).layout as typeof layout.value).high_level_description
+        if (!description) throw new Error('No description found. Apply the layout instead.')
+        prompt.value = description
+      }
+    } else prompt.value = value
+    expansion.value = null
+    commitPrompt()
+  } catch (e) { error.value = String(e) }
 }
 function random() {
   draft.seed = String(crypto.getRandomValues(new BigUint64Array(1))[0])
 }
 function go(path: string) {
-  if (path === '/layout' && !canLayout.value) {
-    history.replaceState(null, '', '/')
+  if (path === '/layout') {
+    if (location.pathname === path) history.replaceState(null, '', '/')
+    showResult.value = false
     path = '/'
+    if (canLayout.value && !draft.structured && !detected.value) startScene()
   }
   if (path !== location.pathname) history.pushState(null, '', path)
   tab.value = path
@@ -175,7 +295,7 @@ function designImage(image: ImageItem) {
   if (image.hasLayout) {
     openJobLayout(image)
   } else if (layoutSource.value?.imageId === image.id) {
-    layoutSource.value.prompt = draft.prompt.trim()
+    draft.structured = true
     go('/layout')
   } else {
     viewResult(image, true)
@@ -183,7 +303,11 @@ function designImage(image: ImageItem) {
   }
 }
 watch(detected, (result) => {
-  if (result) go('/layout')
+  if (result && canLayout.value) {
+    showResult.value = false
+    draft.structured = true
+    go('/')
+  }
 })
 function designPrompt() {
   const image = current.value
@@ -221,84 +345,37 @@ function drag(e: PointerEvent) {
     localStorage.setItem('imagen.panel', String(panel.value))
   }
 }
-const examples = [
-  {
-    label: 'Watercolor · Island train',
-    size: [1152, 768],
-    prompt: 'A red local train crosses a stone bridge over a turquoise sea. White houses climb a sunlit island, tiny fishing boats below, billowing summer clouds, hand-painted watercolor illustration, fine ink lines, textured paper.',
-  },
-  {
-    label: 'Alpine landscape',
-    size: [1344, 768],
-    prompt:
-      'A natural landscape photograph of a quiet alpine lake at sunrise, pale mist drifting across still water, rugged mountains reflected in the lake, detailed rocks and grasses in the foreground, soft warm light on distant peaks, realistic colors, subtle atmospheric haze, photographed on a full-frame camera with a 35mm lens, no people.',
-  },
-  {
-    label: 'Fashion · Studio',
-    size: [768, 1024],
-    prompt:
-      'An editorial fashion photograph of an adult woman in a sculptural black silk jacket, waist-up portrait in a charcoal photography studio, soft directional key light and a narrow rim light, natural skin texture, subtle makeup, relaxed confident expression, realistic fabric folds, photographed on a full-frame camera with an 85mm lens, refined neutral color grading.',
-  },
-  {
-    label: 'Fashion · Neon rain',
-    size: [768, 1024],
-    prompt:
-      'A photorealistic editorial close-up portrait of an adult man wearing a tailored dark coat on a rainy city street at night, red and blue neon reflections in the background, natural skin pores, soft droplets on the fabric, shallow depth of field, believable street lighting, photographed with an 85mm portrait lens, subtle film grain.',
-  },
-]
-const promptHistory = ref([draft.prompt]),
+const promptHistory = ref([prompt.value]),
   promptIndex = ref(0)
+watch(() => draft.structured, () => {
+  promptHistory.value = [prompt.value]
+  promptIndex.value = 0
+})
 const canUndo = computed(
-  () => promptIndex.value > 0 || draft.prompt !== promptHistory.value[promptIndex.value]
+  () => promptIndex.value > 0 || prompt.value !== promptHistory.value[promptIndex.value]
 )
 const canRedo = computed(
   () =>
     promptIndex.value < promptHistory.value.length - 1 &&
-    draft.prompt === promptHistory.value[promptIndex.value]
+    prompt.value === promptHistory.value[promptIndex.value]
 )
 function commitPrompt() {
-  if (draft.prompt === promptHistory.value[promptIndex.value]) return
+  if (prompt.value === promptHistory.value[promptIndex.value]) return
   promptHistory.value = [
     ...promptHistory.value.slice(0, promptIndex.value + 1),
-    draft.prompt,
+    prompt.value,
   ].slice(-50)
   promptIndex.value = promptHistory.value.length - 1
 }
 function undoPrompt() {
   commitPrompt()
-  if (promptIndex.value > 0) draft.prompt = promptHistory.value[--promptIndex.value] ?? ''
+  if (promptIndex.value > 0) prompt.value = promptHistory.value[--promptIndex.value] ?? ''
 }
 function redoPrompt() {
-  if (canRedo.value) draft.prompt = promptHistory.value[++promptIndex.value] ?? ''
-}
-function chooseExample() {
-  const example = examples.find((e) => e.label === starter.value)
-  if (example) {
-    commitPrompt()
-    draft.prompt = example.prompt
-    draft.structured = false
-    ;[draft.width, draft.height] = example.size
-    draft.mode = 'generate'
-    draft.referenceIds = []
-    commitPrompt()
-  }
-  starter.value = ''
+  if (canRedo.value) prompt.value = promptHistory.value[++promptIndex.value] ?? ''
 }
 function insertPicture(text: string) {
-  if (draft.structured) {
-    layout.value.high_level_description += ' ' + text
-    return
-  }
-  const field = promptField.value,
-    start = field?.selectionStart ?? draft.prompt.length,
-    end = field?.selectionEnd ?? start
-  commitPrompt()
-  draft.prompt = draft.prompt.slice(0, start) + text + draft.prompt.slice(end)
-  commitPrompt()
-  requestAnimationFrame(() => {
-    field?.focus()
-    field?.setSelectionRange(start + text.length, start + text.length)
-  })
+  picturePrompt.value?.insert(text)
 }
 const removeDialog = ref<HTMLDialogElement>()
 watch(deletion, (item) => {
@@ -331,7 +408,9 @@ onMounted(() => {
   window.addEventListener('pointerdown', closeGpuMenu)
   window.addEventListener('popstate', pop)
   window.addEventListener('beforeunload', warn)
-  setup()
+  void setup().then(() => {
+    if (location.pathname === '/layout') go('/layout')
+  })
   gpuTimer = window.setInterval(() => {
     if (!document.hidden && !controlling.value) void refreshGpu()
   }, 3000)
@@ -354,7 +433,7 @@ onUnmounted(() => {
       </div>
       <nav>
         <a
-          v-for="[path, icon, label] in visibleRoutes"
+          v-for="[path, icon, label] in routes"
           :key="path"
           :href="path"
           :aria-current="tab === path ? 'page' : undefined"
@@ -366,7 +445,14 @@ onUnmounted(() => {
       </nav>
       <div class="studio-status">
         <div class="model">
-          <span class="desk-dot" :class="{ online: connected }"></span>{{ activeModel.label }}
+          <span class="desk-dot" :class="{ online: connected }"></span>
+          <select v-if="modelChoices.length > 1" id="image-model" :value="draft.model" aria-label="Model"
+            @change="switchModel(($event.target as HTMLSelectElement).value)">
+            <option v-for="id in modelChoices" :key="id" :value="id" :disabled="!options.models?.includes(id)">
+              {{ modelProfile(id).label }}
+            </option>
+          </select>
+          <span v-else>{{ activeModel.label }}</span>
         </div>
 
         <details
@@ -466,142 +552,50 @@ onUnmounted(() => {
         {{ error
         }}<button class="desk-icon-button" @click="error = ''"><Icon name="close" /></button>
       </div>
-      <Layout v-if="canLayout && tab === '/layout'" @apply="go('/')" />
-      <template v-else-if="tab === '/gallery'">
-        <div class="gallery-title">
-          <strong>Gallery · {{ count }}</strong>
-          <button
-            v-if="canImport"
-            class="desk-text-button"
-            :disabled="importing"
-            @click="importBrowser"
-          >
-            {{ importing ? 'Importing…' : 'Import browser data' }}
-          </button>
-          <span
-            >Shared library<template v-if="library.semantic">
-              · EmbeddingGemma 2 · {{ library.indexed }}/{{ images.length }} indexed<template
-                v-if="library.failed"
-              >
-                · {{ library.failed }} failed</template
-              ></template
-            ></span
-          >
-        </div>
-        <DeskGallery
-          @count="count = $event"
-          @view="openViewer"
-          @layout="designImage"
-          @reuse="reuseImage"
-          @edit="editImage"
-        />
-      </template>
+      <DeskGallery v-if="tab === '/gallery'" @view="openViewer" />
       <template v-else>
         <div
           class="desk-workspace"
-          :class="{ 'prompt-expanded': promptExpanded }"
           :style="{ '--panel-width': panel + 'px' }"
         >
           <section class="desk-controls island">
-            <form id="generation-form" @submit.prevent="generate(batch)">
+            <form id="generation-form" :style="{ '--prompt-height': promptHeight + 'px' }" @submit.prevent="generate(batch)">
               <div class="desk-prompt-toolbar">
-                <label for="prompt">{{ draft.structured ? 'Layout' : 'Prompt' }}</label>
+                <label for="prompt">Prompt</label>
                 <div class="desk-toolbar-actions">
-                  <button v-if="canLayout" type="button" class="desk-enhance-button" @click="designPrompt">
-                    <Icon name="layout" />{{ draft.structured ? 'Edit layout' : 'Design layout' }}
-                  </button>
-                  <template v-if="!draft.structured">
-                    <button
-                      v-if="activeModel.caption !== 'none' && (options.magic_prompt || activeModel.caption === 'description')"
-                      type="button"
-                      class="desk-enhance-button"
-                      :disabled="
-                        gpuBlocked || !connected || busy || uploading || !draft.prompt.trim()
-                      "
-                      :title="activeModel.caption === 'description' ? 'Write a detailed caption with Qwen3-VL' : 'Enhance prompt with the local Ideogram adapter'"
-                      @click="expand"
-                    >
-                      <Icon name="sparkles" />Enhance
-                    </button>
-                    <select
-                      class="examples"
-                      aria-label="Example prompt"
-                      v-model="starter"
-                      @change="chooseExample"
-                    >
-                      <option value="">Examples</option>
-                      <option v-for="e in examples" :key="e.label">{{ e.label }}</option>
-                    </select>
-                    <button
-                      type="button"
-                      class="desk-icon-button"
-                      title="Previous prompt"
-                      :disabled="!canUndo"
-                      @click="undoPrompt"
-                    >
-                      <Icon name="undo" />
-                    </button>
-                    <button
-                      type="button"
-                      class="desk-icon-button"
-                      title="Next prompt"
-                      :disabled="!canRedo"
-                      @click="redoPrompt"
-                    >
-                      <Icon name="redo" />
-                    </button>
-                  </template>
                   <button
-                    v-else
-                    type="button"
-                    class="desk-text-button"
-                    @click="draft.structured = false"
+                    v-if="activeModel.caption !== 'none' && (options.magic_prompt || activeModel.caption === 'description')"
+                    type="button" class="desk-icon-button" aria-label="Enhance"
+                    :disabled="gpuBlocked || !connected || busy || uploading || !prompt.trim()"
+                    :title="activeModel.caption === 'description' ? 'Write a detailed caption with Qwen3-VL' : 'Enhance prompt with the local Ideogram adapter'"
+                    @click="expand"
                   >
-                    Return to text
+                    <Icon name="sparkles" />
                   </button>
-                  <button
-                    type="button"
-                    class="desk-icon-button"
-                    title="Expand prompt"
-                    @click="promptExpanded = !promptExpanded"
-                  >
-                    <Icon :name="promptExpanded ? 'shrink' : 'expand'" />
+                  <button type="button" class="desk-icon-button" title="Previous prompt"
+                    aria-label="Previous prompt" :disabled="!canUndo" @click="undoPrompt">
+                    <Icon name="undo" />
+                  </button>
+                  <button type="button" class="desk-icon-button" title="Next prompt"
+                    aria-label="Next prompt" :disabled="!canRedo" @click="redoPrompt">
+                    <Icon name="redo" />
                   </button>
                 </div>
               </div>
-              <textarea
-                v-if="!draft.structured"
-                id="prompt"
-                ref="promptField"
-                v-model="draft.prompt"
-                class="desk-prompt form-control"
-                :placeholder="
-                  draft.mode === 'edit'
-                    ? 'Describe what to change and what to keep…'
-                    : 'Describe the image…'
-                "
-                required
-                @blur="commitPrompt"
-                @keydown.ctrl.enter.prevent="generate(batch)"
-              ></textarea>
-              <template v-else>
-                <textarea
-                  id="prompt"
-                  class="desk-prompt form-control"
-                  v-model="layout.high_level_description"
-                  placeholder="Describe the scene…"
-                />
-                <div class="chips">
-                  <button
-                    v-for="(r, i) in layout.elements"
-                    type="button"
-                    :key="i"
-                    @click="go('/layout')"
-                  >
-                    {{ i + 1 }} · {{ r.type === 'text' ? r.text : r.desc || 'Object' }}
-                  </button>
-                </div>
-              </template>
+              <button v-if="canLayout && !draft.structured && isJson(draft.prompt)" type="button"
+                class="btn btn-secondary" @click="showJSON(draft.prompt)">Review saved JSON</button>
+              <PicturePrompt v-else-if="draft.referenceIds.length" ref="picturePrompt" v-model="prompt"
+                @submit="generate(batch)" @commit="commitPrompt" @json="showJSON" />
+              <textarea v-else id="prompt" v-model="prompt" class="desk-prompt form-control"
+                :placeholder="draft.mode === 'edit' ? 'Describe what to change and what to keep…' : 'Describe the image…'"
+                :required="!draft.structured" @paste="paste" @blur="commitPrompt"
+                @keydown.ctrl.enter.prevent="generate(batch)" />
+              <div v-if="draft.structured || !canLayout || !isJson(draft.prompt)"
+                class="prompt-grip" role="separator" aria-label="Resize prompt" tabindex="0"
+                aria-orientation="horizontal" :aria-valuenow="Math.round(promptHeight)" aria-valuemin="116" aria-valuemax="640"
+                @pointerdown.prevent="dragPrompt" @dblclick="promptHeight = 136"
+                @keydown.up.prevent="resizePrompt(promptHeight - 32)"
+                @keydown.down.prevent="resizePrompt(promptHeight + 32)" />
               <ReferencePanel v-if="canEdit" @insert="insertPicture" />
               <small v-if="flux && editingLayout">FLUX uses the original and the source and target boxes. No cutouts are pasted.</small>
               <div v-if="!flux && editingLayout && draft.layoutEdit" class="edit-group">
@@ -623,7 +617,7 @@ onUnmounted(() => {
               </div>
               <div v-else-if="draft.referenceIds.length && !editingLayout" class="edit-group">
                 <div class="edit-options">
-                  <label><input type="checkbox" v-model="draft.init" /> Start from Picture 1</label>
+                  <label><input type="checkbox" :checked="draft.init" @change="updatePictures(draft.referenceIds, !draft.init)" /> Start from Picture 1</label>
                   <label><input type="checkbox" v-model="draft.snapback" /> Pixel snapback</label>
                   <button
                     type="button"
@@ -682,15 +676,6 @@ onUnmounted(() => {
                     <Icon name="undo" />Reset to defaults
                   </button>
                 </div>
-                <label class="desk-inline-field" v-if="modelChoices.length > 1">
-                  <span>Model</span>
-                  <select id="image-model" :value="draft.model"
-                    @change="chooseModel(($event.target as HTMLSelectElement).value)">
-                    <option v-for="id in modelChoices" :key="id" :value="id" :disabled="!options.models?.includes(id)">
-                      {{ modelProfile(id).label }}
-                    </option>
-                  </select>
-                </label>
                 <small v-if="flux">Up to 4096 × 4096 · Use Edit for reference-guided changes.</small>
                 <small v-if="!canEdit">Text to image · Up to {{ activeModel.max_side }} px per side</small>
                 <small v-if="draft.model === 'anima'">Euler · Simple · CFG 1</small>
@@ -871,6 +856,20 @@ onUnmounted(() => {
                 </details>
               </div>
             </form>
+            <div id="composition-controls"></div>
+            <div v-if="canLayout && draft.structured" class="scene-start">
+              <button class="desk-text-button" @click="showJSON()">JSON</button>
+              <button class="desk-text-button" @click="pauseScene">Set layout aside</button>
+            </div>
+            <div v-else-if="canLayout" class="scene-start">
+              <strong>Objects</strong>
+              <button class="desk-text-button" @click="startScene('obj')">+ Object</button>
+              <button class="desk-text-button" @click="startScene('text')">+ Text</button>
+              <button class="desk-text-button" @click="designPrompt">Layout tools</button>
+              <button class="desk-text-button" @click="showJSON()">JSON</button>
+              <button v-if="layout.elements.length || layoutSource || layout.background || layout.style !== 'none'"
+                class="desk-text-button" @click="draft.structured = true">Resume layout</button>
+            </div>
           </section>
           <div
             class="desk-splitter"
@@ -883,24 +882,28 @@ onUnmounted(() => {
           ></div>
           <section class="desk-result island">
             <div class="desk-result-toolbar">
-              <span v-if="current"
-                >{{ current.width }} × {{ current.height }} · {{ current.quantization }} ·
-                {{ duration(current.generationTime) }}</span
-              >
-              <span v-else>Preview · {{ canvas.width }} × {{ canvas.height }}</span>
+              <div id="canvas-tools" v-show="canvasVisible"></div>
+              <span v-if="!canvasVisible" class="result-summary">
+                <template v-if="current">{{ current.width }} × {{ current.height }} · {{ current.quantization }} · {{ duration(current.generationTime) }}</template>
+                <template v-else>Preview · {{ canvas.width }} × {{ canvas.height }}</template>
+              </span>
               <div v-if="current" class="desk-toolbar-actions">
-                <ImageActions
-                  :image="current"
-                  @layout="designImage"
-                  @reuse="reuseImage"
-                  @edit="editImage"
-                />
+                <button
+                  v-if="canLayout && draft.structured"
+                  class="desk-icon-button"
+                  :title="canvasVisible ? 'Show result' : 'Show layout'"
+                  :aria-label="canvasVisible ? 'Show result' : 'Show layout'"
+                  @click="showResult = !showResult"
+                >
+                  <Icon :name="canvasVisible ? 'picture' : 'layout'" />
+                </button>
                 <button class="desk-icon-button" title="Open viewer" @click="openViewer(current)">
                   <Icon name="expand" />
                 </button>
               </div>
             </div>
-            <div class="desk-preview">
+            <Layout v-if="canLayout && draft.structured" :key="editorKey" ref="editor" v-show="canvasVisible" @reveal="showResult = false" @apply="go('/')" />
+            <div v-if="!canvasVisible" class="desk-preview">
               <button
                 v-if="current"
                 class="desk-preview-button"
@@ -910,11 +913,6 @@ onUnmounted(() => {
                 <img id="image" :src="media(current)" :alt="current.prompt" />
               </button>
               <div v-else class="welcome">
-                <button v-if="canLayout" @click="go('/layout')" aria-label="Open layout editor" class="sample">
-                  <div class="poster">
-                    <strong>NACHTZUG</strong><span>BERLIN 22:15</span><Train />
-                  </div>
-                </button>
                 <h2>
                   {{
                     waitingForGpu
@@ -925,29 +923,15 @@ onUnmounted(() => {
                   }}
                 </h2>
                 <button v-if="canLayout && !busy" class="desk-text-button" @click="go('/layout')">
-                  Open layout editor ↗
+                  Add a layout
                 </button>
               </div>
             </div>
-            <div v-if="images.length" class="filmstrip">
-              <button
-                v-for="i in images.slice(0, 30)"
-                :key="i.id"
-                :aria-pressed="current?.id === i.id"
-                :title="i.title"
-                @click="viewResult(i)"
-              >
-                <img :src="media(i, 'thumb')" loading="lazy" :alt="i.title" />
-              </button>
-            </div>
           </section>
         </div>
-        <aside
-          v-if="showQueue"
-          id="job-queue"
-          class="desk-history-drawer island"
-          aria-label="Server queue"
-        >
+        <dialog ref="queueDialog" id="job-queue" class="desk-history-drawer island"
+          aria-label="Jobs" @close="showQueue = false"
+          @click.self="($event.clientX < queueDialog!.getBoundingClientRect().left) && (showQueue = false)">
           <div class="desk-section-title">
             <span>Server queue · {{ activeCount }} / {{ capacity }}</span>
             <button
@@ -1042,7 +1026,7 @@ onUnmounted(() => {
               Show older jobs
             </button>
           </template>
-        </aside>
+        </dialog>
         <footer class="desk-action-bar island">
           <button
             id="run"
@@ -1077,16 +1061,7 @@ onUnmounted(() => {
           >
             <Icon name="stop" />{{ running.state === 'cancelling' ? 'Stopping…' : 'Stop' }}
           </button>
-          <button
-            class="queue-toggle"
-            :aria-expanded="showQueue"
-            aria-controls="job-queue"
-            aria-label="Server queue"
-            @click="showQueue = !showQueue"
-          >
-            {{ queue.length ? queue.length + ' pending' : 'Jobs' }}
-          </button>
-          <div v-if="!busy" class="desk-history-stepper">
+          <div class="desk-history-stepper">
             <button
               class="desk-icon-button"
               title="Previous result"
@@ -1119,7 +1094,15 @@ onUnmounted(() => {
             ></progress>
           </div>
           <span v-else id="status" role="status">{{ status }}</span>
-          <span v-if="current && !busy" class="result-seed">Seed {{ current.seed }}</span>
+          <button
+            class="queue-toggle"
+            :aria-expanded="showQueue"
+            aria-controls="job-queue"
+            aria-label="Server queue"
+            @click="showQueue = !showQueue"
+          >
+            {{ queue.length ? queue.length + ' pending' : 'Jobs' }}
+          </button>
         </footer>
       </template>
     </div>
@@ -1155,7 +1138,18 @@ onUnmounted(() => {
         Stop
       </button>
     </div>
-    <PromptExpansionDialog @apply="applyCaption" />
+    <dialog v-if="canLayout" ref="rawDialog" class="desk-expansion-dialog" aria-label="Layout JSON">
+      <h2>Layout JSON</h2>
+      <p>Paste an XE layout or an Ideogram caption. Applying replaces the current layout.</p>
+      <textarea aria-label="Layout JSON source" v-model="rawText" rows="14" spellcheck="false" />
+      <p v-if="parseError" role="alert">{{ parseError }}</p>
+      <footer>
+        <button class="btn btn-secondary" @click="rawDialog?.close()">Cancel</button>
+        <button class="btn btn-secondary" @click="keepCaption(rawText)">Use original JSON</button>
+        <button class="btn btn-primary" @click="applyJSON">Apply layout</button>
+      </footer>
+    </dialog>
+    <PromptExpansionDialog @apply="applyCaption" @keep="keepCaption" />
     <ImageViewer
       :image="viewer"
       :images="viewerImages"

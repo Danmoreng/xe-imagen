@@ -2,7 +2,7 @@
 
 Run **Ideogram 4.6 Dev**, **FLUX.3 Image Klein** and **Anima Turbo 1.2b** locally on the **Intel Arc Pro B70**. One C++20 executable includes a Vue web studio, an HTTP API and a command-line renderer. The engine runs OpenCL kernels through Level Zero and uses Intel XMX for the image transformer and text encoder.
 
-[Quick start](docs/QUICKSTART.md) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Install Anima](docs/ANIMA.md#install) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Architecture](docs/ARCHITECTURE.md) · [Build](#build-from-source) · [HTTP API](#http-example)
+[Quick start](docs/QUICKSTART.md) · [Studio tour](#what-you-can-do) · [Install FLUX.3](docs/QUICKSTART.md#optional-flux3-image-klein) · [Install Anima](docs/ANIMA.md#install) · [Benchmarks](#performance-on-the-b70) · [Image pairs](#seven-scenes-in-two-models) · [Architecture](docs/ARCHITECTURE.md) · [Build](#build-from-source) · [HTTP API](#http-example)
 
 | Ideogram 4.6 Dev | FLUX.3 Image Klein |
 | :---: | :---: |
@@ -12,7 +12,7 @@ Run **Ideogram 4.6 Dev**, **FLUX.3 Image Klein** and **Anima Turbo 1.2b** locall
 
 ## Choose a model
 
-Open **Generate → Parameters → Model**. Studio remembers the sampling settings for each model and restores the original model when you open a past job. The server keeps one image model resident and releases it when you switch.
+Choose a model in the upper-right corner of **Generate**, next to **GPU**. Studio remembers the sampling settings for each model and restores the original model when you open a past job. The server keeps one image model resident and releases it when you switch.
 
 | | Ideogram 4.6 Dev | FLUX.3 Image Klein | Anima Turbo 1.2b |
 | --- | --- | --- | --- |
@@ -122,17 +122,19 @@ The Venice watercolor above and the six pairs below use the same prompt, seed an
 
 ## What you can do
 
+Studio has two tabs. **Generate** keeps the prompt, references and settings on the left and the result or layout on the right. **Gallery** lets you find past renders and open them in the viewer. Select a model to see the tools it supports.
+
 ![XE Imagen Studio showing the FLUX.3 watercolor, its prompt and model selector](docs/assets/studio.jpg)
 
-| Workspace | Features |
+| Tool | Features |
 | --- | --- |
 | Generate | Text prompts, optional local Qwen3-VL enhancement, unsigned 64-bit seeds, batches, sampler and scheduler selection, custom sigma schedules |
 | Layout | Drag and resize text and object boxes, link related objects, edit palettes and import or export structured prompts |
 | Edit | Detect regions, move or copy crops, regenerate masked areas from the original image, restore nearly unchanged pixels with Snapback |
-| Gallery | Share results, references, recipes, ratings and favorites across devices. Search prompts and tags or opt into visual search with EmbeddingGemma 2 |
+| Gallery | Share results, references, recipes and star ratings across devices. Search prompts, tags and image content in one field |
 | Server | Serial GPU queue, cancellation and live progress. Keep weights resident across jobs or put the GPU to sleep |
 
-[Layout editor](docs/assets/layout.jpg) · [Shared gallery](docs/assets/gallery.jpg) · [Radio layout](tools/imagegen/radio.json) · [Poster layout](tools/imagegen/poster.json)
+[Edit a layout](#edit-a-layout) · [Browse jobs](#results-and-jobs) · [Search the gallery](#shared-gallery-and-semantic-search)
 
 ## Get started
 
@@ -245,7 +247,7 @@ Start the native HTTP server on a dedicated GPU. The same executable works from 
 build/xe-imagen serve --manifest "$M" --output "$ROOT/outputs" --port 8147
 ```
 
-Open [Studio](http://127.0.0.1:8147/), [Layout](http://127.0.0.1:8147/layout) or [Gallery](http://127.0.0.1:8147/gallery) on the same machine. The server binds to loopback, checks the host and browser origin and has no authentication. Keep it private. By default, the HTTP server and inference engine run in one process. It runs one GPU job at a time and holds up to 16 active and waiting jobs combined.
+Open [Generate](http://127.0.0.1:8147/) or [Gallery](http://127.0.0.1:8147/gallery) on the same machine. The [layout shortcut](http://127.0.0.1:8147/layout) opens the editor inside Generate on supported models. The server binds to loopback, checks the host and browser origin and has no authentication. Keep it private. By default, the HTTP server and inference engine run in one process. It runs one GPU job at a time and holds up to 16 active and waiting jobs combined.
 
 Add `--verified-cache "$HOME/.cache/xe-imagen/verified"` to verify configured checkpoints at startup and remember successful SHA-256 checks across restarts. On trusted local storage only unchanged files qualify for reuse. By default the server loads weights on demand and keeps them until memory pressure, an error, a host policy check or an explicit release ends the session.
 
@@ -255,28 +257,52 @@ The **GPU** menu at the top right shows memory held by XE Imagen in GiB. This ex
 
 ### Using the workspace
 
-![Layout editor with boxes around the radio, dial lettering, antenna, strap and teal sphere](docs/assets/layout.jpg)
+Start with a text prompt in **Generate**. Drag the handle below the prompt to resize it. The two arrows above the field step through prompt edits. The arrows beside **Generate** at the bottom browse images.
 
-To try this layout, save the [radio JSON](tools/imagegen/radio.json) and import it in **Layout → Import JSON**. Use **Overlay** to display the [FLUX.3 render](docs/assets/radio-flux3.webp) behind the boxes. This example was traced after rendering. The benchmark used the plain caption.
+- **Parameters** lets you choose Quality or Speed, a sampler, a scheduler and an unsigned 64-bit seed. Set **Batch** to submit several images at once. Each image increments the seed, wrapping at 64 bits.
+- **Resolution** scales both dimensions together. Anima accepts multiples of 16 from 256 to 1920 pixels per side, with a maximum aspect ratio of 6:1. For Ideogram and FLUX.3, the same controls set the size of the result and the layout. These two models support up to 16,777,216 pixels (4096 × 4096 square) and use overlapping VAE tiles above 4,194,304 pixels. Choose another ratio or enter dimensions manually if only one size fits.
+- **Picture references** appear as thumbnails in your prompt. Type **@** or click a thumbnail to insert a picture. Click a picture in the prompt to replace it. Studio uses the model's reference syntax when sending the request.
+- **Enhance** (the sparkle icon) lets you review the result before changing your draft. **Apply layout** imports objects, text, style and boxes. For captions without coordinates, Studio suggests positions using placement hints and a grid. **Use description only** updates the prompt and keeps existing objects. **Use original JSON** retains the unmodified caption or edit instructions in a separate JSON editor. Paste a layout into the prompt to review it, or use **JSON** below the generation parameters.
 
-- **Generate** accepts plain text for all models and applied layouts for Ideogram and FLUX.3. Choose a model, Quality or Speed, a sampler, a scheduler and an unsigned seed. A batch increments the seed for each job and wraps at 64 bits. Set **Batch** to send the entire batch in one request. During a render, change your settings and select **Queue** to add another job. The server keeps a separate copy of each request.
-- **Resolution** scales both dimensions together. Anima accepts multiples of 16 from 256 to 1920 pixels per side, with a maximum aspect ratio of 6:1. For Ideogram and FLUX.3, the same control is available in Generate and Layout. These two models support up to 16,777,216 pixels (4096 × 4096 square) and use overlapping VAE tiles above 4,194,304 pixels. Choose another ratio or enter dimensions manually if only one size fits.
-- **Jobs** shows the current operation, pending positions and recent results across all tabs. The button shows the pending count when jobs are waiting. **Stop** cancels the active job at the next safe point. Remove individual waiting jobs or use **Clear pending** to leave the active job running. The Enhance dialog has its own stop button.
+#### Edit a layout
+
+On Ideogram and FLUX.3, the **Objects** section appears below the generation settings. Leave it empty to work with text alone. Anima hides the layout tools.
+
+![The selected radio box and its object settings beside the shared prompt, parameters and object list](docs/assets/layout.jpg)
+
+1. Choose **+ Object** or **+ Text** and drag on the canvas. To try the scene above, open **Layout tools**, then **Layout → Import JSON** and choose the [radio layout](tools/imagegen/radio.json). A [poster layout](tools/imagegen/poster.json) is also available.
+2. Select a box or its row in **Objects**. The settings open beside the selected box. Edit its description, colors, relationships or pixel bounds. Choose **Done** to keep changes or press Escape to cancel.
+3. Drag a box to move it or use its handles to resize it. **Scene & style** controls the background and visual style. **Layout → Overlay** lets you trace the [radio image](docs/assets/radio-flux3.webp). This layout was traced after rendering. The benchmark used the plain caption.
+4. Choose **Generate**. Use the picture and layout icons beside the full-screen button to switch views. **Set layout aside** keeps the description for text generation. **Resume layout** restores the scene.
+
+The [offline HTML editor](tools/imagegen/layout.html) is also available.
+
+#### Results and jobs
+
+Open the full-size viewer for **Reuse**, **Edit**, layout actions and **Download**. **Reuse** restores the original settings. The tab remembers up to 30 working copies. Selecting a result keeps it in view as other jobs finish.
+
+![Jobs sidebar showing recent renders, their settings and actions to reopen a result or its layout](docs/assets/jobs.jpg)
+
+- Open **Jobs** at the bottom right to see the active job, waiting jobs and recent results. The button shows the pending count when jobs are waiting.
+- During a render, change your settings and choose **Queue**. Each request gets its own settings. **Stop** cancels the active job at the next safe point. Remove individual waiting jobs or use **Clear pending** to leave the active job running. The Enhance dialog has its own stop button.
 - **Job history** also includes older results from the shared gallery, even after a restart. Choose **View** to load the original prompt, seed, sampler, size, mode and available references. Choose **Layout** to open a working copy of the saved scene, boxes and object links. Older jobs can recover only what was saved. Captions without coordinates get suggested positions.
-- The arrows and thumbnails switch between results and remember up to 30 working copies in the open tab. **Reuse** restores the original settings. Selecting a result stops the queue from changing your selection when another job finishes. **Generate** or **Queue** submits a new job and leaves the original unchanged.
 - You can close Studio after submission. The server saves completed renders to the shared gallery. The queue and recent job status live in memory until restart. The browser keeps draft settings, preferences and pending job bookmarks.
-- Choose **Design layout** when reviewing an enhanced caption, or choose **Use prompt**, edit the JSON and open **Layout** later. Studio preserves the scene, text, objects and any supplied boxes. Magic Prompt normally omits coordinates, so Studio suggests positions using English placement hints and a grid. Drag the regions to refine them. Reopening the same caption keeps your edits. For image edits, the layout is a scene interpretation of the instructions. Use **Return to text** to restore the original instructions.
-- **Layout** lets you drag text and object boxes, adjust pixel bounds, reorder regions, choose colors and export JSON. Use **Overlay** for a local guide or **Trace result** for the selected image. Guides and object placeholders stay in the browser. **Generate from layout** applies the structured prompt and removes all image inputs from the draft. **Return to text** switches back to the separate text draft. The [offline HTML editor](tools/imagegen/layout.html) is still available.
-- **Gallery** shares renders, recipes, uploads, ratings and keywords across devices. Reuse an image, edit it or choose it as a reference. See [Shared gallery and semantic search](#shared-gallery-and-semantic-search) for storage, import and EmbeddingGemma 2 setup.
+
+#### Model-specific settings
+
 - **Edit** accepts up to 16 ordered references for Ideogram and ten for FLUX.3 within the upload budget. JPEG and WebP files are converted to PNG in the browser. **Start from Picture 1** uses the first upload for img2img. Denoise is adjustable with a starting image and a standard schedule. Without a starting image, Studio and the HTTP server use denoise 1. Custom schedules use their explicit sigmas. Snapback uses the first reference, or the starting image if there are no other references. Match output dimensions to the source for pixel restoration.
 - **FLUX.3 Speed** uses INT8 queries and keys with BF16 values on long sequences. It automatically reuses reference features and, for eligible 16-step edits, an estimate of the change across 26 joint blocks. Fine details can vary. Quality evaluates every block. See [eligibility and measurements](docs/FLUX3.md#reference-cache).
-- **Enhance** is optional. FLUX.3 uses the base Qwen3-VL-8B model without an adapter. For Ideogram, start the server with `--magic-lora /path/to/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors` to enable it. This runs the native Qwen3-VL encoder with the Ideogram adapter at temperature zero. Greedy decoding uses speculative prompt lookup by default. Add `--magic-dflash /path/to/model.safetensors` to the server command for [hybrid DFlash and lookup](docs/IMAGEGEN-EXPERIMENT.md#speculative-magic-prompt-decoding) for both modes with zero or one reference image. Enhance produces an editable caption or edit instructions. Quality uses BF16 weights after adapter merging. Speed packs the merged weights to INT8. Both paths use BF16 activation inputs and a BF16 KV cache for XMX decoding. This can change the wording, subject details and length. See [Magic Prompt performance](docs/IMAGEGEN-EXPERIMENT.md#magic-prompt-performance) for measurements and the CLI reference mode. Review the result before using it. Enhancement runs separately from image generation and is available for plain prompts only. It needs no external LLM server.
+- **Enhance** is optional. FLUX.3 uses the base Qwen3-VL-8B model without an adapter. For Ideogram, start the server with `--magic-lora /path/to/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors` to enable it. This runs the native Qwen3-VL encoder with the Ideogram adapter at temperature zero. Greedy decoding uses speculative prompt lookup by default. Add `--magic-dflash /path/to/model.safetensors` to the server command for [hybrid DFlash and lookup](docs/IMAGEGEN-EXPERIMENT.md#speculative-magic-prompt-decoding) for both modes with zero or one reference image. Enhance produces an editable caption or edit instructions. Quality uses BF16 weights after adapter merging. Speed packs the merged weights to INT8. Both paths use BF16 activation inputs and a BF16 KV cache for XMX decoding. This can change the wording, subject details and length. See [Magic Prompt performance](docs/IMAGEGEN-EXPERIMENT.md#magic-prompt-performance) for measurements and the CLI reference mode. Review the result before using it. Enhancement runs separately from image generation and uses the current description. It needs no external LLM server.
 
 Use `--isolate` to run GPU work in a separate instance of the same executable. Its exit also releases the driver context. To coordinate multiple engines, use the [GPU guard options](docs/IMAGEGEN-EXPERIMENT.md#persistent-weights-and-verification). Isolation alone does not reserve a shared device.
 
 ### Shared gallery and semantic search
 
-![The seven pairs of Ideogram and FLUX.3 benchmark renders in the shared gallery](docs/assets/gallery.jpg)
+Gallery search immediately matches prompts, titles, seeds, render modes and keywords. When EmbeddingGemma 2 is enabled, it also searches the rendered images for visual matches in your own language. **Best matches** lists direct text matches first, then up to 24 close visual matches. Filters and sorting apply to both. Text search remains available while indexing or if image search fails.
+
+![Gallery with a single search field, filters and fourteen benchmark renders with sample star ratings](docs/assets/gallery.jpg)
+
+Tap an image to open its full-size viewer. Rate it from one to five stars, pin it to the top, use it as a reference or remove it. Tap the selected star again to clear the rating. The gallery shows stars only on rated images. The ratings shown above illustrate the controls.
 
 Browsers can reuse finished PNGs and thumbnails from their private HTTP cache for seven days. Each render has its own URL. Servers send `no-store` for uploaded references, gallery metadata and job status. Removing a result hides it from the gallery but cannot erase copies already cached on a device. Clear the browser cache to remove those copies on shared devices.
 
@@ -284,7 +310,6 @@ Every client of the same server sees the same gallery. The output directory hold
 
 - From the original browser and origin, choose **Gallery → Import browser data** to share previous uploads and recover recipes, keywords, ratings and detections for matching renders. This opt-in import leaves browser copies intact and preserves changes already made on the server. It cannot recover missing server results. New images are never saved in IndexedDB.
 - Anyone with access to this server can see images, prompts and uploads, change annotations and remove entries. **Remove** hides a result across clients, including after restarts. The PNG and report remain on disk. Deleting an unused upload removes the file. Keep a single server per output directory. Stop it before copying the whole directory for backup, including SQLite files.
-- Search normally matches prompts, titles, seeds, render modes and keywords. Enable **Semantic** to rank indexed images by visual similarity to a description in your own language. Search uses the rendered pixels, so the results can differ from what the original prompt requested. Filters continue to apply. The header shows indexing progress.
 
 The standard build includes SQLite and keyword search. For local semantic search, use a checkout of [llama.cpp at the tested revision](https://github.com/ggml-org/llama.cpp/tree/ac8e1694d837b11ed0aab944a6a2eee34b9c4d80) and OpenSSL development files. The optional Vulkan build also needs Vulkan development files, glslc and the SPIRV-Headers CMake package. Use your own authorized EmbeddingGemma 2 BF16 GGUF pair. The server checks both SHA-256 digests in [gallery.cpp](src/imagegen/gallery.cpp) before enabling search. No downloads or external inference services are involved.
 
@@ -301,30 +326,30 @@ The model directory must contain `embeddinggemma-2-BF16.gguf` and `mmproj-embedd
 ### Link objects in Layout
 
 1. Give each object a description and set its palette. Select the item you want to place, for example a party hat.
-2. In **Region details**, set **Attached to** to the person. Choose **Worn on head** under **Relationship**. This automatically queues a local Qwen3-VL request. Other choices include **Held by**, **Inside** and **Next to**. Each object can point to one other object. Several objects can point to the same target. Text regions and circular links are excluded.
+2. In **Object settings**, set **Attached to** to the person. Choose **Worn on head** under **Relationship**. This automatically queues a local Qwen3-VL request. Other choices include **Held by**, **Inside** and **Next to**. Each object can point to one other object. Several objects can point to the same target. Text regions and circular links are excluded.
 3. Review the new sentences in the scene and both region descriptions. Their original wording stays editable. The model uses approximate color names from the object's palette. Linking leaves exact text, hex values, boxes and masks unchanged. A tall cone needs a tall box above the hair, even when its description is correct.
 4. **Refresh with Qwen** updates the link after you change a description or palette. **Unlink** removes the generated lines you have left intact. **Undo** and **Redo** treat a completed link as one change. **Stop** cancels a queued or running request. Edits made while waiting take priority over a late result.
-5. Choose **Generate from layout** or **Edit from original** as usual. The current tab and saved Gallery recipes keep editable links. JSON export includes the resulting descriptions only, so the file also works with the CLI.
+5. Choose **Done**, then **Generate** or **Edit from original**. The current tab and saved Gallery recipes keep editable links. JSON export includes the resulting descriptions only, so the file also works with the CLI.
 
 Relationship requests use the same local INT8 Qwen3-VL weights as region detection. They need no extra checkpoint or external text server. Only the two object descriptions, subject palette, relationship and scene description go to the server for this step.
 
 ### Rearrange a generated image
 
-1. Select **Design layout** on a result, in Gallery or in the image viewer. For results with saved boxes, **Open layout** restores those boxes immediately. Choose **Detect regions** in the editor to locate objects in the rendered pixels instead.
+1. Open a result in the full-size viewer from **Generate** or **Gallery** and choose **Design layout**. For results with saved boxes, **Open layout** restores those boxes immediately. Choose **Detect regions** in the editor to locate objects in the rendered pixels instead.
 2. Studio sends the saved PNG to local Qwen3-VL. The model estimates boxes from the actual pixels. With an enhanced caption or a structured layout it looks for the first 32 elements in prompt order. With plain text it looks for prominent objects and text blocks. Detection runs in the regular job queue and can be stopped. Studio saves matches with the shared gallery entry.
 3. Review the boxes. **Adjust crops** shows the original image. Drag an edge to correct a crop or draw a new region. A question mark indicates a region without a match. It has no pixels attached until you adjust its box. Each crop is rectangular and may include other objects or background.
 4. Choose **Move pixels** to repaint the old and new locations, or **Copy pixels** to repaint only the destinations. Drag or resize a box. **Mask preview** highlights the affected areas in teal on the original. It turns on automatically for overlapping moves. **Save PNG** downloads the rough cutout preview, including its temporary background fill. JSON export contains the layout without any pixels or masks.
-5. Choose how to return to Studio. Review the settings there before starting the job.
+5. Review the inputs and generation settings before starting the job.
 
 | Action | What Studio sends |
 | --- | --- |
-| **Generate from layout** → **Generate** | The updated structured layout with denoise 1. No starting image, references or masks. The seed stays the same unless you change it. |
-| **Keep inputs** | The updated layout with the current reference pictures and edit settings. Available for drafts with inputs and no active cutout preview. |
+| **Clear inputs** (if present) → **Generate** | The updated structured layout with denoise 1. No starting image, references or masks. The seed stays the same unless you change it. |
+| **Generate** with inputs | The updated layout with the current reference pictures and edit settings. Available for drafts with inputs and no active cutout preview. |
 | **Edit from original** → **Generate edit** | The original image and the updated layout. For moved regions, Studio builds a soft noise mask and a pixel restoration mask with a feathered edge. Denoise starts at 1. With no moved boxes, the edit covers the whole image and starts at 0.6 on a standard schedule. |
 
 **Keep moved details** places the original crops at the destinations and reduces the noise in their centers. It starts off when moved crops or destinations overlap, so the model can redraw connected objects together. Clear it to work directly from the original. Neither option uses the stretched fill from the cutout preview. Areas beyond the soft mask edge are restored from the starting image. Resizing the canvas also scales that image.
 
-**Layout only** disconnects the source inside the editor and keeps the new box positions. You can also go straight to **Generate from layout** and keep the source available in the editor for another pass. Switching from **Edit** to **Create** clears the selected images without deleting them from the gallery.
+**Layout only** disconnects the source inside the editor and keeps the new box positions. You can also use **Clear inputs** and keep the source available in the editor for another pass. Switching from **Edit** to **Create** clears the selected images without deleting them from the gallery.
 
 Grounding uses the existing INT8 Qwen3-VL checkpoint without the Magic Prompt adapter. Switching between detection and Enhance replaces the prepared language weights. No additional segmentation model or remote inference service is required. Estimates can miss or misidentify objects. A large box can include faces and background, which may change when the model redraws the region. Check the preview and refine the crops before rendering.
 

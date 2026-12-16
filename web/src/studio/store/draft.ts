@@ -4,7 +4,7 @@ import { reactive, computed, watch, ref } from 'vue'
 import { modelProfile, options } from './models'
 import { resolutionScale } from '../geometry.js'
 import { readLayout } from '../schema.js'
-import poster from '../../../../tools/imagegen/poster.json'
+
 
 
 export type Region = {
@@ -158,7 +158,7 @@ watch(
     }
   }
 )
-export const layout = ref<Layout>(readLayout(poster) as Layout)
+export const layout = ref<Layout>(readLayout({}) as Layout)
 // Remember the source separately so reopening a caption keeps manual box edits.
 export const layoutSource = ref<{
   imageId?: string

@@ -478,11 +478,16 @@ export async function cancelJob(job: Job | 'pending') {
 }
 
 export async function expand() {
-  if (activeModel.value.caption === 'none' || gpuBlocked.value || busy.value || !draft.prompt.trim() || draft.structured) return
+  const description = draft.structured ? layout.value.high_level_description : draft.prompt
+  if (activeModel.value.caption === 'none' || gpuBlocked.value || busy.value || !description.trim()) return
   error.value = ''
   submitting.value = true
   try {
     const recipe = structuredClone(toRaw(draft))
+    if (recipe.structured) {
+      const { high_level_description: prompt, width, height } = layout.value
+      Object.assign(recipe, { prompt, width, height })
+    }
     const { prompt, width, height, seed } = recipe
     const inputs = recipeRefs(recipe)
     const reference_png = inputs.length ? await inputPngs(recipe, inputs) : undefined
