@@ -17,7 +17,7 @@ echo $$ > pid
 exec /bin/sleep 30
 `, {mode: 0o700})
 const server = spawn(resolve(process.argv[2]), ['serve', '--manifest', 'manifest.json',
-  '--port', '0', '--guard', './guard', '--session-check', '/bin/true', '--preload', 'speed',
+  '--port', '0', '--guard', './guard', '--session-check', '/bin/true',
   '--session-idle', 'forever'], {cwd, stdio: ['ignore', 'pipe', 'inherit']})
 const ended = once(server, 'exit')
 const deadline = setTimeout(() => server.kill('SIGKILL'), 16000)
@@ -25,13 +25,22 @@ let pid
 try {
   const [line] = await Promise.race([once(server.stdout, 'data'), ended])
   assert.match(String(line), /http:\/\/127\.0\.0\.1:/)
+  const base = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0]
+  const post = (path, body, timeout) => fetch(base+'/v1/'+path, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body), signal:AbortSignal.timeout(timeout)
+  })
+  const load = post('load', {mode:'speed'}, 15000).catch(()=>null)
   for (let i = 0; i < 250 && !existsSync(marker); i++) await delay(20)
   pid = Number(readFileSync(marker, 'utf8'))
   assert(Number.isSafeInteger(pid) && pid > 1)
   assert.equal(Number(readFileSync('/proc/'+pid+'/stat', 'utf8').split(' ')[4]), pid)
+  assert.equal((await post('unload', {}, 1500)).status,409)
+  assert.equal((await post('images', {prompt:'sky'}, 1500)).status,409)
   const start = Date.now()
   server.kill('SIGTERM')
   assert.deepEqual(await ended, [0, null])
+  await load
   assert(Date.now() - start < 11000)
   assert(!existsSync('/proc/'+pid))
   pid = undefined

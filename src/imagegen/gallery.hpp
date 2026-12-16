@@ -15,7 +15,7 @@ class Gallery {
     Path root, files, models;
     std::unique_ptr<sqlite3, decltype(&sqlite3_close)> db{nullptr, sqlite3_close};
     mutable std::mutex mutex;
-    std::mutex queries, thumbnails;
+    std::mutex queries, thumbnails, uploads;
     std::string epoch;
     uint64_t revision = 0;
     int indexed = 0, failed = 0;
@@ -37,6 +37,6 @@ class Gallery {
     void index_next(bool leased);
     void close_index();
     Response handle(bool post, std::string_view path, const Json& data,
-                    void (*upload)(const Json&, const Path&));
+                    std::pair<int, int> (*upload)(const Json&, const Path&));
 };
 } // namespace xe2::imagegen

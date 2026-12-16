@@ -13,6 +13,8 @@ const cwd = mkdtempSync(join(tmpdir(), 'xe-studio-'))
 const binary = join(cwd,'xe-imagen')
 copyFileSync(process.argv[2],binary)
 writeFileSync(join(cwd,'manifest.json'),'{}')
+const abandoned = join(cwd,'outputs','.request-'+'a'.repeat(32))
+mkdirSync(abandoned, {recursive:true})
 const proc = spawn(binary,['serve','--manifest','manifest.json','--port','0'],
   { cwd, env:{...process.env,PATH:''}, stdio:['ignore','pipe','inherit'] })
 const ended = once(proc,'exit')

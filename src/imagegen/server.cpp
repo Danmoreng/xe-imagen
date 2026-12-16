@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "server.hpp"
+#include "output.hpp"
+#include "snapback.hpp"
+#include <sys/file.h>
 #include "gallery.hpp"
 #include "assets.hpp"
 #include "progress.hpp"
@@ -111,6 +114,7 @@ Config configure(int argc, char** argv) {
     require(c.idle || c.preload.empty(), "Preloading requires persistent sessions");
     require(c.guard.empty() || (!::access(c.guard.c_str(), X_OK) && (!c.idle || !c.check.empty())),
             "Guarded idle sessions require an executable guard and --session-check");
+    check_output_directory(c.output);
     fs::create_directories(c.output);
     c.output = fs::canonical(c.output);
     if (!c.cache.empty()) {
@@ -178,7 +182,7 @@ std::string key() {
     return result;
 }
 
-void save_png(const Json& value, const fs::path& path) {
+std::pair<int, int> save_png(const Json& value, const fs::path& path) {
     require(value.is_string(), "Expected a base64 PNG");
     const auto& data = value.get_ref<const std::string&>();
     constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -198,6 +202,7 @@ void save_png(const Json& value, const fs::path& path) {
             raw.push_back(char(acc >> bits));
         }
     }
+    require((acc & ((1u << bits) - 1)) == 0, "Invalid base64 padding");
     require(raw.size() >= 33 && raw.starts_with("\x89PNG\r\n\x1a\n") && raw.substr(12, 4) == "IHDR",
             "Expected a PNG upload");
     auto dimension = [&](size_t i) {
@@ -212,6 +217,8 @@ void save_png(const Json& value, const fs::path& path) {
     out.write(raw.data(), raw.size());
     out.close();
     require(bool(out), "Cannot save upload");
+    const auto decoded = load_image(path);
+    return {decoded.width, decoded.height};
 }
 
 enum class Operation : char { image = 'I', enhance = 'E', ground = 'G', relate = 'R' };
@@ -294,6 +301,7 @@ struct Job {
         require(body.contains("prompt") != body.contains("structured"), "Supply a prompt or a layout");
         if (body.contains("prompt")) {
             const auto& p = body.at("prompt").get_ref<const std::string&>();
+            require(op != Operation::image || p.find("<|im_start|>") == p.npos, "Raw chat prompts are disabled");
             require(p.find_first_not_of(" \n\r\t") != p.npos, "Enter a prompt");
         } else {
             auto& layout = body.at("structured");
@@ -676,7 +684,7 @@ class Engine {
     // job survives repeated submit/cancel cycles in the waiting queue.
     std::deque<std::string> history;
     std::map<std::string, Json> jobs;
-    bool stopping = false, busy = false, unload = false;
+    bool stopping = false, busy = false, unload = false, control_in_flight = false;
     Residency retained;
     bool released = true, sleeping = false, waiting_for_gpu = false;
     Family load_family = default_model.family;
@@ -707,7 +715,7 @@ class Engine {
         return row;
     }
 
-    Json queue() const {
+    Json queue(Json gallery_status) const {
         Json waiting = Json::array(), recent = Json::array();
         for (const auto& job : pending)
             waiting.push_back(snapshot(job->id));
@@ -723,7 +731,7 @@ class Engine {
                 break;
         }
         return {{"capacity", capacity},
-                {"gallery", gallery.status()},
+                {"gallery", std::move(gallery_status)},
                 {"waiting_for_gpu", waiting_for_gpu},
                 {"running", active.empty() ? Json(nullptr) : snapshot(active)},
                 {"pending", std::move(waiting)},
@@ -758,6 +766,7 @@ class Engine {
         if (row["state"] == "queued") {
             auto entry = std::find_if(pending.begin(), pending.end(),
                                       [&](const auto& job) { return job->id == path; });
+            if (entry == pending.end()) return error(409, "Job no longer pending");
             remove(entry);
         } else if (row["state"] == "running" || row["state"] == "cancelling") {
             row["state"] = "cancelling";
@@ -810,7 +819,10 @@ class Engine {
         std::unique_lock lock(mutex);
         for (;;) {
             if (unload) {
-                released = release();
+                lock.unlock();
+                bool ok = release();
+                lock.lock();
+                released = ok;
                 if (released)
                     last_error.clear();
                 retained = {};
@@ -917,7 +929,7 @@ class Engine {
             Residency next;
             std::string failure;
             Json status;
-            bool cancelled = false;
+            bool cancelled = false, published = false;
             try {
                 if (session && start >= expires)
                     require(release(), "GPU guard failed to release lease");
@@ -953,6 +965,10 @@ class Engine {
                                 std::cerr << "Gallery registration failed: " << e.what() << '\n';
                             }
                         }
+                        status["state"] = "complete";
+                        std::lock_guard publish(mutex);
+                        jobs.at(active) = std::move(status);
+                        published = true;
                     }
                 } else {
                     next = session->preload(mode == "speed", family);
@@ -978,12 +994,9 @@ class Engine {
                 auto& row = jobs.at(active);
                 if (row["state"] == "cancelling") {
                     row["state"] = "cancelled";
-                } else if (!failure.empty()) {
+                } else if (!published && !failure.empty()) {
                     row["state"] = "failed";
                     row["error"] = failure;
-                } else {
-                    row = std::move(status);
-                    row["state"] = "complete";
                 }
                 row["elapsed_s"] = std::chrono::duration<double>(Timer::now() - start).count();
                 archive(active);
@@ -996,7 +1009,7 @@ class Engine {
         release();
     }
 
-    Response control(std::string_view path, const Json& body) {
+    Response control(std::string_view path, const Json& body, std::unique_lock<std::mutex>& gate) {
         const bool wake = path == "/v1/wake";
         const bool load = path == "/v1/load" || (wake && body.contains("mode"));
         require(body.is_object() && body.size() == size_t(load) + (load && body.contains("model")), "Invalid GPU control fields");
@@ -1010,10 +1023,16 @@ class Engine {
             mode = body["mode"];
         }
         std::unique_lock lock(mutex);
-        if (busy)
+        if (busy || control_in_flight)
             return error(409, "GPU operation in progress");
         if (sleeping && load && !wake)
             return error(409, "GPU asleep. Wake the engine first.");
+        control_in_flight = true;
+        struct Reset {
+            bool& flag;
+            ~Reset() { flag = false; }
+        } reset{control_in_flight};
+        gate.unlock();
         if (load) {
             load_family = family;
             loading = mode;
@@ -1060,8 +1079,8 @@ class Engine {
             std::lock_guard lock(mutex);
             if (sleeping)
                 return error(409, "GPU asleep. Wake the engine first.");
-            if (!loading.empty())
-                return error(409, "GPU preload in progress");
+            if (control_in_flight || !loading.empty())
+                return error(409, "GPU control in progress");
             if (pending.size() + !active.empty() + count > capacity)
                 return error(429, "Queue full. Wait or remove a pending job.");
         }
@@ -1077,8 +1096,16 @@ class Engine {
                 // Only the seed changes. Give each job independent paths to the
                 // same immutable PNGs so cancellation can drop any job first.
                 for (const auto& file : fs::directory_iterator(batch.front()->dir))
-                    if (file.path().extension() == ".png")
-                        fs::create_hard_link(file.path(), job->dir / file.path().filename());
+                    if (file.path().extension() == ".png") {
+                        auto dest = job->dir / file.path().filename();
+                        std::error_code ec;
+                        fs::create_hard_link(file.path(), dest, ec);
+                        if (ec == std::errc::cross_device_link || ec == std::errc::operation_not_permitted ||
+                            ec == std::errc::operation_not_supported)
+                            fs::copy_file(file.path(), dest);
+                        else if (ec)
+                            throw fs::filesystem_error("Cannot link input", file.path(), dest, ec);
+                    }
                 job->prepare(body, cfg, false);
             }
             job->studio = studio;
@@ -1091,7 +1118,7 @@ class Engine {
             auto prompt = op == Operation::relate ? std::string("Link layout objects") : r.prompt;
             if (prompt.size() > 180) {
                 size_t n = 180;
-                while ((uint8_t(prompt[n]) & 0xc0) == 0x80)
+                while (n && (uint8_t(prompt[n]) & 0xc0) == 0x80)
                     --n;
                 prompt.resize(n);
                 prompt += "…";
@@ -1169,7 +1196,7 @@ class Engine {
                 if (path == "/v1/expand") return submit(Operation::enhance, data);
                 if (path == "/v1/images") return submit(Operation::image, data);
                 if (path == "/v1/unload" || path == "/v1/sleep" || path == "/v1/load" || path == "/v1/wake")
-                    return control(path, parse(data));
+                    return control(path, parse(data), gate);
             } catch (const fs::filesystem_error&) {
                 return error(503, "Local storage unavailable");
             } catch (const std::out_of_range&) {
@@ -1223,8 +1250,9 @@ class Engine {
             return json(200, options);
         }
         if (path == "/v1/queue") {
+            auto status = gallery.status();
             std::lock_guard lock(mutex);
-            return json(200, queue());
+            return json(200, queue(std::move(status)));
         }
         if (path == "/health") {
             std::lock_guard lock(mutex);
@@ -1260,6 +1288,19 @@ int serve(int argc, char** argv, bool worker) {
     if (worker)
         return guarded_loop(config);
     install_server_signals();
+    // A second server must not sweep live requests belonging to the first.
+    struct Directory {
+        int fd;
+        ~Directory() { if (fd >= 0) ::close(fd); }
+    } directory{::open(config.output.c_str(), O_DIRECTORY | O_CLOEXEC | O_RDONLY | O_NOFOLLOW)};
+    require(directory.fd >= 0 && !::flock(directory.fd, LOCK_EX | LOCK_NB), "Studio output unavailable or in use");
+    for (const auto& entry : fs::directory_iterator(config.output)) {
+        const auto name = entry.path().filename().string();
+        if (name.starts_with(".request-") && name.size() == 41 &&
+            name.find_first_not_of("0123456789abcdef", 9) == name.npos &&
+            fs::is_directory(entry.symlink_status()))
+            fs::remove_all(entry.path());
+    }
     auto port = config.port;
     Engine engine(std::move(config));
     return listen_local(port, [&](bool post, std::string_view path, const std::string& data) {

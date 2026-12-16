@@ -383,12 +383,15 @@ Response Gallery::media(std::string_view path) {
     return {200, bytes(file), "image/png", ref ? CachePolicy::NoStore : CachePolicy::PrivateRender};
 }
 Response Gallery::handle(bool post, std::string_view path, const Json& data,
-                         void (*upload)(const Json&, const Path&)) {
+                         std::pair<int, int> (*upload)(const Json&, const Path&)) {
     if (!post && !path.empty())
         return media(path);
     if (post && path == "search")
         return search(data.at("query"));
-    std::lock_guard lock(mutex);
+    // Serialize upload names and deletions separately from SQLite queries.
+    std::unique_lock upload_lock(uploads, std::defer_lock);
+    if (post && (path == "reference" || path == "remove-reference")) upload_lock.lock();
+    std::unique_lock lock(mutex);
     if (!post) {
         Json result = status_locked();
         auto list = [&](const char* sql) {
@@ -419,24 +422,26 @@ Response Gallery::handle(bool post, std::string_view path, const Json& data,
         }
         auto name = data.at("name").get<std::string>();
         check(name.size() <= 1024);
+        lock.unlock();
         auto tmp = files / "upload.tmp.png";
         fs::remove(tmp);
         try {
-            upload(data.at("png"), tmp);
+            const auto [width, height] = upload(data.at("png"), tmp);
             if (regular(file)) {
                 check(bytes(tmp) == bytes(file), "Reference ID already in use");
                 fs::remove(tmp);
+                lock.lock();
                 Statement q(db.get(), "SELECT data FROM uploads WHERE id=?");
                 if (q.bind(1, id).row())
                     return {200, q.text()};
             } else {
                 check(!fs::is_symlink(file));
             }
-            auto img = load_image(regular(tmp) ? tmp : file);
+            if (!lock.owns_lock()) lock.lock();
             Json row = {{"id", id},
                         {"name", name},
-                        {"width", img.width},
-                        {"height", img.height},
+                        {"width", width},
+                        {"height", height},
                         {"created", std::chrono::duration_cast<std::chrono::milliseconds>(
                                         std::chrono::system_clock::now().time_since_epoch())
                                         .count()}};
