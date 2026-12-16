@@ -1,0 +1,48 @@
+--- a/src/imagegen/backends/anima/network.cpp
++++ b/src/imagegen/backends/anima/network.cpp
+@@ -231,7 +231,8 @@
+         if (activate) {
+             // The MLP expansion always uses the wide 128 x 512 tile.
+             rt.launch(expand_bf16, n / 512, (rows + 127) / 128, 1, 512, 1, 1, in, weights, out, rows, n, k, gelu);
+-        } else if (span) {
++        } else if (span && (++mlp_candidates, !mlp_uniform)) {
++            ++mlp_splits;
+             // Only the final wave and its tail need reference-ordered partial sums.
+             const int main_rows = ((rows + 255) / 256 - tiles / 8) * 256;
+             if (main_rows)
+--- a/src/imagegen/backends/anima/network.hpp
++++ b/src/imagegen/backends/anima/network.hpp
+@@ -56,6 +56,8 @@
+     L0Runtime& rt;
+     std::vector<std::string> identity;
+     bool speed = false;
++    bool mlp_uniform = false;
++    int mlp_candidates = 0, mlp_splits = 0;
+     SafetensorsStore dit;
+     std::string dit_prefix;
+     uint64_t base_bytes, extra_bytes, limit, max_alloc;
+--- a/src/imagegen/backends/anima/render.cpp
++++ b/src/imagegen/backends/anima/render.cpp
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: Apache-2.0
++#include "env_num.hpp"
+ #include "imagegen/render_timing.hpp"
+ #include "network.hpp"
+ #include "imagegen/generation.hpp"
+@@ -114,6 +115,8 @@
+             (original || job.anima_int8 == Policy::trial || (extended && job.anima_int8 == Policy::validated));
+         net->mod_cache = job.mod_cache;
+         net->modulation_hits = 0;
++        net->mlp_uniform = env_flag("XE_IMAGEGEN_MLP_UNIFORM");
++        net->mlp_candidates = net->mlp_splits = 0;
+         int predicted = 0, int8_steps = 0;
+         auto sampling = Clock::now();
+         std::vector<double> times;
+@@ -176,6 +179,7 @@
+             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1,\"vae_workspace_pixels\":" << net->frame / 128
+             << ",\"peak_device_bytes\":" << rt.image_peak_bytes_ << ",\"transformer_blocks\":" << net->blocks * count - predicted
+             << ",\"modulation_hits\":" << net->modulation_hits << ",\"modulation_cache\":" << net->mod_cache
++            << ",\"mlp_candidates\":" << net->mlp_candidates << ",\"mlp_splits\":" << net->mlp_splits
+             << ",\"denoiser_calls\":" << count << '}';
+         write(output / (stem + ".json"), row.str());
+         if (!quiet)

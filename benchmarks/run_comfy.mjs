@@ -72,7 +72,7 @@ function cacheState(files,state) {
   return rows.map(({size,res},i)=>({file:basename(files[i]),size,res}))
 }
 
-async function comfy(run, root, models, jobs, dir, record) {
+export async function comfy(run, root, models, jobs, dir, record) {
   const port = Number(process.env.COMFY_PORT || 18188)
   assert(Number.isInteger(port) && port > 1024 && port <= 65535)
   const base = 'http://127.0.0.1:'+port

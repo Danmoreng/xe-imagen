@@ -1,0 +1,1468 @@
+{
+  "binary_sha256": "e2df232bc43c7221353cc77733c36b39860a2b73057975c2dbbd610cdc27d585",
+  "comfy_commit": "35415aed11de69d5aee991790e29648e3dabfacd",
+  "torch": "2.15.0+xpu",
+  "device": [
+    "xpu:0 Intel(R) Arc(TM) Pro B70 Graphics"
+  ],
+  "jobs": [
+    {
+      "name": "load",
+      "model": "anima",
+      "prompt": "A red local train crosses a stone bridge over a turquoise sea. White houses climb a sunlit island, tiny fishing boats below, billowing summer clouds, hand-painted watercolor illustration, fine ink lines, textured paper.",
+      "width": 1152,
+      "height": 768,
+      "seed": 42,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "arches-512",
+      "model": "anima",
+      "prompt": "A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left.",
+      "width": 512,
+      "height": 768,
+      "seed": 810305,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "watch-512",
+      "model": "anima",
+      "prompt": "A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph.",
+      "width": 512,
+      "height": 768,
+      "seed": 810303,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "arches-640",
+      "model": "anima",
+      "prompt": "A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left.",
+      "width": 640,
+      "height": 640,
+      "seed": 810305,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "watch-640",
+      "model": "anima",
+      "prompt": "A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph.",
+      "width": 640,
+      "height": 640,
+      "seed": 810303,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "arches-960",
+      "model": "anima",
+      "prompt": "A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left.",
+      "width": 960,
+      "height": 640,
+      "seed": 810305,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "watch-960",
+      "model": "anima",
+      "prompt": "A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph.",
+      "width": 960,
+      "height": 640,
+      "seed": 810303,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "arches-1152",
+      "model": "anima",
+      "prompt": "A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left.",
+      "width": 1152,
+      "height": 768,
+      "seed": 810305,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "watch-1152",
+      "model": "anima",
+      "prompt": "A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph.",
+      "width": 1152,
+      "height": 768,
+      "seed": 810303,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "arches-1280",
+      "model": "anima",
+      "prompt": "A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left.",
+      "width": 1280,
+      "height": 768,
+      "seed": 810305,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "watch-1280",
+      "model": "anima",
+      "prompt": "A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph.",
+      "width": 1280,
+      "height": 768,
+      "seed": 810303,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "arches-1024",
+      "model": "anima",
+      "prompt": "A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left.",
+      "width": 1024,
+      "height": 1024,
+      "seed": 810305,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "watch-1024",
+      "model": "anima",
+      "prompt": "A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph.",
+      "width": 1024,
+      "height": 1024,
+      "seed": 810303,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "arches-1408",
+      "model": "anima",
+      "prompt": "A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left.",
+      "width": 1408,
+      "height": 1408,
+      "seed": 810305,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    {
+      "name": "watch-1408",
+      "model": "anima",
+      "prompt": "A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph.",
+      "width": 1408,
+      "height": 1408,
+      "seed": 810303,
+      "steps": 10,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    }
+  ],
+  "timing": [
+    {
+      "mode": "quality",
+      "width": 512,
+      "height": 768,
+      "tiles": 6,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          759.7215,
+          766.5255,
+          764.459,
+          765.367,
+          767.526
+        ],
+        "uniform": [
+          735.25,
+          737.732,
+          738.5715,
+          739.621,
+          738.7245
+        ],
+        "median_change_pct": -3.386381742,
+        "iqr_pct": 0.388634901
+      },
+      "through_png_s": {
+        "split": [
+          0.8248415,
+          0.831847,
+          0.8293045,
+          0.830601,
+          0.832893
+        ],
+        "uniform": [
+          0.8002465,
+          0.8028395,
+          0.8035815,
+          0.80445,
+          0.803861
+        ],
+        "median_change_pct": -3.148443115,
+        "iqr_pct": 0.383926086
+      }
+    },
+    {
+      "mode": "quality",
+      "width": 640,
+      "height": 640,
+      "tiles": 7,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          807.1715,
+          814.663,
+          816.642,
+          816.7165,
+          817.539
+        ],
+        "uniform": [
+          777.0585,
+          780.8495,
+          781.222,
+          780.8445,
+          781.626
+        ],
+        "median_change_pct": -4.337273861,
+        "iqr_pct": 0.24160981
+      },
+      "through_png_s": {
+        "split": [
+          0.875614,
+          0.883514,
+          0.8857875,
+          0.8856665,
+          0.886561
+        ],
+        "uniform": [
+          0.845054,
+          0.849108,
+          0.8494915,
+          0.848976,
+          0.8499645
+        ],
+        "median_change_pct": -4.097596771,
+        "iqr_pct": 0.233694359
+      }
+    },
+    {
+      "mode": "quality",
+      "width": 960,
+      "height": 640,
+      "tiles": 10,
+      "active": false,
+      "denoise_ms": {
+        "split": [
+          1227.205,
+          1238.47,
+          1238.16,
+          1241.28,
+          1240.725
+        ],
+        "uniform": [
+          1232,
+          1237.745,
+          1241.115,
+          1242.22,
+          1240.605
+        ],
+        "median_change_pct": 0.07572828,
+        "iqr_pct": 0.248332358
+      },
+      "through_png_s": {
+        "split": [
+          1.3208,
+          1.33294,
+          1.33298,
+          1.336,
+          1.335245
+        ],
+        "uniform": [
+          1.32629,
+          1.332235,
+          1.33611,
+          1.33728,
+          1.334905
+        ],
+        "median_change_pct": 0.095808383,
+        "iqr_pct": 0.260275717
+      }
+    },
+    {
+      "mode": "quality",
+      "width": 1152,
+      "height": 768,
+      "tiles": 14,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          1875.875,
+          1894.675,
+          1895.685,
+          1897.18,
+          1896.045
+        ],
+        "uniform": [
+          1880.935,
+          1891.425,
+          1895.43,
+          1894.355,
+          1896.145
+        ],
+        "median_change_pct": -0.013451602,
+        "iqr_pct": 0.154179354
+      },
+      "through_png_s": {
+        "split": [
+          2.01546,
+          2.03505,
+          2.036,
+          2.037645,
+          2.03631
+        ],
+        "uniform": [
+          2.01992,
+          2.031285,
+          2.035575,
+          2.0344,
+          2.03664
+        ],
+        "median_change_pct": -0.020874263,
+        "iqr_pct": 0.175458254
+      }
+    },
+    {
+      "mode": "quality",
+      "width": 1280,
+      "height": 768,
+      "tiles": 15,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          2124.745,
+          2147.75,
+          2151.515,
+          2154.095,
+          2154.19
+        ],
+        "uniform": [
+          2076.595,
+          2090.645,
+          2100.68,
+          2101.63,
+          2101.325
+        ],
+        "median_change_pct": -2.435593602,
+        "iqr_pct": 0.091300969
+      },
+      "through_png_s": {
+        "split": [
+          2.279395,
+          2.30352,
+          2.307305,
+          2.31028,
+          2.310305
+        ],
+        "uniform": [
+          2.230995,
+          2.246065,
+          2.256585,
+          2.25767,
+          2.25734
+        ],
+        "median_change_pct": -2.277213152,
+        "iqr_pct": 0.094318842
+      }
+    },
+    {
+      "mode": "quality",
+      "width": 1024,
+      "height": 1024,
+      "tiles": 16,
+      "active": false,
+      "denoise_ms": {
+        "split": [
+          2227.715,
+          2251.095,
+          2246.04,
+          2262.4,
+          2247.615
+        ],
+        "uniform": [
+          2237.255,
+          2246.945,
+          2251.595,
+          2254.26,
+          2245.575
+        ],
+        "median_change_pct": -0.090762875,
+        "iqr_pct": 0.431678905
+      },
+      "through_png_s": {
+        "split": [
+          2.393345,
+          2.418465,
+          2.412475,
+          2.430075,
+          2.414185
+        ],
+        "uniform": [
+          2.40348,
+          2.413885,
+          2.41898,
+          2.42152,
+          2.412355
+        ],
+        "median_change_pct": -0.075801979,
+        "iqr_pct": 0.459016419
+      }
+    },
+    {
+      "mode": "quality",
+      "width": 1408,
+      "height": 1408,
+      "tiles": 31,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          5434.11,
+          5473.56,
+          5473.78,
+          5472.835,
+          5475.51
+        ],
+        "uniform": [
+          5384.795,
+          5434.615,
+          5442.75,
+          5443.875,
+          5434.26
+        ],
+        "median_change_pct": -0.711511338,
+        "iqr_pct": 0.186470172
+      },
+      "through_png_s": {
+        "split": [
+          5.767565,
+          5.808995,
+          5.80865,
+          5.80885,
+          5.811215
+        ],
+        "uniform": [
+          5.718855,
+          5.769725,
+          5.778405,
+          5.77864,
+          5.76924
+        ],
+        "median_change_pct": -0.676020551,
+        "iqr_pct": 0.20162125
+      }
+    },
+    {
+      "mode": "speed",
+      "width": 512,
+      "height": 768,
+      "tiles": 6,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          644.5955,
+          646.2615,
+          645.076,
+          645.8655,
+          644.3555
+        ],
+        "uniform": [
+          628.764,
+          630.5525,
+          630.929,
+          630.743,
+          631.677
+        ],
+        "median_change_pct": -2.341431769,
+        "iqr_pct": 0.237674857
+      },
+      "through_png_s": {
+        "split": [
+          0.709061,
+          0.7107285,
+          0.7098745,
+          0.710493,
+          0.7089695
+        ],
+        "uniform": [
+          0.692904,
+          0.6949985,
+          0.695277,
+          0.6952675,
+          0.6962555
+        ],
+        "median_change_pct": -2.142948629,
+        "iqr_pct": 0.15687267
+      }
+    },
+    {
+      "mode": "speed",
+      "width": 640,
+      "height": 640,
+      "tiles": 7,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          685.8995,
+          687.816,
+          688.1845,
+          688.2805,
+          689.4575
+        ],
+        "uniform": [
+          667.287,
+          669.19,
+          669.492,
+          671.893,
+          671.4435
+        ],
+        "median_change_pct": -2.707991672,
+        "iqr_pct": 0.100811077
+      },
+      "through_png_s": {
+        "split": [
+          0.753115,
+          0.755378,
+          0.7557325,
+          0.755974,
+          0.7570325
+        ],
+        "uniform": [
+          0.734354,
+          0.736507,
+          0.7368995,
+          0.7395755,
+          0.739061
+        ],
+        "median_change_pct": -2.491120214,
+        "iqr_pct": 0.11807898
+      }
+    },
+    {
+      "mode": "speed",
+      "width": 960,
+      "height": 640,
+      "tiles": 10,
+      "active": false,
+      "denoise_ms": {
+        "split": [
+          1065.28,
+          1066.21,
+          1067.3,
+          1067.825,
+          1067.135
+        ],
+        "uniform": [
+          1067.26,
+          1067.425,
+          1069.56,
+          1069.225,
+          1070.84
+        ],
+        "median_change_pct": 0.185866627,
+        "iqr_pct": 0.080641649
+      },
+      "through_png_s": {
+        "split": [
+          1.15871,
+          1.15958,
+          1.1606,
+          1.161275,
+          1.16047
+        ],
+        "uniform": [
+          1.1603,
+          1.160555,
+          1.16308,
+          1.162515,
+          1.164165
+        ],
+        "median_change_pct": 0.137221565,
+        "iqr_pct": 0.106903391
+      }
+    },
+    {
+      "mode": "speed",
+      "width": 1152,
+      "height": 768,
+      "tiles": 14,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          1651.92,
+          1655.455,
+          1655.315,
+          1656.125,
+          1657.125
+        ],
+        "uniform": [
+          1643.425,
+          1652.495,
+          1649.345,
+          1655.225,
+          1654.38
+        ],
+        "median_change_pct": -0.178802806,
+        "iqr_pct": 0.195008094
+      },
+      "through_png_s": {
+        "split": [
+          1.78986,
+          1.793615,
+          1.79353,
+          1.794225,
+          1.79502
+        ],
+        "uniform": [
+          1.781215,
+          1.791105,
+          1.787135,
+          1.79369,
+          1.792835
+        ],
+        "median_change_pct": -0.139940846,
+        "iqr_pct": 0.234833748
+      }
+    },
+    {
+      "mode": "speed",
+      "width": 1280,
+      "height": 768,
+      "tiles": 15,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          1871.81,
+          1872.955,
+          1877.565,
+          1875.63,
+          1874.41
+        ],
+        "uniform": [
+          1840.235,
+          1845.875,
+          1852.26,
+          1849.215,
+          1852.135
+        ],
+        "median_change_pct": -1.408326802,
+        "iqr_pct": 0.098087331
+      },
+      "through_png_s": {
+        "split": [
+          2.025135,
+          2.02606,
+          2.030985,
+          2.02925,
+          2.027905
+        ],
+        "uniform": [
+          1.993125,
+          1.99902,
+          2.00575,
+          2.002805,
+          2.005745
+        ],
+        "median_change_pct": -1.303190834,
+        "iqr_pct": 0.092109471
+      }
+    },
+    {
+      "mode": "speed",
+      "width": 1024,
+      "height": 1024,
+      "tiles": 16,
+      "active": false,
+      "denoise_ms": {
+        "split": [
+          1985.505,
+          1994.385,
+          1990.465,
+          1998.735,
+          1993.995
+        ],
+        "uniform": [
+          1984.44,
+          1990.35,
+          1987.775,
+          1993.23,
+          1992.88
+        ],
+        "median_change_pct": -0.1351443,
+        "iqr_pct": 0.146400114
+      },
+      "through_png_s": {
+        "split": [
+          2.14783,
+          2.156745,
+          2.152815,
+          2.1616,
+          2.15702
+        ],
+        "uniform": [
+          2.14632,
+          2.15294,
+          2.15017,
+          2.155735,
+          2.15605
+        ],
+        "median_change_pct": -0.122862392,
+        "iqr_pct": 0.106119752
+      }
+    },
+    {
+      "mode": "speed",
+      "width": 1408,
+      "height": 1408,
+      "tiles": 31,
+      "active": true,
+      "denoise_ms": {
+        "split": [
+          4921.535,
+          4943.76,
+          4945.1,
+          4935.41,
+          4948.43
+        ],
+        "uniform": [
+          4900.285,
+          4923.41,
+          4930.615,
+          4930.47,
+          4930.36
+        ],
+        "median_change_pct": -0.365166325,
+        "iqr_pct": 0.118713794
+      },
+      "through_png_s": {
+        "split": [
+          5.25091,
+          5.2732,
+          5.27606,
+          5.26609,
+          5.2785
+        ],
+        "uniform": [
+          5.228845,
+          5.25315,
+          5.26011,
+          5.261205,
+          5.25968
+        ],
+        "median_change_pct": -0.356540684,
+        "iqr_pct": 0.077915612
+      }
+    }
+  ],
+  "scores": [
+    {
+      "name": "quality-split-arches-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.998863325,
+      "mae": 0.882339478,
+      "ms_ssim": 0.999936036,
+      "downsample": 2,
+      "reference_rgb_sha256": "eca1303f687ae81e89faf8971332079734cdeb9a3f93c92ebf0fb4000c9496f5",
+      "candidate_rgb_sha256": "9f195fd1f3c3e5b7a938584fe39ca4b58fd5b525fcc8246c41903a662ed60187",
+      "lpips_squeeze": 0.000310175
+    },
+    {
+      "name": "quality-split-watch-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.997307332,
+      "mae": 0.248563131,
+      "ms_ssim": 0.999905163,
+      "downsample": 2,
+      "reference_rgb_sha256": "0f237878675672d2cd25b31883bfd8f8fb391256e6d725b94216cd3ea60f4abf",
+      "candidate_rgb_sha256": "5462d28ed6b4dd2bad5b31cf52cac8a0693a6a2fd26c1a2aee6dcb309597646e",
+      "lpips_squeeze": 0.000669757
+    },
+    {
+      "name": "quality-split-arches-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.990758967,
+      "mae": 2.524605306,
+      "ms_ssim": 0.999268736,
+      "downsample": 3,
+      "reference_rgb_sha256": "97e3cecce81e996399d66448391434d565282eb83d003271d34ea300d8658466",
+      "candidate_rgb_sha256": "0e3830f5bd851fd14bf1bf718a9a94e67aae09c8634a9bc3c6c2a5de2105ac41",
+      "lpips_squeeze": 0.003442617
+    },
+    {
+      "name": "quality-split-watch-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.990089941,
+      "mae": 1.256844889,
+      "ms_ssim": 0.998724959,
+      "downsample": 3,
+      "reference_rgb_sha256": "3547336d3d5e0c89a821ba737afae45bc32433887b4bcceb61118221a2e0af54",
+      "candidate_rgb_sha256": "0687d13b5415d1275d6261d84c225f5c28f7c2c62a8b7472424ab3108a93fc40",
+      "lpips_squeeze": 0.003974554
+    },
+    {
+      "name": "quality-split-arches-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.998298505,
+      "mae": 0.473402235,
+      "ms_ssim": 0.999848519,
+      "downsample": 3,
+      "reference_rgb_sha256": "cba0c6f33e71ac6016975267be8390078f03650a05826ab88918ee7d679baad0",
+      "candidate_rgb_sha256": "76af4090dbb4932b03975fb3cd215b70947ab82052f2c2f89a937ccd4869fd10",
+      "lpips_squeeze": 0.001533877
+    },
+    {
+      "name": "quality-split-watch-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.997763544,
+      "mae": 0.22007921,
+      "ms_ssim": 0.99996394,
+      "downsample": 3,
+      "reference_rgb_sha256": "e30bde4ab3b34a2a37db12a372f44dabc19eaee975d6180437e335c51c3db864",
+      "candidate_rgb_sha256": "071bcff3e46d5750260e9568c2851f05882855e001275447676660437864b247",
+      "lpips_squeeze": 0.00048944
+    },
+    {
+      "name": "quality-split-arches-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.998010406,
+      "mae": 0.706710627,
+      "ms_ssim": 0.999882593,
+      "downsample": 3,
+      "reference_rgb_sha256": "03c97cb20f4553939c23295f1c602185e58f48a9e8d7ed951c5e7a4d454bac79",
+      "candidate_rgb_sha256": "f4dbd244eee25e0b60052b0e208b9fd4a2171d92a8b2c3b149491781a8d307e2",
+      "lpips_squeeze": 0.000998451
+    },
+    {
+      "name": "quality-split-watch-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.997300544,
+      "mae": 0.235123246,
+      "ms_ssim": 0.999945075,
+      "downsample": 3,
+      "reference_rgb_sha256": "a6ae332e04e26994dbc41826b742aad910c46bfe096fbd55e222094ed5ec13ce",
+      "candidate_rgb_sha256": "ea89244a8cb7937f71b66cc27418a28711468bcab7c1c296702b6984d4b88ae4",
+      "lpips_squeeze": 0.000870156
+    },
+    {
+      "name": "quality-split-arches-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.983350241,
+      "mae": 3.848096042,
+      "ms_ssim": 0.996922476,
+      "downsample": 3,
+      "reference_rgb_sha256": "a0de6a3804715b04d663837f78936ad6c1b9c9dfde8735783a0f835f91f68f85",
+      "candidate_rgb_sha256": "9eeb91c49af34cbe5ae83180572b654b2c15e62122618e5a85833f87a566c8ce",
+      "lpips_squeeze": 0.00632991
+    },
+    {
+      "name": "quality-split-watch-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.985862056,
+      "mae": 1.69219496,
+      "ms_ssim": 0.994343627,
+      "downsample": 3,
+      "reference_rgb_sha256": "97225095daa005d0974a446b75a42cc602113572fa6865d38295a355b10e03bb",
+      "candidate_rgb_sha256": "0dd3bd2a144d9789252726505543fe61aac74f830ae52907acb1e048e4203839",
+      "lpips_squeeze": 0.006170998
+    },
+    {
+      "name": "quality-split-arches-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.997093182,
+      "mae": 1.700951576,
+      "ms_ssim": 0.99986514,
+      "downsample": 4,
+      "reference_rgb_sha256": "950810818e7c574551e2eadf61f116b5380dc0a6c751644c1be926dbc8680e8f",
+      "candidate_rgb_sha256": "592f8a78da1c9a6d54d4c7bea656cc600df760017d986bbe53b31a31036bfbf7",
+      "lpips_squeeze": 0.001398657
+    },
+    {
+      "name": "quality-split-watch-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.92831852,
+      "mae": 6.518905958,
+      "ms_ssim": 0.933987863,
+      "downsample": 4,
+      "reference_rgb_sha256": "1868a3cc68c34f715bf8cf51cd3e5315b411a81906c90bd365c299da75d30a25",
+      "candidate_rgb_sha256": "9b2a616eddb9c4146a41ea628fc2b320b7e084a97979200bdbe63481e55eefac",
+      "lpips_squeeze": 0.045429248
+    },
+    {
+      "name": "quality-split-arches-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.988955324,
+      "mae": 3.294338258,
+      "ms_ssim": 0.999550362,
+      "downsample": 6,
+      "reference_rgb_sha256": "89ca8990c89a6f52326e095ccce76e254134aab844d219d012a9fdcb47396bdb",
+      "candidate_rgb_sha256": "baa17e9c6edb57dc1331d2eddd6f4941e70c4d86d383c1400ffbdc4bfab16926",
+      "lpips_squeeze": 0.003648095
+    },
+    {
+      "name": "quality-split-watch-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.995380011,
+      "mae": 0.557763134,
+      "ms_ssim": 0.999746431,
+      "downsample": 6,
+      "reference_rgb_sha256": "6b4b8a0048d3397117d4f655298742d2156f0e3ed7e2260c14ed7022aa0cc623",
+      "candidate_rgb_sha256": "5c05e208e160f034487bcd48845908f243511adb6f9986035d4ad5e6a9f1a8da",
+      "lpips_squeeze": 0.001944653
+    },
+    {
+      "name": "quality-uniform-arches-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.967935707,
+      "mae": 5.634586758,
+      "ms_ssim": 0.993718864,
+      "downsample": 2,
+      "reference_rgb_sha256": "eca1303f687ae81e89faf8971332079734cdeb9a3f93c92ebf0fb4000c9496f5",
+      "candidate_rgb_sha256": "c6b4df383c63b56515184153fc02d11192ff743eb43294f1ce8903da1370d4af",
+      "lpips_squeeze": 0.008932182
+    },
+    {
+      "name": "quality-uniform-watch-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.99524048,
+      "mae": 0.620825873,
+      "ms_ssim": 0.999691556,
+      "downsample": 2,
+      "reference_rgb_sha256": "0f237878675672d2cd25b31883bfd8f8fb391256e6d725b94216cd3ea60f4abf",
+      "candidate_rgb_sha256": "8b14e983519601c3e2fe6e8971c37820a655720b6f76bc630265e0fd44606e94",
+      "lpips_squeeze": 0.001207907
+    },
+    {
+      "name": "quality-uniform-arches-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.985024951,
+      "mae": 3.121462402,
+      "ms_ssim": 0.999039909,
+      "downsample": 3,
+      "reference_rgb_sha256": "97e3cecce81e996399d66448391434d565282eb83d003271d34ea300d8658466",
+      "candidate_rgb_sha256": "b447522455a0b59710f16f7329bdd3000297d3fac9fcc9429ed016b676e6e95b",
+      "lpips_squeeze": 0.004629672
+    },
+    {
+      "name": "quality-uniform-watch-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.993362808,
+      "mae": 0.899977214,
+      "ms_ssim": 0.999656766,
+      "downsample": 3,
+      "reference_rgb_sha256": "3547336d3d5e0c89a821ba737afae45bc32433887b4bcceb61118221a2e0af54",
+      "candidate_rgb_sha256": "92abdca7c5dc4bbca1272f4bc3e80032f18e9b4bb025d970de5daa5d34969472",
+      "lpips_squeeze": 0.001895579
+    },
+    {
+      "name": "quality-uniform-arches-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.998298505,
+      "mae": 0.473402235,
+      "ms_ssim": 0.999848519,
+      "downsample": 3,
+      "reference_rgb_sha256": "cba0c6f33e71ac6016975267be8390078f03650a05826ab88918ee7d679baad0",
+      "candidate_rgb_sha256": "76af4090dbb4932b03975fb3cd215b70947ab82052f2c2f89a937ccd4869fd10",
+      "lpips_squeeze": 0.001533877
+    },
+    {
+      "name": "quality-uniform-watch-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.997763544,
+      "mae": 0.22007921,
+      "ms_ssim": 0.99996394,
+      "downsample": 3,
+      "reference_rgb_sha256": "e30bde4ab3b34a2a37db12a372f44dabc19eaee975d6180437e335c51c3db864",
+      "candidate_rgb_sha256": "071bcff3e46d5750260e9568c2851f05882855e001275447676660437864b247",
+      "lpips_squeeze": 0.00048944
+    },
+    {
+      "name": "quality-uniform-arches-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.966365094,
+      "mae": 5.643734779,
+      "ms_ssim": 0.992301131,
+      "downsample": 3,
+      "reference_rgb_sha256": "03c97cb20f4553939c23295f1c602185e58f48a9e8d7ed951c5e7a4d454bac79",
+      "candidate_rgb_sha256": "7bfb1384db8682c84b89a4dd6f01034ae96b483b10d7ef4823607deeed6886d9",
+      "lpips_squeeze": 0.014708747
+    },
+    {
+      "name": "quality-uniform-watch-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.96396594,
+      "mae": 3.118499379,
+      "ms_ssim": 0.966130916,
+      "downsample": 3,
+      "reference_rgb_sha256": "a6ae332e04e26994dbc41826b742aad910c46bfe096fbd55e222094ed5ec13ce",
+      "candidate_rgb_sha256": "922822912067ea291c00bce0452fd32431985dde367f230acdf4eb6ef14a55f6",
+      "lpips_squeeze": 0.029545151
+    },
+    {
+      "name": "quality-uniform-arches-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.998862729,
+      "mae": 0.570594957,
+      "ms_ssim": 0.999930453,
+      "downsample": 3,
+      "reference_rgb_sha256": "a0de6a3804715b04d663837f78936ad6c1b9c9dfde8735783a0f835f91f68f85",
+      "candidate_rgb_sha256": "4d0e03755923dfe4df161f682559db5afcaede47a47a21797c4fa1a83cbbe2f6",
+      "lpips_squeeze": 0.000548377
+    },
+    {
+      "name": "quality-uniform-watch-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.997162749,
+      "mae": 0.197192044,
+      "ms_ssim": 0.999933455,
+      "downsample": 3,
+      "reference_rgb_sha256": "97225095daa005d0974a446b75a42cc602113572fa6865d38295a355b10e03bb",
+      "candidate_rgb_sha256": "ed68018406782049426327c2a63598cf645d2acffe3d9394e25eb07beda9148a",
+      "lpips_squeeze": 0.000670795
+    },
+    {
+      "name": "quality-uniform-arches-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.997093182,
+      "mae": 1.700951576,
+      "ms_ssim": 0.99986514,
+      "downsample": 4,
+      "reference_rgb_sha256": "950810818e7c574551e2eadf61f116b5380dc0a6c751644c1be926dbc8680e8f",
+      "candidate_rgb_sha256": "592f8a78da1c9a6d54d4c7bea656cc600df760017d986bbe53b31a31036bfbf7",
+      "lpips_squeeze": 0.001398657
+    },
+    {
+      "name": "quality-uniform-watch-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.92831852,
+      "mae": 6.518905958,
+      "ms_ssim": 0.933987863,
+      "downsample": 4,
+      "reference_rgb_sha256": "1868a3cc68c34f715bf8cf51cd3e5315b411a81906c90bd365c299da75d30a25",
+      "candidate_rgb_sha256": "9b2a616eddb9c4146a41ea628fc2b320b7e084a97979200bdbe63481e55eefac",
+      "lpips_squeeze": 0.045429248
+    },
+    {
+      "name": "quality-uniform-arches-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.990867504,
+      "mae": 3.053285373,
+      "ms_ssim": 0.999640824,
+      "downsample": 6,
+      "reference_rgb_sha256": "89ca8990c89a6f52326e095ccce76e254134aab844d219d012a9fdcb47396bdb",
+      "candidate_rgb_sha256": "03ec575aa70a1270f385fdd3b8f022ab3a1d26ec5735c6ed12b9097187f67d80",
+      "lpips_squeeze": 0.00322065
+    },
+    {
+      "name": "quality-uniform-watch-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.995802183,
+      "mae": 0.541414287,
+      "ms_ssim": 0.999781014,
+      "downsample": 6,
+      "reference_rgb_sha256": "6b4b8a0048d3397117d4f655298742d2156f0e3ed7e2260c14ed7022aa0cc623",
+      "candidate_rgb_sha256": "fb6d4b24c92f513f6aeb3229b1bb9020fc2b79c5fef836991a13b0f46d77f5e3",
+      "lpips_squeeze": 0.001834427
+    },
+    {
+      "name": "speed-split-arches-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.963071087,
+      "mae": 6.834745619,
+      "ms_ssim": 0.991744059,
+      "downsample": 2,
+      "reference_rgb_sha256": "eca1303f687ae81e89faf8971332079734cdeb9a3f93c92ebf0fb4000c9496f5",
+      "candidate_rgb_sha256": "5aad55387b4e82b7f799813065dca2899ef5aba27a5b6e08f68e248abf632000",
+      "lpips_squeeze": 0.013258298
+    },
+    {
+      "name": "speed-split-watch-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.98986703,
+      "mae": 1.212538825,
+      "ms_ssim": 0.998423965,
+      "downsample": 2,
+      "reference_rgb_sha256": "0f237878675672d2cd25b31883bfd8f8fb391256e6d725b94216cd3ea60f4abf",
+      "candidate_rgb_sha256": "dc152c248bc27de3cd13a4571f7da332384fe79e778ce748bd72aa4373acf407",
+      "lpips_squeeze": 0.004437245
+    },
+    {
+      "name": "speed-split-arches-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.966319167,
+      "mae": 5.678631999,
+      "ms_ssim": 0.996955184,
+      "downsample": 3,
+      "reference_rgb_sha256": "97e3cecce81e996399d66448391434d565282eb83d003271d34ea300d8658466",
+      "candidate_rgb_sha256": "801777d479e19f6f3d35d8116eabdb4cf34fc9397cc0331f3a0f5c908e5374c1",
+      "lpips_squeeze": 0.01242412
+    },
+    {
+      "name": "speed-split-watch-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.983636945,
+      "mae": 1.748647461,
+      "ms_ssim": 0.997648049,
+      "downsample": 3,
+      "reference_rgb_sha256": "3547336d3d5e0c89a821ba737afae45bc32433887b4bcceb61118221a2e0af54",
+      "candidate_rgb_sha256": "2d00bb64e8fa2c51f7ae7e9cdd355087660b7d86a04404932692b591a6b5a46e",
+      "lpips_squeeze": 0.007460963
+    },
+    {
+      "name": "speed-split-arches-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.98988715,
+      "mae": 2.728953451,
+      "ms_ssim": 0.999052859,
+      "downsample": 3,
+      "reference_rgb_sha256": "cba0c6f33e71ac6016975267be8390078f03650a05826ab88918ee7d679baad0",
+      "candidate_rgb_sha256": "b7654fbff51d606dff5bb72bfbcb36895cd0ea8a9af1cd2d0257ed422821e16e",
+      "lpips_squeeze": 0.004733658
+    },
+    {
+      "name": "speed-split-watch-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.990845504,
+      "mae": 1.24878635,
+      "ms_ssim": 0.99899699,
+      "downsample": 3,
+      "reference_rgb_sha256": "e30bde4ab3b34a2a37db12a372f44dabc19eaee975d6180437e335c51c3db864",
+      "candidate_rgb_sha256": "39d7ab4c1a78184f06a3388e40fab51312577eb9808073b52ec5231753b69f74",
+      "lpips_squeeze": 0.005665447
+    },
+    {
+      "name": "speed-split-arches-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.982957185,
+      "mae": 4.115761839,
+      "ms_ssim": 0.998241911,
+      "downsample": 3,
+      "reference_rgb_sha256": "03c97cb20f4553939c23295f1c602185e58f48a9e8d7ed951c5e7a4d454bac79",
+      "candidate_rgb_sha256": "6bfae26bdce70f2691f0081dfbc84b70ef0b59130bb21b7ca2dbc213d38d6c3a",
+      "lpips_squeeze": 0.007938068
+    },
+    {
+      "name": "speed-split-watch-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.991380286,
+      "mae": 1.038954747,
+      "ms_ssim": 0.998604467,
+      "downsample": 3,
+      "reference_rgb_sha256": "a6ae332e04e26994dbc41826b742aad910c46bfe096fbd55e222094ed5ec13ce",
+      "candidate_rgb_sha256": "e5a2278b67468f9979cea57b5b3ea449a4a294161647e6028c419ee5905ee606",
+      "lpips_squeeze": 0.006344352
+    },
+    {
+      "name": "speed-split-arches-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.97586114,
+      "mae": 5.3062795,
+      "ms_ssim": 0.996003152,
+      "downsample": 3,
+      "reference_rgb_sha256": "a0de6a3804715b04d663837f78936ad6c1b9c9dfde8735783a0f835f91f68f85",
+      "candidate_rgb_sha256": "e9ead4bbc4ea801a98692ca670d1c38594258c487a22d8c1bd0f4f9bcb916cd6",
+      "lpips_squeeze": 0.00917122
+    },
+    {
+      "name": "speed-split-watch-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.982214657,
+      "mae": 1.980515205,
+      "ms_ssim": 0.993152852,
+      "downsample": 3,
+      "reference_rgb_sha256": "97225095daa005d0974a446b75a42cc602113572fa6865d38295a355b10e03bb",
+      "candidate_rgb_sha256": "cfe45fa96a8e7a42cb2009546070b91c8b792c21d92467476ed3d0b9a71054f7",
+      "lpips_squeeze": 0.009607998
+    },
+    {
+      "name": "speed-split-arches-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.980452368,
+      "mae": 5.400761604,
+      "ms_ssim": 0.998855426,
+      "downsample": 4,
+      "reference_rgb_sha256": "950810818e7c574551e2eadf61f116b5380dc0a6c751644c1be926dbc8680e8f",
+      "candidate_rgb_sha256": "2f0703c3b842c929e9e355818a3710f2ddbd7db9e915b6fe886e64a460c0272d",
+      "lpips_squeeze": 0.008454119
+    },
+    {
+      "name": "speed-split-watch-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.926762713,
+      "mae": 6.653079033,
+      "ms_ssim": 0.933458138,
+      "downsample": 4,
+      "reference_rgb_sha256": "1868a3cc68c34f715bf8cf51cd3e5315b411a81906c90bd365c299da75d30a25",
+      "candidate_rgb_sha256": "8261de776d17e4b773534bb0da806e5fd82a365428577d4a30f7326c9415bb26",
+      "lpips_squeeze": 0.048109107
+    },
+    {
+      "name": "speed-split-arches-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.97179962,
+      "mae": 6.422208423,
+      "ms_ssim": 0.998499765,
+      "downsample": 6,
+      "reference_rgb_sha256": "89ca8990c89a6f52326e095ccce76e254134aab844d219d012a9fdcb47396bdb",
+      "candidate_rgb_sha256": "b267aaf23e725ec6be3f70bd1ee4e0511afed42df749078823c22f374105754d",
+      "lpips_squeeze": 0.009766204
+    },
+    {
+      "name": "speed-split-watch-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.991715804,
+      "mae": 0.992302004,
+      "ms_ssim": 0.999145251,
+      "downsample": 6,
+      "reference_rgb_sha256": "6b4b8a0048d3397117d4f655298742d2156f0e3ed7e2260c14ed7022aa0cc623",
+      "candidate_rgb_sha256": "04e055d5a61b585f1d78158e95fce7b3e2c357ca1848f62f40e9129a2d136b41",
+      "lpips_squeeze": 0.007061224
+    },
+    {
+      "name": "speed-uniform-arches-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.936584062,
+      "mae": 8.964764913,
+      "ms_ssim": 0.985715216,
+      "downsample": 2,
+      "reference_rgb_sha256": "eca1303f687ae81e89faf8971332079734cdeb9a3f93c92ebf0fb4000c9496f5",
+      "candidate_rgb_sha256": "f73019ecf8714ff0271ddea50ed458d67bf6b6119410f9cf60599624c09cdeb5",
+      "lpips_squeeze": 0.019037029
+    },
+    {
+      "name": "speed-uniform-watch-512",
+      "width": 512,
+      "height": 768,
+      "ssim": 0.989323517,
+      "mae": 1.321268717,
+      "ms_ssim": 0.998252484,
+      "downsample": 2,
+      "reference_rgb_sha256": "0f237878675672d2cd25b31883bfd8f8fb391256e6d725b94216cd3ea60f4abf",
+      "candidate_rgb_sha256": "bfe7fc53c94ea092b48eaa19868b2c357a346c2831f4628d7a649ba6a9e6f5c3",
+      "lpips_squeeze": 0.004797545
+    },
+    {
+      "name": "speed-uniform-arches-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.959456572,
+      "mae": 6.057818197,
+      "ms_ssim": 0.996650363,
+      "downsample": 3,
+      "reference_rgb_sha256": "97e3cecce81e996399d66448391434d565282eb83d003271d34ea300d8658466",
+      "candidate_rgb_sha256": "3632a41ae6bb2146c7f96e4ecda35ecbd4e06c3e55b607bf9aa227661907175f",
+      "lpips_squeeze": 0.014093274
+    },
+    {
+      "name": "speed-uniform-watch-640",
+      "width": 640,
+      "height": 640,
+      "ssim": 0.986380174,
+      "mae": 1.46423584,
+      "ms_ssim": 0.998668588,
+      "downsample": 3,
+      "reference_rgb_sha256": "3547336d3d5e0c89a821ba737afae45bc32433887b4bcceb61118221a2e0af54",
+      "candidate_rgb_sha256": "d0fc81bd6bce138a6fcb57aefb79146eb98ace1dfd37ef224c684160bcba21dd",
+      "lpips_squeeze": 0.005652822
+    },
+    {
+      "name": "speed-uniform-arches-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.98988715,
+      "mae": 2.728953451,
+      "ms_ssim": 0.999052859,
+      "downsample": 3,
+      "reference_rgb_sha256": "cba0c6f33e71ac6016975267be8390078f03650a05826ab88918ee7d679baad0",
+      "candidate_rgb_sha256": "b7654fbff51d606dff5bb72bfbcb36895cd0ea8a9af1cd2d0257ed422821e16e",
+      "lpips_squeeze": 0.004733658
+    },
+    {
+      "name": "speed-uniform-watch-960",
+      "width": 960,
+      "height": 640,
+      "ssim": 0.990845504,
+      "mae": 1.24878635,
+      "ms_ssim": 0.99899699,
+      "downsample": 3,
+      "reference_rgb_sha256": "e30bde4ab3b34a2a37db12a372f44dabc19eaee975d6180437e335c51c3db864",
+      "candidate_rgb_sha256": "39d7ab4c1a78184f06a3388e40fab51312577eb9808073b52ec5231753b69f74",
+      "lpips_squeeze": 0.005665447
+    },
+    {
+      "name": "speed-uniform-arches-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.958104149,
+      "mae": 6.645537953,
+      "ms_ssim": 0.992021552,
+      "downsample": 3,
+      "reference_rgb_sha256": "03c97cb20f4553939c23295f1c602185e58f48a9e8d7ed951c5e7a4d454bac79",
+      "candidate_rgb_sha256": "ff75ab7a1a9884d7d832473b77e935a3b4c90c1e920eacebdbc2220709385374",
+      "lpips_squeeze": 0.017575203
+    },
+    {
+      "name": "speed-uniform-watch-1152",
+      "width": 1152,
+      "height": 768,
+      "ssim": 0.961258177,
+      "mae": 3.373586772,
+      "ms_ssim": 0.965235147,
+      "downsample": 3,
+      "reference_rgb_sha256": "a6ae332e04e26994dbc41826b742aad910c46bfe096fbd55e222094ed5ec13ce",
+      "candidate_rgb_sha256": "1458006ad758101e8fb06b2a35a502041070c3abec6c99ab9306a0be6708b60e",
+      "lpips_squeeze": 0.033087634
+    },
+    {
+      "name": "speed-uniform-arches-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.987477949,
+      "mae": 3.882301161,
+      "ms_ssim": 0.998653009,
+      "downsample": 3,
+      "reference_rgb_sha256": "a0de6a3804715b04d663837f78936ad6c1b9c9dfde8735783a0f835f91f68f85",
+      "candidate_rgb_sha256": "84dc693f960879b4ed149bfbbbdb0205513b057f1ab8e8f6f08aa9d96faf078c",
+      "lpips_squeeze": 0.005186255
+    },
+    {
+      "name": "speed-uniform-watch-1280",
+      "width": 1280,
+      "height": 768,
+      "ssim": 0.991023366,
+      "mae": 0.907850817,
+      "ms_ssim": 0.99859339,
+      "downsample": 3,
+      "reference_rgb_sha256": "97225095daa005d0974a446b75a42cc602113572fa6865d38295a355b10e03bb",
+      "candidate_rgb_sha256": "c04e3c28367cbde21e8390bf7e22dc35d8350feac6dc67efbc96e3c27d369e93",
+      "lpips_squeeze": 0.005111829
+    },
+    {
+      "name": "speed-uniform-arches-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.980452368,
+      "mae": 5.400761604,
+      "ms_ssim": 0.998855426,
+      "downsample": 4,
+      "reference_rgb_sha256": "950810818e7c574551e2eadf61f116b5380dc0a6c751644c1be926dbc8680e8f",
+      "candidate_rgb_sha256": "2f0703c3b842c929e9e355818a3710f2ddbd7db9e915b6fe886e64a460c0272d",
+      "lpips_squeeze": 0.008454119
+    },
+    {
+      "name": "speed-uniform-watch-1024",
+      "width": 1024,
+      "height": 1024,
+      "ssim": 0.926762713,
+      "mae": 6.653079033,
+      "ms_ssim": 0.933458138,
+      "downsample": 4,
+      "reference_rgb_sha256": "1868a3cc68c34f715bf8cf51cd3e5315b411a81906c90bd365c299da75d30a25",
+      "candidate_rgb_sha256": "8261de776d17e4b773534bb0da806e5fd82a365428577d4a30f7326c9415bb26",
+      "lpips_squeeze": 0.048109107
+    },
+    {
+      "name": "speed-uniform-arches-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.971650556,
+      "mae": 6.450140499,
+      "ms_ssim": 0.998581916,
+      "downsample": 6,
+      "reference_rgb_sha256": "89ca8990c89a6f52326e095ccce76e254134aab844d219d012a9fdcb47396bdb",
+      "candidate_rgb_sha256": "72f90f823f272a8a38d674469c1f14343102704e90d7aae3ce005f6d7cf1aad8",
+      "lpips_squeeze": 0.009819089
+    },
+    {
+      "name": "speed-uniform-watch-1408",
+      "width": 1408,
+      "height": 1408,
+      "ssim": 0.992269235,
+      "mae": 0.970311861,
+      "ms_ssim": 0.999148461,
+      "downsample": 6,
+      "reference_rgb_sha256": "6b4b8a0048d3397117d4f655298742d2156f0e3ed7e2260c14ed7022aa0cc623",
+      "candidate_rgb_sha256": "35954ac64229dede855047e7ae230ebdf1e946152a9911f5fbbf3cf234d9467b",
+      "lpips_squeeze": 0.006796965
+    }
+  ]
+}
