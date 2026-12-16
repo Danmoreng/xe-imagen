@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "imagegen/pins.hpp"
 #include "gallery.hpp"
 #include "file_io.hpp"
 #include "snapback.hpp"
@@ -126,9 +127,9 @@ void annotations(Json& row, const Json& changes) {
 #ifdef XE_GEMMA
 void verify_gallery_models(const fs::path& models) {
     verify(models / "embeddinggemma-2-BF16.gguf",
-           "68bae29d62fb8c7d23e98d21fd4662753ddd636e6b62b8a70dfe059a9844f216");
+           pins::gallery_embedding);
     verify(models / "mmproj-embeddinggemma-2-BF16.gguf",
-           "d2033b3cd0223cfb2e7a2b50dc80a664c78c816d375f5b017ec3ef80ee0bc766");
+           pins::gallery_projector);
 }
 #endif
 

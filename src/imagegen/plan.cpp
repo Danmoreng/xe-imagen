@@ -2,6 +2,7 @@
 // Copyright 2026 xe-serve contributors
 // Modified for the standalone XE Imagen runtime.
 
+#include "imagegen/pins.hpp"
 #include "planning.hpp"
 #include "verified.hpp"
 #include "convrot.hpp"
@@ -135,7 +136,7 @@ void inspect_shard(const fs::path& path, const JsonVal& file, Inventory& dst) {
 
 void verify_grounding_weights(const fs::path& encoder) {
     auto file = jv_obj();
-    file.obj() = {{"bytes",jv_int(9350798360)},{"sha256",jv_str("8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f")}};
+    file.obj() = {{"bytes",jv_int(9350798360)},{"sha256",jv_str(pins::ideogram_encoder)}};
     Inventory inv;
     inspect_shard(encoder,file,inv);
 }
@@ -149,11 +150,11 @@ std::string verify_magic_weights(const fs::path& encoder, const fs::path& adapte
     };
     const bool community = !dflash.empty() && fs::file_size(dflash)==1258362080;
     if (community)
-        verify(dflash,1258362080,"574e565acb99fd65c090ed488c716cfafb578b46184d2d1b4e63b139ce7b0b85");
+        verify(dflash,1258362080,pins::veladraft_200k);
     else if (!dflash.empty())
-        verify(dflash,1258362136,"b8cf0cc1f5394ddf55dbb097b8e3149bdf2a511930e51ec1eec483411110c661");
+        verify(dflash,1258362136,pins::veladraft_v031);
     verify_grounding_weights(encoder);
-    verify(adapter,840052936,"6619532aa6cd3ee869a5efeb7f808b35fbdf48c0e96e52bcba24fdcedf2670c0");
+    verify(adapter,840052936,pins::magic_adapter);
     return dflash.empty() ? "none" : community ? "veladraft-200k" : "veladraft-v0.3.1";
 }
 

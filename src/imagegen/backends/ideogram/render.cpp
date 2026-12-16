@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
+#include "imagegen/pins.hpp"
 #include "imagegen/render_timing.hpp"
 #include "imagegen/generation.hpp"
 #include "imagegen/condition.hpp"
@@ -31,7 +32,7 @@ LatentFormat load_format(const fs::path& path) {
     LatentFormat format;
     const auto data = read_input(path/"ideogram46-format.f32");
     check(data.size() == 1024 && hash_bytes(data.data(),data.size()) ==
-          "8630d5371e6931f94f21b8ca9f5e5b248fa00571354ae04f6408bfc1e32cd2fb",
+          pins::ideogram_format,
           "unexpected latent normalization, run xe-imagen prepare");
     std::memcpy(format.scale.data(),data.data(),512);
     std::memcpy(format.shift.data(),data.data()+512,512);

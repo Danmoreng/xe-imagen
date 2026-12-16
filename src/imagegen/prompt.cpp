@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 
+#include "imagegen/pins.hpp"
 #include "prompt.hpp"
 #include "qwen_geometry.hpp"
 #include "../json_mini.hpp"
@@ -147,11 +148,11 @@ struct PromptTokenizer::Model {
         // vocabulary the ordered merge ranks are exactly token IDs 256..151642.
         // Verify the pinned vocabulary, but avoid building a second JSON tree.
         (void)asset(dir / "vocab.json",
-            "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910");
+            pins::vocab);
         std::istringstream rules(asset(dir / "merges.txt",
-            "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"));
+            pins::merges));
         const auto config = JsonParser::parse_document(asset(dir / "tokenizer_config.json",
-            "49292bd4a58a43382bf01311bc3ed7a151a7f16fe07d155e900ea1af281555db"));
+            pins::tokenizer_config));
         for (const auto& [id, info] : config.at("added_tokens_decoder").obj()) {
             const auto token = std::stoul(id);
             const auto& text = info.at("content").as_str();

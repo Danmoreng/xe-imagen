@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "imagegen/pins.hpp"
 #include "server.hpp"
 #include "file_io.hpp"
 #include "sha256.hpp"
@@ -107,16 +108,16 @@ int prepare_assets(const fs::path& manifest, const fs::path& comfy) {
     };
     const Asset assets[]{
         {"t5.json", read_asset(comfy / "comfy/text_encoders/t5_tokenizer/tokenizer.json"),
-         "6cd1badb7467cdab971403bbeb1945070ca385652385a2b6549f672b08089dfc"},
-        {"ideogram46-format.f32", data, "8630d5371e6931f94f21b8ca9f5e5b248fa00571354ae04f6408bfc1e32cd2fb"},
+         pins::anima_tokenizer},
+        {"ideogram46-format.f32", data, pins::ideogram_format},
         {"ideogram46-magic.json", prompts.dump(),
-         "67143fee2a4cf7bbd2936c00887ebe9d6857af0941cf5da1a7f012e8be23c334"},
+         pins::magic_prompts},
         {"merges.txt", read_asset(dir / "merges.txt"),
-         "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"},
+         pins::merges},
         {"tokenizer_config.json", read_asset(dir / "tokenizer_config.json"),
-         "49292bd4a58a43382bf01311bc3ed7a151a7f16fe07d155e900ea1af281555db"},
+         pins::tokenizer_config},
         {"vocab.json", read_asset(dir / "vocab.json"),
-         "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"}};
+         pins::vocab}};
     for (auto& a : assets)
         if (sha256_hex(sha256_bytes({reinterpret_cast<const uint8_t*>(a.bytes.data()), a.bytes.size()})) !=
             a.digest)

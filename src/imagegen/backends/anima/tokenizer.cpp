@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "imagegen/pins.hpp"
 #include "tokenizer.hpp"
 #include "segments.hpp"
 #include "imagegen/verified.hpp"
@@ -70,7 +71,7 @@ class Unigram {
         const auto* bytes = reinterpret_cast<const uint8_t*>(text.data());
         if (!in.read(text.data(), text.size()) || in.peek() != EOF ||
             sha256_hex(sha256_bytes({bytes, text.size()})) !=
-                "6cd1badb7467cdab971403bbeb1945070ca385652385a2b6549f672b08089dfc")
+                pins::anima_tokenizer)
             throw std::runtime_error("Expected the pinned T5 tokenizer in tokenizer/t5.json");
         auto doc = JsonParser::parse_document(text, true);
         const auto& pieces = doc.at("model").at("vocab").arr();

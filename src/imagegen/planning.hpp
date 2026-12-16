@@ -2,6 +2,7 @@
 // Copyright 2026 xe-serve contributors
 // Modified for the standalone XE Imagen runtime.
 #pragma once
+#include "imagegen/pins.hpp"
 #include "plan.hpp"
 #include "vae_tiles.hpp"
 #include "qwen_geometry.hpp"
@@ -71,6 +72,6 @@ inline void pin(const JsonVal& files, const char* role, Bytes bytes, const char*
             && shards.front().at("sha256").as_str() == sha, std::string("wrong official model component ") + role);
 }
 inline void pin_flux2_vae(const JsonVal& files) {
-    pin(files, "vae", 336211292, "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3");
+    pin(files, "vae", 336211292, pins::flux2_vae);
 }
 } // namespace xe2::imagegen::planning

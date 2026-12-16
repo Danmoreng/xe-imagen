@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 // Modified for the standalone XE Imagen runtime.
+#include "imagegen/pins.hpp"
 #include "imagegen/planning.hpp"
 #include <set>
 
@@ -206,8 +207,8 @@ void Ideogram::validate_manifest(const JsonVal& doc) {
     if (precision == "bf16") return;
     const auto& files = doc.at("components");
     // ideogram-ai/Ideogram-4.6-dev-Comfy at d93b2476272e07ca999f8931ed950b7d8691c2ac.
-    pin(files, "encoder", 9350798360, "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f");
-    pin(files, "dit", 9588217306, "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af");
+    pin(files, "encoder", 9350798360, pins::ideogram_encoder);
+    pin(files, "dit", 9588217306, pins::ideogram_dit);
     pin_flux2_vae(files);
 }
 

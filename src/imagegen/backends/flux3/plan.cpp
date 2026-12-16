@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 // Modified for the standalone XE Imagen runtime.
+#include "imagegen/pins.hpp"
 #include "imagegen/planning.hpp"
 #include "imagegen/backend_memory.hpp"
 
@@ -11,8 +12,8 @@ void Flux3::validate_manifest(const JsonVal& doc) {
     (void)parse_job(doc.at("request"), doc.at("profile"));
     require(doc.at("precision").as_str() == "int8_convrot", "unsupported FLUX.3 precision");
     const auto& files = doc.at("components");
-    pin(files, "encoder", 4858559240, "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c");
-    pin(files, "dit", 5827874779, "847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2");
+    pin(files, "encoder", 4858559240, pins::flux3_encoder);
+    pin(files, "dit", 5827874779, pins::flux3_dit);
     pin_flux2_vae(files);
 }
 

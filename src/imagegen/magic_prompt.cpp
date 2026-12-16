@@ -2,6 +2,7 @@
 // Copyright 2026 xe-serve contributors
 // Modified for XE Imagen Magic Prompt decode modes.
 
+#include "imagegen/pins.hpp"
 #include "magic_prompt.hpp"
 #include "models.hpp"
 #include "../sha256.hpp"
@@ -361,7 +362,7 @@ std::string magic_caption(const std::filesystem::path& tokenizer_dir, const Magi
     const auto data = read_text(tokenizer_dir / "ideogram46-magic.json");
     const auto bytes = reinterpret_cast<const std::uint8_t*>(data.data());
     require(sha256_hex(sha256_bytes({bytes, data.size()})) ==
-            "67143fee2a4cf7bbd2936c00887ebe9d6857af0941cf5da1a7f012e8be23c334",
+            pins::magic_prompts,
             "template checksum mismatch, run xe-imagen prepare with the pinned ComfyUI checkout");
     const auto source = Json::parse(data);
     const MagicTemplates templates{source.at("brief"), source.at("caption"), source.at("edit")};

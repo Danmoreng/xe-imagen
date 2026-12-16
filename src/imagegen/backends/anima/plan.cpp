@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "imagegen/pins.hpp"
 #include "imagegen/planning.hpp"
 #include "imagegen/backend_memory.hpp"
 
@@ -15,9 +16,9 @@ void Anima::validate_manifest(const JsonVal& doc) {
     fields(doc.at("profile"), {"device_bytes", "reserve_bytes", "max_alloc_bytes"});
     require(doc.at("precision").as_str() == "bf16", "expected Anima BF16 weights");
     const auto& files = doc.at("components");
-    pin(files, "encoder", 1192135096, "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba");
-    pin(files, "dit", 4182230656, "15e47432107d9786008f9f0e0825b84db65f5b1a83f9cb6bdae08bd612abc25e");
-    pin(files, "vae", 253806246, "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f");
+    pin(files, "encoder", 1192135096, pins::anima_encoder);
+    pin(files, "dit", 4182230656, pins::anima_dit);
+    pin(files, "vae", 253806246, pins::anima_vae);
 }
 
 JsonVal Anima::memory_plan(const JsonVal& doc, const Components& weights) {
