@@ -4,6 +4,7 @@
 #include "imagegen/magic.hpp"
 #include "imagegen/progress.hpp"
 #include <cassert>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <fstream>
@@ -162,8 +163,15 @@ static void image_checks(const fs::path& manifest, const std::string& kernels, c
     const auto hash = render();
     const auto warm = bytes();
     assert(hash.size() == 64 && warm == session.info().image);
+    using Clock = std::chrono::steady_clock;
+    auto recovery = [&] {
+        const auto start = Clock::now();
+        assert(render() == hash);
+        return std::chrono::duration<double, std::milli>(Clock::now()-start).count();
+    };
     expect_cancel([](Progress p) { return p.phase != Phase::sampling || p.step == 0; }, render);
     assert(bytes() == warm && session.info().image == warm);
+    const auto cancel_ms = recovery();
     job.prompt = "A gold vase";
     fail_launch = true;
     try { render(); assert(false); }
@@ -184,12 +192,17 @@ static void image_checks(const fs::path& manifest, const std::string& kernels, c
     job.sampling.width = 1024;
     expect_oom(1, render);
     job.sampling.width = 512;
-    assert(render() == hash);
+    const auto oom_ms = recovery();
     assert(bytes() == warm && session.info().image == warm);
     for (int i = 0; i < 50; ++i) {
         assert(render() == hash);
         assert(bytes() == warm && session.info().image == warm);
     }
+    std::ofstream metrics(root/"recovery.json");
+    metrics.exceptions(std::ios::failbit | std::ios::badbit);
+    metrics << "{\"jobs\":50,\"before_bytes\":" << warm << ",\"after_bytes\":" << bytes()
+            << ",\"cancel_retry_ms\":" << cancel_ms << ",\"oom_retry_ms\":" << oom_ms << "}\n";
+    metrics.close();
     std::cout << "PASS 50 jobs, " << warm << " resident bytes, zero drift\n";
 }
 

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "text": [
+    {"name":"printshop","seed":810301,"prompt":"A letterpress poster with the exact words \"NORTH PIER\" in ivory capitals, a navy background, simple red anchor, wide blank margins. No other lettering.","ocr":"NORTH PIER"},
+    {"name":"lightbox","seed":810302,"prompt":"Front view of a cinema lightbox at dusk. The only visible text is \"LUNA 24\" in crisp black letters on white glass. Rain on the pavement.","ocr":"LUNA 24"},
+    {"name":"watch","seed":810303,"prompt":"A watchmaker's open hand holding a tiny brass escapement, magnifier and tweezers on green felt behind it, soft daylight, macro photograph."},
+    {"name":"reef","seed":810304,"prompt":"An underwater reef seen from below at noon, an enormous translucent jellyfish drifting over pale fan corals and a school of tiny silver fish."},
+    {"name":"arches","seed":810305,"prompt":"A long cloister with repeated horseshoe arches and blue glazed tile mosaics. Symmetric one point perspective, fine ink hatching, a lone gardener on the left."},
+    {"name":"frost","seed":810306,"prompt":"White arctic hare on fresh snow, subtle blue shadows and individual whiskers in profile. High key wildlife photograph."},
+    {"name":"nocturne","seed":810307,"prompt":"After midnight in a dark kitchen a single pear is illuminated by refrigerator light. Deep green shadows and a reflection on polished black stone."},
+    {"name":"tea","seed":810308,"prompt":"Exactly three porcelain cups on a checkered tablecloth. From left to right, one yellow, one blue, one red. Overhead gouache illustration."},
+    {"name":"marathon","seed":810309,"prompt":"Two elderly runners crossing a finish line together, one holding the other's hand. Candid sports photo, confetti and motion blur behind them."},
+    {"name":"weave","seed":810310,"prompt":"Close textile study of braided copper wire, loose blue threads and torn linen, side lighting revealing every strand, warm gray background."}
+  ],
+  "edits": [
+    {"name":"sunset","seed":810311,"prompt":"Replace the orange sun in <ref_image_0> with a white crescent moon, keeping the hills and composition."},
+    {"name":"tiles","seed":810312,"prompt":"Change the dark blue squares of <ref_image_0> to forest green while preserving the checkerboard and circle."},
+    {"name":"sail","seed":810313,"prompt":"Add a reflection of the sailboat to the water in <ref_image_0>. Preserve the shape and color of the sail."},
+    {"name":"fruit","seed":810314,"prompt":"Give the red fruit in <ref_image_0> a second leaf and a small highlight, retaining the pale background."},
+    {"name":"window","seed":810315,"prompt":"Turn the sky outside the four window panes in <ref_image_0> into a starry night. Leave the window frame in place."}
+  ]
+}
