@@ -24,11 +24,7 @@ public:
     }
     ~DeviceBuffer() noexcept {
         try { reset(); }
-        catch (...) {
-            // The runtime still tracks the allocation. Never release memory
-            // under in-flight work after a failed synchronization.
-            rt_->dma_fault_poisoned_ = true;
-        }
+        catch (...) { /* The runtime owns deferred cleanup. */ }
     }
     void swap(DeviceBuffer& other) noexcept {
         std::swap(rt_, other.rt_);
@@ -43,8 +39,17 @@ public:
         return std::exchange(ptr_, nullptr);
     }
     void reset() {
-        if (ptr_) rt_->free_device(ptr_);
-        release();
+        if (!ptr_) return;
+        // Transfer sole responsibility back to the runtime before any
+        // throwing call. A failed reset must not retry in this destructor.
+        auto* runtime = rt_;
+        auto* allocation = release();
+        try { runtime->free_device(allocation); }
+        catch (...) {
+            // Teardown will reclaim tracked memory only after a confirmed drain.
+            runtime->try_drain_for_teardown();
+            throw;
+        }
     }
 };
 } // namespace xe2::imagegen

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 #include "imagegen/request.hpp"
+#include "imagegen/file_io.hpp"
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
@@ -21,6 +22,19 @@ void reject(const std::string& object) {
 } // namespace
 
 int main() try {
+    {
+        namespace fs = std::filesystem;
+        char pattern[] = "/tmp/xe-confined-XXXXXX";
+        const auto* path = ::mkdtemp(pattern);
+        require(path != nullptr);
+        auto link = fs::path(path) / "dangling";
+        fs::create_symlink("../missing-" + link.parent_path().filename().string(), link);
+        bool rejected = false;
+        try { (void)confined_path(path, "dangling"); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        fs::remove_all(path);
+        require(rejected);
+    }
     auto single = parse(R"({"prompt":"雨","seed":"18446744073709551615"})");
     require(single.encoder_mode == "tiled" && single.mode.empty());
     require(single.reuse_steps.empty());

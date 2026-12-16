@@ -85,12 +85,6 @@ jobs:
       fail-fast: false
       matrix:
         sanitizer: ['address,undefined', thread]
-        # Run TSan on manual dispatch until the server hardening lands.
-        manual:
-          - ${{ github.event_name == 'workflow_dispatch' }}
-        exclude:
-          - sanitizer: thread
-            manual: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

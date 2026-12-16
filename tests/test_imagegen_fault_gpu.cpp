@@ -19,6 +19,7 @@ namespace fs = std::filesystem;
 
 namespace {
 int countdown = -1;
+void* fail_free = nullptr;
 bool injected = false;
 bool fail_launch = false;
 std::unordered_map<void*, size_t> live;
@@ -65,6 +66,10 @@ ze_result_t __wrap_zeMemAllocDevice(ze_context_handle_t context, const ze_device
     return status;
 }
 ze_result_t __wrap_zeMemFree(ze_context_handle_t context, void* ptr) {
+    if (ptr && ptr == fail_free) {
+        fail_free = nullptr;
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
     auto status = __real_zeMemFree(context, ptr);
     if (status == ZE_RESULT_SUCCESS) live.erase(ptr);
     return status;
@@ -112,6 +117,16 @@ static void runtime_checks(const std::string& kernels) {
     rt.sync_pending();
     assert(rt.ts_cursor_ == 1 && rt.ts_launch_names_.size() == 1);
     rt.ts_dump("retry", 0);
+    void* deferred;
+    {
+        DeviceBuffer buffer(rt, 4096);
+        deferred = fail_free = buffer.get();
+        try { buffer.reset(); assert(false); }
+        catch (const std::runtime_error&) {}
+        assert(!buffer.get() && !buffer.size() && !fail_free);
+    }
+    assert(live.contains(deferred) && !rt.dma_fault_poisoned_);
+    // Only runtime teardown may retry the tracked allocation.
 }
 
 static void magic_checks(const fs::path& manifest, const std::string& kernels, const fs::path& root) {

@@ -251,6 +251,7 @@ kernel void vis_gemm_bf16_bias(
 // 5. Axial 2D RoPE on Q and K + split QKV [N, 3, 16, 72] -> head-major Q, K, V [16, N, 72]
 //    Grid: (16, N, 1), Local: (64, 1, 1) (lanes 0..35 active: pair (lid, lid+36))
 __attribute__((intel_reqd_sub_group_size(16)))
+__attribute__((reqd_work_group_size(64,1,1)))
 kernel void vis_rope_2d_bf16(
     global const ushort* restrict qkv,      // [N, 3, 16, 72] BF16
     global const float*  restrict inv_freq, // [18] FP32 (1 / 10000^(2j/36))

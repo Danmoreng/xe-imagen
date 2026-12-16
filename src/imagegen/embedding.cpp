@@ -15,6 +15,7 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+#include <utility>
 #ifdef XE_GEMMA
 #include "ggml-backend.h"
 #include "llama.h"
@@ -214,14 +215,16 @@ void Embedder::close() {
         return;
     ::close(fd);
     fd = -1;
+    const auto child = std::exchange(pid, -1);
+    if (child <= 0) return;
     for (int i = 0; i < 100; ++i) {
-        auto rc = ::waitpid(pid, nullptr, WNOHANG);
-        if (rc == pid || (rc < 0 && errno != EINTR))
+        auto rc = ::waitpid(child, nullptr, WNOHANG);
+        if (rc == child || (rc < 0 && errno != EINTR))
             return;
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    ::kill(pid, SIGKILL);
-    while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+    ::kill(child, SIGKILL);
+    while (::waitpid(child, nullptr, 0) < 0 && errno == EINTR) {
     }
 }
 Vector768 Embedder::encode(const fs::path& models, std::string mode, std::string input) {

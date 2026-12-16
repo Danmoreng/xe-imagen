@@ -209,6 +209,7 @@ void Gallery::validate(const Json& recipe) const {
             const auto& colors = region.at("color_palette");
             check(colors.is_array() && colors.size() <= 16);
             for (const auto& item : colors) {
+                check(item.is_string());
                 auto color = std::string_view(item.get_ref<const std::string&>());
                 if (color.empty()) continue;
                 if (color.starts_with('#')) color.remove_prefix(1);
@@ -242,7 +243,7 @@ void Gallery::validate(const Json& recipe) const {
     }
     std::lock_guard lock(mutex);
     for (auto& id : ids)
-        check(ref_ok(id.get<std::string>()) &&
+        check(id.is_string() && ref_ok(id.get<std::string>()) &&
                   Statement(db.get(), "SELECT 1 FROM uploads WHERE id=?").bind(1, id).row(),
               "Missing shared reference");
 }

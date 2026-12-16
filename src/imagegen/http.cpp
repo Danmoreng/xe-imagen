@@ -289,16 +289,20 @@ int listen_local(unsigned short port, Route route) {
     std::cout << "XE Imagen http://127.0.0.1:" << bound_port << "/" << std::endl;
     while (!stop_requested()) {
         if (!pool.poll_listener(srv_fd)) continue;
-        int cfd = ::accept4(srv_fd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
-        if (cfd < 0) {
-            if (errno == EINTR || errno == EAGAIN || errno == ECONNABORTED) continue;
-            throw std::system_error(errno, std::generic_category(), "accept");
+        // Drain a bounded burst before polling parked clients again.
+        for (size_t i = 0; i < workers; ++i) {
+            int cfd = ::accept4(srv_fd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
+            if (cfd < 0) {
+                if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                if (errno == EINTR || errno == ECONNABORTED) continue;
+                throw std::system_error(errno, std::generic_category(), "accept");
+            }
+            if (stop_requested()) {
+                ::close(cfd);
+                break;
+            }
+            if (!pool.enqueue(cfd)) xe2::HttpWorkerPool::reject(cfd);
         }
-        if (stop_requested()) {
-            ::close(cfd);
-            break;
-        }
-        if (!pool.enqueue(cfd)) xe2::HttpWorkerPool::reject(cfd);
     }
     return 0;
 }

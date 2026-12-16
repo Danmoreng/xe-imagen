@@ -140,7 +140,15 @@ public:
             auto client = idle_[i-2];
             if (!fds[i].revents && client.expires > now) continue;
             idle_.erase(idle_.begin() + (i-2));
+            // POLLIN also reports orderly EOF. Preserve half-closed sockets
+            // that still have request bytes, without waking a worker for FIN.
+            char byte;
+            ssize_t ready = 0;
             if ((fds[i].revents & POLLIN) && client.expires > now) {
+                do { ready = ::recv(client.fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT); }
+                while (ready < 0 && errno == EINTR);
+            }
+            if (ready > 0) {
                 lock.unlock();
                 if (!enqueue(client.fd, client.served)) reject(client.fd);
                 lock.lock();

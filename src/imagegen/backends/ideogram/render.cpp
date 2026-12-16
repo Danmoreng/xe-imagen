@@ -415,6 +415,8 @@ struct ImageState final : ResidentModel {
     bool conditioning_ready = false;
     void fill_conditioning() {
         if (conditioning_ready) return;
+        decltype(gpu.conditioning) staged;
+        std::vector<DeviceBuffer> pending;
         // Already included in the full DiT admission estimate. Store the
         // original ConvRot projections and use the same conversion kernel.
         for (const auto& [key,t] : dit.tensors()) {
@@ -424,28 +426,34 @@ struct ImageState final : ResidentModel {
                 key.find(".adaln_modulation.")!=std::string::npos ||
                 key=="embed_image_indicator.weight" || key=="reference_latent_indicator.weight")
             {
-                DeviceBuffer entry(gpu.l0_, t.nbytes);
-                gpu.conditioning.emplace(t.data, gpu.upload(dit,t,entry.get()));
-                entry.release();
+                auto& entry = pending.emplace_back(gpu.l0_, t.nbytes);
+                staged.emplace(t.data, gpu.upload(dit,t,entry.get()));
             }
         }
         gpu.l0_.sync();
+        gpu.conditioning.merge(staged);
+        for (auto& entry : pending) entry.release();
         conditioning_ready = true;
     }
 
     void fill_encoder(uint64_t budget) {
+        Weights staged;
+        std::vector<DeviceBuffer> pending;
+        auto used = encoder_bytes;
         // The embedding table is indexed on the host. Only selected rows
         // travel to the device. Never apply the Magic adapter here.
         for (const auto& [name,t] : encoder.tensors()) {
             if (!name.starts_with("model.layers.") ||
                 (!name.ends_with(".weight") && !name.ends_with(".weight_scale"))) continue;
-            if (encoder_cache.contains(name) || t.nbytes > budget-encoder_bytes) continue;
-            DeviceBuffer entry(gpu.l0_, t.nbytes);
-            encoder_cache.emplace(name,gpu.upload(encoder,t,entry.get()));
-            entry.release();
-            encoder_bytes += t.nbytes;
+            if (encoder_cache.contains(name) || t.nbytes > available(budget,used)) continue;
+            auto& entry = pending.emplace_back(gpu.l0_, t.nbytes);
+            staged.emplace(name,gpu.upload(encoder,t,entry.get()));
+            used += t.nbytes;
         }
         gpu.l0_.sync();
+        encoder_cache.merge(staged);
+        for (auto& entry : pending) entry.release();
+        encoder_bytes = used;
     }
 
     void configure(const Workspace& ws, const std::string& kernels, int next) {

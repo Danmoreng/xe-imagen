@@ -43,6 +43,10 @@ inline std::string read_regular_file_bounded(const std::filesystem::path& path, 
         throw std::runtime_error("Invalid file type or size");
     std::string data(st.st_size, '\0');
     if (!read_all_fd(file.fd, data.data(), data.size())) throw std::runtime_error("Incomplete file");
+    char extra;
+    ssize_t n;
+    do { n = ::read(file.fd, &extra, 1); } while (n < 0 && errno == EINTR);
+    if (n != 0) throw std::runtime_error("File changed during read");
     return data;
 }
 
@@ -52,6 +56,13 @@ inline std::filesystem::path confined_path(const std::filesystem::path& base,
     if (input.empty() || input.is_absolute() || input.native().find('\0') != std::string::npos)
         throw std::invalid_argument("Expected a relative file name");
     const auto root = fs::weakly_canonical(fs::absolute(base.empty() ? "." : base));
+    // weakly_canonical alone treats dangling links as nonexistent tails.
+    auto prefix = root;
+    for (const auto& part : input) {
+        prefix /= part;
+        if (fs::is_symlink(prefix) && !fs::exists(prefix))
+            throw std::invalid_argument("Dangling link in input path");
+    }
     const auto path = fs::weakly_canonical(root / input);
     const auto rel = path.lexically_relative(root);
     if (rel.empty() || *rel.begin() == ".." || rel == ".")

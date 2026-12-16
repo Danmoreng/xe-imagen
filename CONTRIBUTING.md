@@ -12,7 +12,7 @@ The continuous integration workflow builds both editions and runs the CPU and br
 ## Regression checks
 
 The Linux workflow runs ASan and UBSan together on the complete CPU suite.
-Manual workflow dispatch also runs TSan separately on Studio HTTP, worker shutdown and Gallery.
+The second matrix job runs TSan separately on Studio HTTP, worker shutdown and Gallery.
 For local runs with the pinned SDK, run `scripts/intel-sdk.sh` first, then use
 separate build directories. The build script keeps the SDK library path active
 for CTest and the Node subprocesses.
