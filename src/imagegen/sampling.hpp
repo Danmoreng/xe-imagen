@@ -58,6 +58,8 @@ SamplingPlan make_sampling_plan(const SamplingOptions& options);
 // Write Ideogram's raw velocity v for each callback. CONST predicts x0 = x + s*v.
 // An optional supply of packed standard normals permits deterministic replay.
 using Velocity = std::function<void(std::size_t eval, std::span<const float> x, std::span<float> v)>;
+using LatentLayout = void (*)(std::span<const float> chw, std::span<float> packed);
+void pack_noise_128(std::span<const float> chw, std::span<float> packed);
 using DrawNoise = std::function<void(std::span<float>)>;
 // CFG++ consumes the guided and unconditional raw predictions separately.
 // evaluate() runs first. uncond() may return its cached negative branch.
@@ -65,7 +67,8 @@ inline bool requires_uncond(std::string_view sampler) {
     return sampler.ends_with("_cfg_pp") || sampler == "cfgpp_ud10_ab";
 }
 void integrate(const SamplingPlan& plan, std::span<float> latent, std::uint64_t seed,
-               const Velocity& evaluate, const DrawNoise& draw = {}, const Velocity& uncond = {});
+               const Velocity& evaluate, const DrawNoise& draw = {}, const Velocity& uncond = {},
+               LatentLayout layout = pack_noise_128);
 
 // DPM adaptive exposes three evaluation times at the start of each trial.
 // Only the first trial can be scheduled before seeing the model outputs.

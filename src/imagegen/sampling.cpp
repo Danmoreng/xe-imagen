@@ -719,21 +719,38 @@ SamplingPlan make_sampling_plan(const SamplingOptions& o) {
     return p;
 }
 
-void integrate(const SamplingPlan& p, std::span<float> x, std::uint64_t seed,
-               const Velocity& evaluate, const DrawNoise& draw, const Velocity& uncond) {
-    require(!x.empty() && bool(evaluate), "missing initial latent or velocity callback");
-    require(p.eval_sigmas == evaluations(p), "inconsistent sampling plan");
-    const auto method = solver(p.sampler);
-    require(method != "dpm_adaptive", "use integrate_adaptive for dynamic timesteps");
-    const auto& grid = p.sigmas;
-    const auto n = x.size();
-    std::size_t eval = 0;
-    const bool cfg = requires_uncond(method);
-    require(!cfg || bool(uncond), "CFG++ sampler needs an unconditional velocity");
-    Vec a(n), b, c, prediction, negative;
+void pack_noise_128(std::span<const float> chw, std::span<float> packed) {
+    require(chw.size() == packed.size() && chw.size()%128 == 0, "noise injection needs packed 128-channel latent rows");
+    const auto rows = chw.size()/128;
+    for (std::size_t row = 0; row < rows; ++row)
+        for (int patch = 0; patch < 4; ++patch)
+            for (int channel = 0; channel < 32; ++channel)
+                packed[row*128 + patch*32 + channel] = chw[(channel*4+patch)*rows+row];
+}
+
+namespace {
+struct Integration {
+    const SamplingPlan& p;
+    std::span<float> x;
+    uint64_t seed;
+    const Velocity& evaluate;
+    const DrawNoise& draw;
+    const Velocity& uncond;
+    LatentLayout layout;
+    std::string_view method = solver(p.sampler);
+    const Vec& grid = p.sigmas;
+    const size_t n = x.size();
+    size_t eval = 0, i = 0;
+    bool cfg = requires_uncond(method);
+    Vec a, b, c, prediction, negative;
     std::array<Vec,3> history;
-    float h1 = 0, h2 = 0;
-    auto model = [&](Values input, Vec& output) {
+    float h1 = 0, h2 = 0, s = 0, t = 0, dt = 0;
+
+    Integration(const SamplingPlan& plan, std::span<float> latent, uint64_t entropy,
+                const Velocity& velocity, const DrawNoise& noise, const Velocity& unconditional, LatentLayout pack)
+        : p(plan), x(latent), seed(entropy), evaluate(velocity), draw(noise), uncond(unconditional), layout(pack), a(n) {}
+
+    void model(Values input, Vec& output) {
         const float sigma = p.eval_sigmas.at(eval);
         finite(input);
         output.resize(n);
@@ -748,419 +765,513 @@ void integrate(const SamplingPlan& p, std::span<float> x, std::uint64_t seed,
         for (std::size_t j = 0; j < n; ++j)
             output[j] = input[j] + sigma*output[j];
         finite(output);
-    };
-    auto remember = [&](int depth) {
+    }
+    void remember(int depth) {
         for (int k = depth-1; k > 0; --k) history[k].swap(history[k-1]);
         history[0].swap(a);
-    };
+    }
 
     // Ancestral noise uses seed+1 on CPU, seed on XPU. DPM++ SDE
     // always seeds BrownianTree with the original 64-bit entropy.
-    GaussianStream generator(p.xpu_noise ? seed : seed+1,p.xpu_noise);
+    GaussianStream generator{p.xpu_noise ? seed : seed+1,p.xpu_noise};
     Vec random;
-    auto normal = [&](float s, float t) {
+    void normal(float s, float t) {
         random.resize(n);
         if (draw) draw(random);
         else {
-            require(n%128 == 0, "noise injection needs packed 128-channel latent rows");
             const auto chw = sde(method)
                 ? BrownianIncrement(p.sampler.ends_with("_gpu")).draw(seed,n,grid,s,t)
                 : generator.tensor(n);
-            const auto rows = n/128;
-            for (std::size_t row = 0; row < rows; ++row)
-                for (int patch = 0; patch < 4; ++patch)
-                    for (int channel = 0; channel < 32; ++channel)
-                        random[row*128 + patch*32 + channel] = chw[(channel*4+patch)*rows+row];
+            layout(chw, random);
         }
-    };
-    auto perturb = [&](std::span<float> state, float coefficient, float s, float t) {
+    }
+    void perturb(std::span<float> state, float coefficient, float s, float t) {
         if (coefficient == 0 || p.s_noise == 0) return;
         normal(s,t);
         for (std::size_t j = 0; j < n; ++j) state[j] += random[j]*p.s_noise*coefficient;
-    };
-
-    if (method.starts_with("sa_solver") || method.starts_with("uni_pc")) {
-        if (method.starts_with("uni_pc")) unipc(p,x,model);
-        else stochastic_adams(p,x,model,[&](float s, float t, Vec& noise){
-            normal(s,t);
-            noise.swap(random);
-        });
-        require(eval == p.eval_sigmas.size(), "incomplete predictor-corrector sampling plan");
-        finite(x);
-        return;
     }
-    if (method == "dpm_fast") {
-        prediction.resize(n);
-        for (auto [order,start,stop] : fast_grid(grid)) {
-            const float s = p.eval_sigmas.at(eval), t = std::exp(-stop);
-            const float h = stop-start, mix = t*std::expm1(h);
-            model(x,a);
-            derivative(x,a,s);
-            float correction = 0;
-            if (order > 1) {
-                const float mid = p.eval_sigmas.at(eval), scale = mid*std::expm1(h/order);
-                for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]-scale*a[j];
-                model(prediction,b);
-                derivative(prediction,b,mid);
-                correction = mix;
-            }
-            if (order == 3) {
-                const float mid = p.eval_sigmas.at(eval), span = h*(2.f/3);
-                const float scale = mid*std::expm1(span);
-                const float change = mid*2*(std::expm1(span)/span-1);
-                for (std::size_t j = 0; j < n; ++j)
-                    prediction[j] = x[j]-scale*a[j]-change*(b[j]-a[j]);
-                model(prediction,b);
-                derivative(prediction,b,mid);
-                correction = t/(2.f/3)*(std::expm1(h)/h-1);
-            }
-            for (std::size_t j = 0; j < n; ++j)
-                x[j] = x[j]-mix*a[j]-(order > 1 ? correction*(b[j]-a[j]) : 0);
+
+    void cfg_ab() {
+        // Variable-step AB2 correction and a linear extrapolation
+        // of the two latest clean predictions on the zero endpoint.
+        const float source = s*std::exp(log_snr(s));
+        const float target = t == 0 ? 1 : t*std::exp(log_snr(t));
+        const float step = i ? dt/(s-grid[i-1]) : 0;
+        const auto coefficients = weights(grid,i,i ? 2 : 1);
+        b.resize(n);
+        c.resize(n);
+        for (std::size_t j = 0; j < n; ++j) {
+            const float raw = (x[j]-source*negative[j])/s;
+            const float d = i ? raw + 0.1f*step*(raw-b[j]) : raw;
+            const float change = target*a[j]+t*d-x[j];
+            const float slope = change/dt;
+            const float multistep = coefficients[0]*slope + coefficients[1]*c[j];
+            x[j] += i ? std::lerp(change,multistep,0.25f) : change;
+            if (!t && i) x[j] = a[j]-s*((a[j]-history[0][j])/(s-grid[i-1]));
+            b[j] = raw;
+            c[j] = slope;
         }
-        require(eval == p.eval_sigmas.size(), "incomplete DPM Fast sampling plan");
-        finite(x);
-        return;
+        remember(1);
     }
 
-    for (std::size_t i = 0; i+1 < grid.size(); ++i) {
-        const float s = p.eval_sigmas.at(eval), t = grid[i+1], dt = t-s;
-        model(x, a);
-        // Solvers ending with the clean prediction use it directly.
-        if (t == 0 && ((cfg && method != "cfgpp_ud10_ab") || sde(method) || seeds(method) || method == "exp_heun_2_x0" || method == "dpmpp_2m" ||
-            method == "euler_ancestral" || method == "lcm" || method == "ipndm" || method == "ipndm_v" || method == "er_sde" ||
-            method == "lms" || method == "gradient_estimation")) {
-            std::copy(a.begin(), a.end(), x.begin());
-        } else if (method == "cfgpp_ud10_ab") {
-            // Variable-step AB2 correction and a linear extrapolation
-            // of the two latest clean predictions on the zero endpoint.
-            const float source = s*std::exp(log_snr(s));
-            const float target = t == 0 ? 1 : t*std::exp(log_snr(t));
-            const float step = i ? dt/(s-grid[i-1]) : 0;
-            const auto coefficients = weights(grid,i,i ? 2 : 1);
+    void cfg_euler() {
+        const float source = s*std::exp(log_snr(s)), target = t*std::exp(log_snr(t));
+        const float eta = method == "euler_cfg_pp" ? 0.f : p.eta;
+        const auto [down,up] = ancestral_split(source ? s/source : std::numeric_limits<float>::infinity(),t/target,eta);
+        for (std::size_t j = 0; j < n; ++j)
+            x[j] = target*a[j]+target*down*((x[j]-source*negative[j])/s);
+        perturb(x,target*up,s,t);
+    }
+
+    void cfg_ancestral() {
+        const auto [down,up] = ancestral_split(s,t,p.eta);
+        if (down == 0) std::copy(a.begin(),a.end(),x.begin());
+        else {
+            const float h = std::log(s)-std::log(down);
+            const float ratio = p.eval_sigmas.at(eval)/std::exp(std::log(s));
+            const float mix = -std::expm1(-0.5f*h);
+            prediction.resize(n);
+            for (std::size_t j = 0; j < n; ++j)
+                prediction[j] = ratio*(x[j]+(a[j]-negative[j]))+mix*a[j];
+            // The second prediction replaces the negative branch as
+            // well. The guided correction still uses the first x0.
+            model(prediction,b);
+            const float factor = std::exp(std::log(down))/std::exp(std::log(s));
+            const float bias = -std::expm1(-h);
+            for (std::size_t j = 0; j < n; ++j)
+                x[j] = factor*(x[j]+(a[j]-negative[j]))+bias*b[j];
+        }
+        perturb(x,up,s,t);
+    }
+
+    void cfg_multistep() {
+        const float h = std::log(s)-std::log(t), ratio = std::exp(-h);
+        const float correction = i ? -std::expm1(-h)*(0.5f/(h1/h)) : 0;
+        for (std::size_t j = 0; j < n; ++j) {
+            const float mix = -ratio*negative[j]+(i ? correction*(a[j]-history[0][j]) : 0);
+            x[j] = a[j]+mix+ratio*x[j];
+        }
+        a.swap(negative);
+        remember(1);
+        h1 = h;
+    }
+
+    void cfg_gradient() {
+        derivative(x,negative,s);
+        for (std::size_t j = 0; j < n; ++j) {
+            x[j] = a[j]+t*negative[j];
+            if (i) x[j] += dt*(negative[j]-history[0][j]);
+        }
+        a.swap(negative);
+        remember(1);
+    }
+
+    void consistency() {
+        for (std::size_t j = 0; j < n; ++j) x[j] = (1-t)*a[j];
+        perturb(x,t,s,t);
+    }
+
+    void er_step() {
+        // Third-order extended reverse-time SDE in sigma/alpha.
+        auto scale = [](float u){ return u*(std::exp(std::pow(u,0.3f))+10); };
+        const float u = std::exp(-log_snr(s)), v = std::exp(-log_snr(t));
+        const float ratio = scale(v)/scale(u), alpha = t/v;
+        const float linear = alpha/(s/u)*ratio, bias = alpha*(1-ratio);
+        const float delta = v-u, bin = -delta/200;
+        double first = 0, second = 0;
+        if (i) {
+            for (int k = 0; k < 200; ++k) {
+                const float value = v+k*bin, factor = 1/scale(value);
+                first += factor;
+                second += (value-u)*factor;
+            }
             b.resize(n);
-            c.resize(n);
-            for (std::size_t j = 0; j < n; ++j) {
-                const float raw = (x[j]-source*negative[j])/s;
-                const float d = i ? raw + 0.1f*step*(raw-b[j]) : raw;
-                const float change = target*a[j]+t*d-x[j];
-                const float slope = change/dt;
-                const float multistep = coefficients[0]*slope + coefficients[1]*c[j];
-                x[j] += i ? std::lerp(change,multistep,0.25f) : change;
-                if (!t && i) x[j] = a[j]-s*((a[j]-history[0][j])/(s-grid[i-1]));
-                b[j] = raw;
-                c[j] = slope;
-            }
-            remember(1);
-        } else if (method == "euler_cfg_pp" || method == "euler_ancestral_cfg_pp") {
-            const float source = s*std::exp(log_snr(s)), target = t*std::exp(log_snr(t));
-            const float eta = method == "euler_cfg_pp" ? 0.f : p.eta;
-            const auto [down,up] = ancestral_split(source ? s/source : std::numeric_limits<float>::infinity(),t/target,eta);
-            for (std::size_t j = 0; j < n; ++j)
-                x[j] = target*a[j]+target*down*((x[j]-source*negative[j])/s);
-            perturb(x,target*up,s,t);
-        } else if (method == "dpmpp_2s_ancestral_cfg_pp") {
-            const auto [down,up] = ancestral_split(s,t,p.eta);
-            if (down == 0) std::copy(a.begin(),a.end(),x.begin());
-            else {
-                const float h = std::log(s)-std::log(down);
-                const float ratio = p.eval_sigmas.at(eval)/std::exp(std::log(s));
-                const float mix = -std::expm1(-0.5f*h);
-                prediction.resize(n);
-                for (std::size_t j = 0; j < n; ++j)
-                    prediction[j] = ratio*(x[j]+(a[j]-negative[j]))+mix*a[j];
-                // The second prediction replaces the negative branch as
-                // well. The guided correction still uses the first x0.
-                model(prediction,b);
-                const float factor = std::exp(std::log(down))/std::exp(std::log(s));
-                const float bias = -std::expm1(-h);
-                for (std::size_t j = 0; j < n; ++j)
-                    x[j] = factor*(x[j]+(a[j]-negative[j]))+bias*b[j];
-            }
-            perturb(x,up,s,t);
-        } else if (method == "dpmpp_2m_cfg_pp") {
-            const float h = std::log(s)-std::log(t), ratio = std::exp(-h);
-            const float correction = i ? -std::expm1(-h)*(0.5f/(h1/h)) : 0;
-            for (std::size_t j = 0; j < n; ++j) {
-                const float mix = -ratio*negative[j]+(i ? correction*(a[j]-history[0][j]) : 0);
-                x[j] = a[j]+mix+ratio*x[j];
-            }
-            a.swap(negative);
-            remember(1);
-            h1 = h;
-        } else if (method == "gradient_estimation_cfg_pp") {
-            derivative(x,negative,s);
-            for (std::size_t j = 0; j < n; ++j) {
-                x[j] = a[j]+t*negative[j];
-                if (i) x[j] += dt*(negative[j]-history[0][j]);
-            }
-            a.swap(negative);
-            remember(1);
-        } else if (method == "lcm") {
-            for (std::size_t j = 0; j < n; ++j) x[j] = (1-t)*a[j];
-            perturb(x,t,s,t);
-        } else if (method == "er_sde") {
-            // Third-order extended reverse-time SDE in sigma/alpha.
-            auto scale = [](float u){ return u*(std::exp(std::pow(u,0.3f))+10); };
-            const float u = std::exp(-log_snr(s)), v = std::exp(-log_snr(t));
-            const float ratio = scale(v)/scale(u), alpha = t/v;
-            const float linear = alpha/(s/u)*ratio, bias = alpha*(1-ratio);
-            const float delta = v-u, bin = -delta/200;
-            double first = 0, second = 0;
+        }
+        const float w1 = alpha*(delta+float(first)*bin*scale(v));
+        const float w2 = alpha*(0.5f*delta*delta+float(second)*bin*scale(v));
+        for (std::size_t j = 0; j < n; ++j) {
+            x[j] = linear*x[j]+bias*a[j];
             if (i) {
-                for (int k = 0; k < 200; ++k) {
-                    const float value = v+k*bin, factor = 1/scale(value);
-                    first += factor;
-                    second += (value-u)*factor;
-                }
-                b.resize(n);
+                const float slope = (a[j]-history[0][j])/(u-h1);
+                x[j] += w1*slope;
+                if (i > 1) x[j] += w2*((slope-b[j])/((u-h2)/2));
+                b[j] = slope;
             }
-            const float w1 = alpha*(delta+float(first)*bin*scale(v));
-            const float w2 = alpha*(0.5f*delta*delta+float(second)*bin*scale(v));
+        }
+        perturb(x,alpha*std::sqrt(std::max(0.f,v*v-u*u*(ratio*ratio))),s,t);
+        remember(1);
+        h2 = h1;
+        h1 = u;
+    }
+
+    void probabilistic() {
+        derivative(x,a,s);
+        const float start = 1/(1+s*s), stop = 1/(1+t*t), alpha = start/stop;
+        const float scale = std::sqrt(1/alpha), stddev = std::sqrt(1-start);
+        const float norm = std::sqrt(1+s*s);
+        for (std::size_t j = 0; j < n; ++j)
+            x[j] = scale*(x[j]/norm - (1-alpha)*a[j]/stddev);
+        if (t > 0) {
+            perturb(x,std::sqrt((1-alpha)*(1-stop)/(1-start)),s,t);
+            const float amplitude = std::sqrt(1+t*t);
+            for (auto& v : x) v *= amplitude;
+        }
+    }
+
+    void residual() {
+        const auto [down,up] = ancestral_split(s,t,method.starts_with("res_multistep_ancestral") ? p.eta : 0.f);
+        const auto& base = cfg ? negative : a;
+        if (!i || !down) {
             for (std::size_t j = 0; j < n; ++j) {
-                x[j] = linear*x[j]+bias*a[j];
-                if (i) {
-                    const float slope = (a[j]-history[0][j])/(u-h1);
-                    x[j] += w1*slope;
-                    if (i > 1) x[j] += w2*((slope-b[j])/((u-h2)/2));
-                    b[j] = slope;
-                }
+                const float slope = (x[j]-base[j])/s;
+                x[j] = cfg ? a[j]+down*slope : x[j]+(down-s)*slope;
             }
-            perturb(x,alpha*std::sqrt(std::max(0.f,v*v-u*u*(ratio*ratio))),s,t);
-            remember(1);
-            h2 = h1;
-            h1 = u;
-        } else if (method == "ddpm") {
-            derivative(x,a,s);
-            const float start = 1/(1+s*s), stop = 1/(1+t*t), alpha = start/stop;
-            const float scale = std::sqrt(1/alpha), stddev = std::sqrt(1-start);
-            const float norm = std::sqrt(1+s*s);
-            for (std::size_t j = 0; j < n; ++j)
-                x[j] = scale*(x[j]/norm - (1-alpha)*a[j]/stddev);
-            if (t > 0) {
-                perturb(x,std::sqrt((1-alpha)*(1-stop)/(1-start)),s,t);
-                const float amplitude = std::sqrt(1+t*t);
-                for (auto& v : x) v *= amplitude;
-            }
-        } else if (method.starts_with("res_multistep")) {
-            const auto [down,up] = ancestral_split(s,t,method.starts_with("res_multistep_ancestral") ? p.eta : 0.f);
-            const auto& base = cfg ? negative : a;
-            if (!i || !down) {
-                for (std::size_t j = 0; j < n; ++j) {
-                    const float slope = (x[j]-base[j])/s;
-                    x[j] = cfg ? a[j]+down*slope : x[j]+(down-s)*slope;
-                }
-            } else {
-                const float h = std::log(s)-std::log(down);
-                const float fraction = (std::log(h1)-std::log(grid[i-1]))/h;
-                const float phi = -std::expm1(-h)/h;
-                const float previous = (1-phi)/h/fraction;
-                const float ratio = std::exp(-h);
-                for (std::size_t j = 0; j < n; ++j) {
-                    if (cfg) x[j] += a[j]-base[j];
-                    x[j] = ratio*x[j] + h*((phi-previous)*base[j]+previous*history[0][j]);
-                }
-            }
-            if (cfg) a.swap(negative);
-            perturb(x,up,s,t);
-            h1 = down;
-            remember(1);
-        } else if (method == "dpmpp_sde") {
-            // The midpoint and full-step perturbations are *overlapping*
-            // Brownian increments, both starting at the same sigma.
-            const float mid = p.eval_sigmas.at(eval);
-            const float start = log_snr(s), middle = start + 0.5f*(log_snr(t)-start);
-            const float alpha = s*std::exp(start);
-            auto stage = [&](std::span<float> out, Values clean, float sigma, float lambda) {
-                const auto [down,up] = ancestral_split(std::exp(-start),std::exp(-lambda),p.eta);
-                const float h = -std::log(down)-start, signal = sigma*std::exp(lambda);
-                const float ratio = signal/alpha*std::exp(-h), mix = -signal*std::expm1(-h);
-                for (std::size_t j = 0; j < n; ++j) out[j] = ratio*x[j]+mix*clean[j];
-                perturb(out,signal*up,s,sigma);
-            };
-            prediction.resize(n);
-            stage(prediction,a,mid,middle);
-            model(prediction,b);
-            stage(x,b,t,log_snr(t));
-        } else if (seeds(method)) {
-            // Explicit exponential RK in log-SNR time. Each stage reuses
-            // the previous stochastic increment with exponential decay.
-            const bool third = method == "seeds_3";
-            const float r1 = third ? 1.f/3 : method == "seeds_2" ? 0.5f : 1.f, r2 = 2.f/3;
-            const float h = log_snr(t)-log_snr(s), adjusted = h*(1+p.eta);
-            Vec carry;
-            auto stage = [&](std::span<float> out, const Vec& slope, float r, float previous,
-                             float sigma, float from, bool midpoint) {
-                const float lambda = std::lerp(log_snr(s),log_snr(t),r);
-                const float mix = -std::expm1(-r*adjusted);
-                const float weighted = previous == 0 ? 0 : midpoint ? mix : (1-mix/(r*adjusted))*r/previous;
-                const float signal = sigma*std::exp(lambda), ratio = sigma/s*std::exp(-r*h*p.eta);
-                for (std::size_t j = 0; j < n; ++j)
-                    out[j] = ratio*x[j] + signal*((mix-weighted)*a[j]+weighted*slope[j]);
-                if (p.eta > 0 && p.s_noise > 0) {
-                    const float segment = (previous-r)*h*p.eta;
-                    const float decay = std::exp(segment), scale = std::sqrt(-std::expm1(2*segment));
-                    carry.resize(n);
-                    // r=1 for exponential Heun. Comfy consumes a second
-                    // draw even for the resulting zero-length segment.
-                    normal(from,sigma);
-                    for (std::size_t j = 0; j < n; ++j) {
-                        carry[j] = decay*carry[j] + scale*random[j];
-                        out[j] += carry[j]*sigma*p.s_noise;
-                    }
-                }
-            };
-            prediction.resize(n);
-            const float u = p.eval_sigmas.at(eval);
-            stage(prediction,a,r1,0,u,s,false);
-            model(prediction,b);
-            if (third) {
-                const float v = p.eval_sigmas.at(eval);
-                stage(prediction,b,r2,r1,v,u,false);
-                model(prediction,c);
-                stage(x,c,1,r2,t,v,false);
-            } else stage(x,b,1,r1,t,u,method == "seeds_2");
-        } else if (method == "dpmpp_2m") {
-            const float h = std::log(s)-std::log(t);
-            const float correction = i ? 0.5f/(h1/h) : 0;
-            const float ratio = std::exp(std::log(t))/std::exp(std::log(s));
-            const float mix = -std::expm1(-h);
-            for (std::size_t j = 0; j < n; ++j) {
-                const float clean = i ? (1+correction)*a[j] - correction*history[0][j] : a[j];
-                x[j] = ratio*x[j] + mix*clean;
-            }
-            remember(1);
-            h1 = h;
-        } else if (sde(method) || method == "exp_heun_2_x0") {
-            // Exponential integrators for the CONST flow parameterization:
-            // lambda = log((1-sigma)/sigma), alpha = sigma*exp(lambda).
-            const bool heun = method == "exp_heun_2_x0", third = method == "dpmpp_3m_sde";
-            const float h = log_snr(t)-log_snr(s);
-            const float eta = heun ? 0 : p.eta;
-            const float interval = h*(1+eta);
-            const float ratio = t/s*std::exp(-h*eta);
-            const float mix = -std::expm1(-interval);
-            const float alpha = t*std::exp(log_snr(t));
-            const float phi2 = 1-mix/interval;
-            if (heun) {
-                prediction.resize(n);
-                for (std::size_t j = 0; j < n; ++j)
-                    prediction[j] = ratio*x[j] + alpha*mix*a[j];
-                model(prediction, b);
-                for (std::size_t j = 0; j < n; ++j)
-                    x[j] = ratio*x[j] + alpha*((mix-phi2)*a[j]+phi2*b[j]);
-            } else {
-                const float r = h1/h, r_prev = h2/h, phi3 = phi2/interval - 0.5f;
-                const float weight = method == "dpmpp_2m_sde" ? mix*0.5f : phi2;
-                for (std::size_t j = 0; j < n; ++j) {
-                    x[j] = ratio*x[j]+alpha*mix*a[j];
-                    if (i == 0) continue;
-                    const float slope = (a[j]-history[0][j])/r;
-                    if (third && i >= 2) {
-                        const float previous = (history[0][j]-history[1][j])/r_prev;
-                        const float second = (slope-previous)/(r+r_prev);
-                        x[j] += alpha*phi2*(slope + second*r) - alpha*phi3*second;
-                    } else x[j] += alpha*weight*slope;
-                }
-                perturb(x,t*std::sqrt(-std::expm1(-2*h*eta)),s,t);
-                remember(third ? 2 : 1);
-                h2 = h1;
-                h1 = h;
-            }
-        } else if (ancestral(method) && t > 0) {
-            // Rectified flow uses a different deterministic endpoint and
-            // renormalizes signal amplitude before adding fresh noise.
-            const float down = down_sigma(s,t,p.eta);
-            if (method == "dpm_2_ancestral") {
-                const float mid = p.eval_sigmas.at(eval);
-                derivative(x,a,s);
-                prediction.resize(n);
-                for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]+(mid-s)*a[j];
-                model(prediction,b);
-                derivative(prediction,b,mid);
-                for (std::size_t j = 0; j < n; ++j) x[j] += (down-s)*b[j];
-            } else {
-                if (method == "dpmpp_2s_ancestral") {
-                    const float r = p.eval_sigmas.at(eval)/s;
-                    prediction.resize(n);
-                    for (std::size_t j = 0; j < n; ++j) prediction[j] = r*x[j]+(1-r)*a[j];
-                    model(prediction,a);
-                }
-                const float r = down/s;
-                for (std::size_t j = 0; j < n; ++j) x[j] = r*x[j]+(1-r)*a[j];
-            }
-            if (p.eta > 0) {
-                const float scale = (1-t)/(1-down);
-                for (float& v : x) v *= scale;
-                const float variance = t*t - down*down*((1-t)*(1-t))/((1-down)*(1-down));
-                perturb(x,std::sqrt(std::max(variance,0.f)),s,t);
-            }
-        } else if (method == "lms" || method == "ab3" || method == "ipndm" ||
-                   method == "deis" || method == "ipndm_v" ||
-                   method == "gradient_estimation") {
-            derivative(x,a,s);
-            if (method == "ab3" && i == 0) {
-                const float mid = p.eval_sigmas.at(eval);
-                prediction.resize(n);
-                for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]+(dt/2)*a[j];
-                model(prediction,b);
-                derivative(prediction,b,mid);
-                for (std::size_t j = 0; j < n; ++j) x[j] += dt*b[j];
-            } else if (method == "gradient_estimation") {
-                for (std::size_t j = 0; j < n; ++j) {
-                    x[j] += dt*a[j];
-                    if (i) x[j] += dt*(a[j]-history[0][j]);
-                }
-            } else {
-                const int order = std::min(int(i+1), (method == "ab3" || method == "deis") ? 3 : 4);
-                constexpr float coefficients[4][4]{{1},{3,-1},{23,-16,5},{55,-59,37,-9}};
-                constexpr float divisor[]{1,2,12,24};
-                std::array<float,4> w{};
-                if (method == "ipndm")
-                    std::copy_n(coefficients[order-1], order, w.begin());
-                else if (method == "ipndm_v") w = ipndm_weights(grid,int(i));
-                else if (method == "deis") w = deis_weights(grid,int(i),order);
-                else w = weights(grid,i,order);
-                for (std::size_t j = 0; j < n; ++j) {
-                    float change = w[0]*a[j];
-                    for (int k = 1; k < order; ++k) change += w[k]*history[k-1][j];
-                    if (method == "ipndm") change = dt*change/divisor[order-1];
-                    if (method == "ipndm_v") change = dt*change;
-                    x[j] += change;
-                }
-            }
-            remember(method == "gradient_estimation" ? 1 : method == "ab3" ? 2 : 3);
         } else {
-            // DDIM is an Euler alias in Comfy without an inpainting mask.
-            // Heun and DPM2 both fall back to Euler for the final interval.
-            derivative(x,a,s);
-            if (method == "euler" || method == "ddim" || (t == 0 && method != "midpoint")) {
-                for (std::size_t j = 0; j < n; ++j) x[j] += dt*a[j];
-            } else {
-                const float mid = p.eval_sigmas.at(eval);
-                prediction.resize(n);
-                for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]+(mid-s)*a[j];
-                model(prediction,b);
-                derivative(prediction,b,mid);
-                if (method == "heunpp2") {
-                    const float next = grid[i+2];
-                    if (next > 0) {
-                        for (std::size_t j = 0; j < n; ++j) prediction[j] += (next-mid)*b[j];
-                        model(prediction,c);
-                        derivative(prediction,c,next);
-                    }
-                    const float w = (next > 0 ? 3 : 2)*grid[0], w2 = mid/w, w3 = next/w;
-                    for (std::size_t j = 0; j < n; ++j)
-                        x[j] += dt*((1-w2-w3)*a[j] + w2*b[j] + (next > 0 ? w3*c[j] : 0));
-                } else if (method == "heun") {
-                    for (std::size_t j = 0; j < n; ++j) x[j] += dt*((a[j]+b[j])/2);
-                } else {
-                    for (std::size_t j = 0; j < n; ++j) x[j] += dt*b[j];
+            const float h = std::log(s)-std::log(down);
+            const float fraction = (std::log(h1)-std::log(grid[i-1]))/h;
+            const float phi = -std::expm1(-h)/h;
+            const float previous = (1-phi)/h/fraction;
+            const float ratio = std::exp(-h);
+            for (std::size_t j = 0; j < n; ++j) {
+                if (cfg) x[j] += a[j]-base[j];
+                x[j] = ratio*x[j] + h*((phi-previous)*base[j]+previous*history[0][j]);
+            }
+        }
+        if (cfg) a.swap(negative);
+        perturb(x,up,s,t);
+        h1 = down;
+        remember(1);
+    }
+
+    void dpm_sde() {
+        // The midpoint and full-step perturbations are *overlapping*
+        // Brownian increments, both starting at the same sigma.
+        const float mid = p.eval_sigmas.at(eval);
+        const float start = log_snr(s), middle = start + 0.5f*(log_snr(t)-start);
+        const float alpha = s*std::exp(start);
+        auto stage = [&](std::span<float> out, Values clean, float sigma, float lambda) {
+            const auto [down,up] = ancestral_split(std::exp(-start),std::exp(-lambda),p.eta);
+            const float h = -std::log(down)-start, signal = sigma*std::exp(lambda);
+            const float ratio = signal/alpha*std::exp(-h), mix = -signal*std::expm1(-h);
+            for (std::size_t j = 0; j < n; ++j) out[j] = ratio*x[j]+mix*clean[j];
+            perturb(out,signal*up,s,sigma);
+        };
+        prediction.resize(n);
+        stage(prediction,a,mid,middle);
+        model(prediction,b);
+        stage(x,b,t,log_snr(t));
+    }
+
+    void seed_step() {
+        // Explicit exponential RK in log-SNR time. Each stage reuses
+        // the previous stochastic increment with exponential decay.
+        const bool third = method == "seeds_3";
+        const float r1 = third ? 1.f/3 : method == "seeds_2" ? 0.5f : 1.f, r2 = 2.f/3;
+        const float h = log_snr(t)-log_snr(s), adjusted = h*(1+p.eta);
+        Vec carry;
+        auto stage = [&](std::span<float> out, const Vec& slope, float r, float previous,
+                         float sigma, float from, bool midpoint) {
+            const float lambda = std::lerp(log_snr(s),log_snr(t),r);
+            const float mix = -std::expm1(-r*adjusted);
+            const float weighted = previous == 0 ? 0 : midpoint ? mix : (1-mix/(r*adjusted))*r/previous;
+            const float signal = sigma*std::exp(lambda), ratio = sigma/s*std::exp(-r*h*p.eta);
+            for (std::size_t j = 0; j < n; ++j)
+                out[j] = ratio*x[j] + signal*((mix-weighted)*a[j]+weighted*slope[j]);
+            if (p.eta > 0 && p.s_noise > 0) {
+                const float segment = (previous-r)*h*p.eta;
+                const float decay = std::exp(segment), scale = std::sqrt(-std::expm1(2*segment));
+                carry.resize(n);
+                // r=1 for exponential Heun. Comfy consumes a second
+                // draw even for the resulting zero-length segment.
+                normal(from,sigma);
+                for (std::size_t j = 0; j < n; ++j) {
+                    carry[j] = decay*carry[j] + scale*random[j];
+                    out[j] += carry[j]*sigma*p.s_noise;
                 }
+            }
+        };
+        prediction.resize(n);
+        const float u = p.eval_sigmas.at(eval);
+        stage(prediction,a,r1,0,u,s,false);
+        model(prediction,b);
+        if (third) {
+            const float v = p.eval_sigmas.at(eval);
+            stage(prediction,b,r2,r1,v,u,false);
+            model(prediction,c);
+            stage(x,c,1,r2,t,v,false);
+        } else stage(x,b,1,r1,t,u,method == "seeds_2");
+    }
+
+    void dpm_multistep() {
+        const float h = std::log(s)-std::log(t);
+        const float correction = i ? 0.5f/(h1/h) : 0;
+        const float ratio = std::exp(std::log(t))/std::exp(std::log(s));
+        const float mix = -std::expm1(-h);
+        for (std::size_t j = 0; j < n; ++j) {
+            const float clean = i ? (1+correction)*a[j] - correction*history[0][j] : a[j];
+            x[j] = ratio*x[j] + mix*clean;
+        }
+        remember(1);
+        h1 = h;
+    }
+
+    void exponential() {
+        // Exponential integrators for the CONST flow parameterization:
+        // lambda = log((1-sigma)/sigma), alpha = sigma*exp(lambda).
+        const bool heun = method == "exp_heun_2_x0", third = method == "dpmpp_3m_sde";
+        const float h = log_snr(t)-log_snr(s);
+        const float eta = heun ? 0 : p.eta;
+        const float interval = h*(1+eta);
+        const float ratio = t/s*std::exp(-h*eta);
+        const float mix = -std::expm1(-interval);
+        const float alpha = t*std::exp(log_snr(t));
+        const float phi2 = 1-mix/interval;
+        if (heun) {
+            prediction.resize(n);
+            for (std::size_t j = 0; j < n; ++j)
+                prediction[j] = ratio*x[j] + alpha*mix*a[j];
+            model(prediction, b);
+            for (std::size_t j = 0; j < n; ++j)
+                x[j] = ratio*x[j] + alpha*((mix-phi2)*a[j]+phi2*b[j]);
+        } else {
+            const float r = h1/h, r_prev = h2/h, phi3 = phi2/interval - 0.5f;
+            const float weight = method == "dpmpp_2m_sde" ? mix*0.5f : phi2;
+            for (std::size_t j = 0; j < n; ++j) {
+                x[j] = ratio*x[j]+alpha*mix*a[j];
+                if (i == 0) continue;
+                const float slope = (a[j]-history[0][j])/r;
+                if (third && i >= 2) {
+                    const float previous = (history[0][j]-history[1][j])/r_prev;
+                    const float second = (slope-previous)/(r+r_prev);
+                    x[j] += alpha*phi2*(slope + second*r) - alpha*phi3*second;
+                } else x[j] += alpha*weight*slope;
+            }
+            perturb(x,t*std::sqrt(-std::expm1(-2*h*eta)),s,t);
+            remember(third ? 2 : 1);
+            h2 = h1;
+            h1 = h;
+        }
+    }
+
+    void ancestral_step() {
+        // Rectified flow uses a different deterministic endpoint and
+        // renormalizes signal amplitude before adding fresh noise.
+        const float down = down_sigma(s,t,p.eta);
+        if (method == "dpm_2_ancestral") {
+            const float mid = p.eval_sigmas.at(eval);
+            derivative(x,a,s);
+            prediction.resize(n);
+            for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]+(mid-s)*a[j];
+            model(prediction,b);
+            derivative(prediction,b,mid);
+            for (std::size_t j = 0; j < n; ++j) x[j] += (down-s)*b[j];
+        } else {
+            if (method == "dpmpp_2s_ancestral") {
+                const float r = p.eval_sigmas.at(eval)/s;
+                prediction.resize(n);
+                for (std::size_t j = 0; j < n; ++j) prediction[j] = r*x[j]+(1-r)*a[j];
+                model(prediction,a);
+            }
+            const float r = down/s;
+            for (std::size_t j = 0; j < n; ++j) x[j] = r*x[j]+(1-r)*a[j];
+        }
+        if (p.eta > 0) {
+            const float scale = (1-t)/(1-down);
+            for (float& v : x) v *= scale;
+            const float variance = t*t - down*down*((1-t)*(1-t))/((1-down)*(1-down));
+            perturb(x,std::sqrt(std::max(variance,0.f)),s,t);
+        }
+    }
+
+    void multistep() {
+        derivative(x,a,s);
+        if (method == "ab3" && i == 0) {
+            const float mid = p.eval_sigmas.at(eval);
+            prediction.resize(n);
+            for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]+(dt/2)*a[j];
+            model(prediction,b);
+            derivative(prediction,b,mid);
+            for (std::size_t j = 0; j < n; ++j) x[j] += dt*b[j];
+        } else if (method == "gradient_estimation") {
+            for (std::size_t j = 0; j < n; ++j) {
+                x[j] += dt*a[j];
+                if (i) x[j] += dt*(a[j]-history[0][j]);
+            }
+        } else {
+            const int order = std::min(int(i+1), (method == "ab3" || method == "deis") ? 3 : 4);
+            constexpr float coefficients[4][4]{{1},{3,-1},{23,-16,5},{55,-59,37,-9}};
+            constexpr float divisor[]{1,2,12,24};
+            std::array<float,4> w{};
+            if (method == "ipndm")
+                std::copy_n(coefficients[order-1], order, w.begin());
+            else if (method == "ipndm_v") w = ipndm_weights(grid,int(i));
+            else if (method == "deis") w = deis_weights(grid,int(i),order);
+            else w = weights(grid,i,order);
+            for (std::size_t j = 0; j < n; ++j) {
+                float change = w[0]*a[j];
+                for (int k = 1; k < order; ++k) change += w[k]*history[k-1][j];
+                if (method == "ipndm") change = dt*change/divisor[order-1];
+                if (method == "ipndm_v") change = dt*change;
+                x[j] += change;
+            }
+        }
+        remember(method == "gradient_estimation" ? 1 : method == "ab3" ? 2 : 3);
+    }
+
+    void explicit_step() {
+        // DDIM is an Euler alias in Comfy without an inpainting mask.
+        // Heun and DPM2 both fall back to Euler for the final interval.
+        derivative(x,a,s);
+        if (method == "euler" || method == "ddim" || (t == 0 && method != "midpoint")) {
+            for (std::size_t j = 0; j < n; ++j) x[j] += dt*a[j];
+        } else {
+            const float mid = p.eval_sigmas.at(eval);
+            prediction.resize(n);
+            for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]+(mid-s)*a[j];
+            model(prediction,b);
+            derivative(prediction,b,mid);
+            if (method == "heunpp2") {
+                const float next = grid[i+2];
+                if (next > 0) {
+                    for (std::size_t j = 0; j < n; ++j) prediction[j] += (next-mid)*b[j];
+                    model(prediction,c);
+                    derivative(prediction,c,next);
+                }
+                const float w = (next > 0 ? 3 : 2)*grid[0], w2 = mid/w, w3 = next/w;
+                for (std::size_t j = 0; j < n; ++j)
+                    x[j] += dt*((1-w2-w3)*a[j] + w2*b[j] + (next > 0 ? w3*c[j] : 0));
+            } else if (method == "heun") {
+                for (std::size_t j = 0; j < n; ++j) x[j] += dt*((a[j]+b[j])/2);
+            } else {
+                for (std::size_t j = 0; j < n; ++j) x[j] += dt*b[j];
             }
         }
     }
-    require(eval == p.eval_sigmas.size(), "incomplete sampling plan");
-    finite(x);
+
+    using Step = void (Integration::*)();
+    Step select() const {
+        struct Entry { std::string_view name; Step step; };
+        static constexpr Entry table[]{
+            {"cfgpp_ud10_ab", &Integration::cfg_ab},
+            {"euler_cfg_pp", &Integration::cfg_euler},
+            {"euler_ancestral_cfg_pp", &Integration::cfg_euler},
+            {"dpmpp_2s_ancestral_cfg_pp", &Integration::cfg_ancestral},
+            {"dpmpp_2m_cfg_pp", &Integration::cfg_multistep},
+            {"gradient_estimation_cfg_pp", &Integration::cfg_gradient},
+            {"lcm", &Integration::consistency},
+            {"er_sde", &Integration::er_step},
+            {"ddpm", &Integration::probabilistic},
+            {"res_multistep", &Integration::residual},
+            {"res_multistep_ancestral", &Integration::residual},
+            {"res_multistep_cfg_pp", &Integration::residual},
+            {"res_multistep_ancestral_cfg_pp", &Integration::residual},
+            {"dpmpp_sde", &Integration::dpm_sde},
+            {"seeds_2", &Integration::seed_step},
+            {"seeds_3", &Integration::seed_step},
+            {"exp_heun_2_x0_sde", &Integration::seed_step},
+            {"dpmpp_2m", &Integration::dpm_multistep},
+            {"dpmpp_2m_sde", &Integration::exponential},
+            {"dpmpp_2m_sde_heun", &Integration::exponential},
+            {"dpmpp_3m_sde", &Integration::exponential},
+            {"exp_heun_2_x0", &Integration::exponential},
+            {"dpm_2_ancestral", &Integration::ancestral_step},
+            {"dpmpp_2s_ancestral", &Integration::ancestral_step},
+            {"euler_ancestral", &Integration::ancestral_step},
+            {"lms", &Integration::multistep},
+            {"ab3", &Integration::multistep},
+            {"ipndm", &Integration::multistep},
+            {"deis", &Integration::multistep},
+            {"ipndm_v", &Integration::multistep},
+            {"gradient_estimation", &Integration::multistep},
+            {"euler", &Integration::explicit_step},
+            {"ddim", &Integration::explicit_step},
+            {"heun", &Integration::explicit_step},
+            {"midpoint", &Integration::explicit_step},
+            {"heunpp2", &Integration::explicit_step},
+            {"dpm_2", &Integration::explicit_step},
+        };
+        for (auto entry : table) if (entry.name == method) return entry.step;
+        throw std::invalid_argument("missing sampler implementation");
+    }
+
+    void run() {
+        if (method.starts_with("sa_solver") || method.starts_with("uni_pc")) {
+            auto callback = [&](Values input, Vec& out) { model(input,out); };
+            if (method.starts_with("uni_pc")) unipc(p,x,callback);
+            else stochastic_adams(p,x,callback,[&](float s, float t, Vec& noise){
+                normal(s,t);
+                noise.swap(random);
+            });
+            require(eval == p.eval_sigmas.size(), "incomplete predictor-corrector sampling plan");
+            finite(x);
+            return;
+        }
+        if (method == "dpm_fast") {
+            prediction.resize(n);
+            for (auto [order,start,stop] : fast_grid(grid)) {
+                const float s = p.eval_sigmas.at(eval), t = std::exp(-stop);
+                const float h = stop-start, mix = t*std::expm1(h);
+                model(x,a);
+                derivative(x,a,s);
+                float correction = 0;
+                if (order > 1) {
+                    const float mid = p.eval_sigmas.at(eval), scale = mid*std::expm1(h/order);
+                    for (std::size_t j = 0; j < n; ++j) prediction[j] = x[j]-scale*a[j];
+                    model(prediction,b);
+                    derivative(prediction,b,mid);
+                    correction = mix;
+                }
+                if (order == 3) {
+                    const float mid = p.eval_sigmas.at(eval), span = h*(2.f/3);
+                    const float scale = mid*std::expm1(span);
+                    const float change = mid*2*(std::expm1(span)/span-1);
+                    for (std::size_t j = 0; j < n; ++j)
+                        prediction[j] = x[j]-scale*a[j]-change*(b[j]-a[j]);
+                    model(prediction,b);
+                    derivative(prediction,b,mid);
+                    correction = t/(2.f/3)*(std::expm1(h)/h-1);
+                }
+                for (std::size_t j = 0; j < n; ++j)
+                    x[j] = x[j]-mix*a[j]-(order > 1 ? correction*(b[j]-a[j]) : 0);
+            }
+            require(eval == p.eval_sigmas.size(), "incomplete DPM Fast sampling plan");
+            finite(x);
+            return;
+        }
+
+        const auto step = select();
+        for (i = 0; i+1 < grid.size(); ++i) {
+            s = p.eval_sigmas.at(eval);
+            t = grid[i+1];
+            dt = t-s;
+            model(x, a);
+            // Solvers ending with the clean prediction use it directly.
+            if (t == 0 && ((cfg && method != "cfgpp_ud10_ab") || sde(method) || seeds(method) || method == "exp_heun_2_x0" || method == "dpmpp_2m" ||
+                method == "euler_ancestral" || method == "lcm" || method == "ipndm" || method == "ipndm_v" || method == "er_sde" ||
+                method == "lms" || method == "gradient_estimation")) {
+                std::copy(a.begin(), a.end(), x.begin());
+            } else if (!t && ancestral(method)) {
+                explicit_step();
+            } else {
+                (this->*step)();
+            }
+        }
+        require(eval == p.eval_sigmas.size(), "incomplete sampling plan");
+        finite(x);
+    }
+
+};
+} // namespace
+
+void integrate(const SamplingPlan& p, std::span<float> x, std::uint64_t seed,
+               const Velocity& evaluate, const DrawNoise& draw, const Velocity& uncond, LatentLayout layout) {
+    require(!x.empty() && bool(evaluate), "missing initial latent or velocity callback");
+    require(p.eval_sigmas == evaluations(p), "inconsistent sampling plan");
+    const auto method = solver(p.sampler);
+    require(method != "dpm_adaptive", "use integrate_adaptive for dynamic timesteps");
+    require(layout != nullptr, "missing noise layout");
+    require(!requires_uncond(method) || bool(uncond), "CFG++ sampler needs an unconditional velocity");
+    Integration(p,x,seed,evaluate,draw,uncond,layout).run();
 }
 
 // Embedded order-2/order-3 DPM Solver. Both estimates reuse the same

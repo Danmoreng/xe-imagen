@@ -222,6 +222,11 @@ void test_noise(bool dump) {
     Vec x(256);
     NoiseStream expected(43);
     const auto first = expected.next(x.size()), second = expected.next(x.size());
+    Vec planar(x.size());
+    integrate(p,planar,42,[](auto, auto, auto v){ std::fill(v.begin(),v.end(),0); }, {}, {},
+              [](auto chw, auto out){ std::copy(chw.begin(),chw.end(),out.begin()); });
+    for (size_t i = 0; i < planar.size(); ++i)
+        near(planar[i], first[i]*.375f + second[i]*.5f, 1e-6, "custom planar noise layout");
     integrate(p,x,42,[](auto, auto, auto v){ std::fill(v.begin(),v.end(),0); });
     for (int i = 0; i < 256; ++i) {
         int j = (4*(i%32)+(i/32)%4)*2+i/128;
