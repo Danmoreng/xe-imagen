@@ -148,7 +148,11 @@ std::string describe_relationship(const MagicOptions& options, const MagicGenera
     std::string colors;
     for (const auto& entry : input.at("palette")) {
         const auto& hex = entry.get_ref<const std::string&>();
-        const int rgb = std::stoi(hex.substr(1), nullptr, 16);
+        auto color = std::string_view(hex);
+        if (color.starts_with('#')) color.remove_prefix(1);
+        unsigned rgb = 0;
+        auto [end, ec] = std::from_chars(color.data(), color.data() + color.size(), rgb, 16);
+        require(color.size() == 6 && ec == std::errc{} && end == color.data() + 6, "Invalid color");
         const auto square = [](int v) { return v*v; };
         int best = 3*256*256;
         const char* name = "";
@@ -162,7 +166,7 @@ std::string describe_relationship(const MagicOptions& options, const MagicGenera
         for (auto [ref, label] : swatches) {
             int d = 0;
             for (int shift : {0, 8, 16})
-                d += square(((rgb >> shift) & 255) - ((ref >> shift) & 255));
+                d += square(int((rgb >> shift) & 255) - ((ref >> shift) & 255));
             if (d < best) { best = d; name = label; }
         }
         colors += (colors.empty() ? "" : ", ") + std::string(name);
@@ -308,6 +312,7 @@ std::string MagicTemplates::compose(const MagicOptions& options, std::span<const
     validate(options);
     require(images.size() <= 50, "at most 50 reference images");
     auto ask = [&](const std::string& system, const std::string& text) {
+        require(text.find("<|") == text.npos, "reserved chat delimiter");
         std::string raw = "<|im_start|>system\n" + system + "<|im_end|>\n<|im_start|>user\n";
         for (std::size_t i = 0; i < images.size(); ++i)
             raw += "<|vision_start|><|image_pad|><|vision_end|>";

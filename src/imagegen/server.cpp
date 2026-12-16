@@ -234,8 +234,9 @@ void relationship_request(Json& body) {
             body["palette"].size() <= 5, "Expected scene, subject, target, relationship and palette");
     for (const auto& color : body["palette"]) {
         const auto& hex = color.get_ref<const std::string&>();
-        require(hex.size() == 7 && hex[0] == '#' &&
-                hex.find_first_not_of("0123456789abcdefABCDEF", 1) == hex.npos, "Invalid subject color");
+        const size_t start = hex.starts_with('#') ? 1 : 0;
+        require(hex.size() == start + 6 &&
+                hex.find_first_not_of("0123456789abcdefABCDEF", start) == hex.npos, "Invalid subject color");
     }
     for (auto key : {"scene", "subject", "target", "relationship"}) {
         require(body.contains(key) && body[key].is_string(), "Missing relationship field");

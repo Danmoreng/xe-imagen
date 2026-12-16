@@ -123,7 +123,7 @@ Items elements(const Writer& out, const JsonVal& spec) {
     const int width = integer(spec,"width",1024,64,16384), height = integer(spec,"height",1024,64,16384);
     if (!pixel && !spec.has("elements")) return {};
     const auto& list = spec.at(pixel ? "boxes" : "elements");
-    require(list.type() == JsonVal::Array, "expected an ordered list of elements");
+    require(list.type() == JsonVal::Array && list.arr().size() <= 256, "expected at most 256 elements");
     Items result;
     for (const auto& box : list.arr()) {
         if (pixel && box.has("metadata")) {
@@ -165,7 +165,10 @@ std::string structured_prompt(const JsonVal& spec) {
     }
     const auto kind = text(style,"style","none");
     require(kind == "none" || kind == "photo" || kind == "art_style", "unknown style");
-    if (kind != "none") {
+    if (kind == "none") {
+        Items ignored;
+        palette(out,ignored,spec,2,false);
+    } else {
         Items details{field("aesthetics",text(spec,"aesthetics")), field("lighting",text(spec,"lighting"))};
         if (kind == "photo") details.push_back(field(kind,text(style,kind)));
         details.push_back(field("medium",text(spec,"medium")));
@@ -187,8 +190,12 @@ std::string flux_prompt(const JsonVal& spec, size_t references) {
     const auto key = pixel ? "boxes" : "elements";
     auto clean = spec;
     if (clean.has(key)) {
-        for (auto& region : clean.obj()[key].arr())
+        require(clean.at(key).type() == JsonVal::Array && clean.at(key).arr().size() <= 256,
+                "expected at most 256 elements");
+        for (auto& region : clean.obj()[key].arr()) {
+            require(region.type() == JsonVal::Object, "invalid element");
             for (auto k : {"crop","reference_index","remove","copy"}) region.obj().erase(k);
+        }
     }
     (void)structured_prompt(clean); // Share geometry, type, palette and style validation.
     const Writer out{0};

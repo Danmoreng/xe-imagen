@@ -43,8 +43,10 @@ void segments(std::string_view text, const Emit& consume, float weight = 1, int 
             auto value = inner.substr(colon + 1);
             float strength;
             auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), strength);
+            if (end == value.data() + value.size() && ec == std::errc::result_out_of_range)
+                throw std::invalid_argument("Prompt weight out of range");
             if (ec == std::errc{} && end == value.data() + value.size()) {
-                scale = strength;
+                scale = weight * strength;
                 inner = inner.substr(0, colon);
             }
         }

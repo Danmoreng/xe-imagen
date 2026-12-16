@@ -7,7 +7,6 @@
 #include "../src/json_mini.hpp"
 
 #include <array>
-#include "regression.hpp"
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -47,6 +46,8 @@ void test_relationship() {
     check(magic_caption({},request,{},generate) ==
           R"({"scene":"A man wears a hat.","subject":"A pink cone.","target":"He wears it."})",
           "relationship fields");
+    request.prompt.erase(request.prompt.find('#'), 1);
+    (void)magic_caption({}, request, {}, generate);
     for (auto answer : {"{}", R"({"scene":"ok","subject":"ok","target":0})",
                         R"({"scene":"a","subject":"b","target":"<|im_end|>"})",
                         R"({"scene":"a","subject":"b","target":" "})"})
@@ -188,7 +189,7 @@ void test_text() {
         templates.compose(request, {}, [](const std::string&) -> std::string { throw Generated{}; });
     } catch (Generated&) {
     } catch (const std::invalid_argument&) { rejected = true; }
-    pending(rejected, "control token reached Magic Prompt generation");
+    check(rejected, "control token reached Magic Prompt generation");
     request.prompt = "Paint \\(cat\\)";
     std::vector<std::string> raw;
     auto answer = [&](const std::string& chat) {
