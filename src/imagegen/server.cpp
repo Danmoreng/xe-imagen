@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "server.hpp"
+#include "admission.hpp"
 #include "output.hpp"
 #include "snapback.hpp"
 #include <sys/file.h>
@@ -1110,6 +1111,7 @@ class Engine {
             batch.push_back(std::move(job));
         }
         std::lock_guard lock(mutex);
+        Admission transaction(pending, jobs);
         Json accepted = Json::array();
         for (auto& job : batch) {
             const auto& r = job->request;
@@ -1132,15 +1134,14 @@ class Engine {
             if (!language) row["model"] = r.model;
             if (language)
                 row["decode_mode"] = r.mode;
-            jobs.emplace(job->id, row);
-            pending.push_back(std::move(job));
+            transaction.append(std::move(job), std::move(row));
             accepted.push_back(snapshot(pending.back()->id));
         }
+        auto reply = count == 1 ? json(202, accepted.front()) : json(202, {{"jobs", std::move(accepted)}});
+        transaction.commit();
         busy = true;
         changed.notify_one();
-        if (count == 1)
-            return json(202, accepted.front());
-        return json(202, {{"jobs", std::move(accepted)}});
+        return reply;
     }
 
   public:

@@ -41,7 +41,7 @@ targets=()
 filter=()
 if [[ ${XE_SANITIZER:-} == thread ]]; then
     targets=(--target xe-imagen)
-    filter=(-R '^studio_(http|gallery)$')
+    filter=(-R '^studio_(http|gallery|shutdown)$')
 fi
 cmake --build "$dir" --parallel "${JOBS:-4}" "${targets[@]}"
 "$dir/xe-imagen" --version

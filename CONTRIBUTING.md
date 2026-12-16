@@ -12,7 +12,7 @@ The continuous integration workflow builds both editions and runs the CPU and br
 ## Regression checks
 
 The Linux workflow runs ASan and UBSan together on the complete CPU suite.
-Manual workflow dispatch also runs TSan separately on Studio HTTP and Gallery.
+Manual workflow dispatch also runs TSan separately on Studio HTTP, worker shutdown and Gallery.
 For local runs with the pinned SDK, run `scripts/intel-sdk.sh` first, then use
 separate build directories. The build script keeps the SDK library path active
 for CTest and the Node subprocesses.
@@ -25,7 +25,7 @@ BUILD_DIR=build-tsan XE_SANITIZER=thread scripts/build.sh --sdk --test
 Known defects have executable reproducers. Normal runs check the current
 behavior and flag obsolete reproducers. To demonstrate a failure before a fix,
 run the affected suite with the desired contract enabled, for example
-`XE_STRICT_REGRESSIONS=1 ctest --test-dir build -R anima_tokenizer --output-on-failure`.
+`XE_STRICT_REGRESSIONS=1 ctest --test-dir build -R host_util --output-on-failure`.
 Replace the corresponding `pending()` or conditional expectation with a
 permanent assertion in the same patch as the fix. Other pending cases in that
 suite can still fail in strict mode.
@@ -72,3 +72,17 @@ resize failures, corrupt input and cancellation. It also compares 50 consecutive
 RGB hashes and resident byte counts against a warm render. The independent
 allocation counter tracks successful device allocations and frees through
 Level Zero. Driver caches and host allocations are outside this count.
+
+### Studio failure tests
+
+The CPU suite runs without a GPU. It exercises more idle connections than
+server threads, concurrent GPU control requests, malformed images, shutdown
+of a guard that ignores SIGTERM, and allocation failure at each step of
+batch admission. The shutdown test includes the real 5 s grace period and
+3 s termination timeout. Run the separate residency suite only on an idle
+B70 with all three model manifests installed.
+
+```sh
+ctest --test-dir build -R 'studio_|admission' --output-on-failure
+node tests/residency.mjs build/xe-imagen "$M" --anima --flux3 --highres
+```
