@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
-#include "imagegen/device.hpp"
+#include "imagegen/compute.hpp"
 #include "imagegen/projection.hpp"
 
 namespace xe2::imagegen {
@@ -101,10 +101,11 @@ void Device::block(const Weights& dev, void* x, void* modulation, void* rope,
     auto finish = [&](const uint16_t* down, int offset, int count) {
         // mod + 4*d starts the next block's scale. Never read past the final gate.
         // This tile of a has been consumed and may alias down.
-        if (norm_quant && next)
+        if (norm_quant && next) {
+            check(offset == 0, "Fused INT8 normalization requires an untiled output");
             l0_.launch(norm_quant, count, 1, 1, 256, 1, 1, down, dev.at("ffn_norm2.weight"),
                        mod+3*d, h, h, next->at("attention_norm1.weight"), activation_codes, activation_scales);
-        else if (norm_bridge && next)
+        } else if (norm_bridge && next)
             l0_.launch(norm_bridge, count, 1, 1, 256, 1, 1, down, dev.at("ffn_norm2.weight"),
                        mod+3*d, h + size_t(offset)*d, h + size_t(offset)*d, next->at("attention_norm1.weight"),
                        a + size_t(offset)*d, int(prepared_mods));

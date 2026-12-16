@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "tokenizer.hpp"
+#include "imagegen/backend_memory.hpp"
+#include "imagegen/device_buffer.hpp"
 #include "imagegen/compute.hpp"
 #include "imagegen/request.hpp"
 #include "imagegen/rendering.hpp"
@@ -14,23 +16,23 @@ using Word = uint16_t;
 // and sigma-dependent modulation tables have separate resident storage.
 struct Network final : ResidentModel {
     static constexpr int side = Anima::profile.max_side;
-    static constexpr int max_text = 2048;
-    static constexpr int hidden = 2048;
-    static constexpr size_t scratch_words = size_t(16384) * 512 * 9;
+    static constexpr int max_text = AnimaMemory::text;
+    static constexpr int hidden = AnimaMemory::hidden;
+    static constexpr size_t scratch_words = AnimaMemory::scratch_words;
     static constexpr int residual_begin = 12, residual_length = 3;
     enum class ResidualAction { none, first, second, predict };
-    static constexpr size_t frame = size_t(side) * side * 128;
+    size_t frame = 0;
     // OpenCL element offsets within one frame use signed 32-bit indices.
-    static_assert(frame <= INT32_MAX);
-    static_assert(frame >= (side / 16) * (side / 16) * hidden * 4);
-    static_assert(frame * sizeof(Word) >= size_t(max_text) * 4096 * sizeof(float));
+    static_assert(AnimaMemory::frame_words(side * side) <= INT32_MAX);
+    static_assert(AnimaMemory::frame_words(0) >= (side / 16) * (side / 16) * hidden * 4);
+    static_assert(AnimaMemory::frame_words(0) * sizeof(Word) >= size_t(max_text) * 4096 * sizeof(float));
     ze_kernel_handle_t quant = nullptr, prefill = nullptr;
     ze_kernel_handle_t expand_bf16 = nullptr, expand_int8 = nullptr;
     float *scales = nullptr;
     Word *codes = nullptr;
     bool use_int8 = false;
     // FIFO of exact sigma values, scoped to this checkpoint and shared across profiles.
-    static constexpr int time_slots = 32;
+    static constexpr int time_slots = AnimaMemory::slots;
     static constexpr int time_stride = 3 * hidden;
     std::array<std::optional<float>, time_slots> times{};
     int next_slot = 0;
@@ -41,7 +43,15 @@ struct Network final : ResidentModel {
     L0Runtime& rt;
     ze_module_handle_t module;
     std::vector<std::string> identity;
-    bool speed;
+    bool speed = false;
+    SafetensorsStore dit;
+    std::string dit_prefix;
+    uint64_t base_bytes, extra_bytes, limit, max_alloc;
+    std::array<DeviceBuffer, 3> frames;
+    std::vector<DeviceBuffer> quantized_weights;
+    void check_budget(size_t pixels, bool fast) const;
+    void configure(size_t pixels, bool fast);
+    void prepare_int8();
     uint64_t encoder_bytes = 0;
     int blocks = 0, context_rows = 0;
     enum class Layout { plain, packed, head };
@@ -56,7 +66,8 @@ struct Network final : ResidentModel {
     Word *x, *a, *b, *scratch, *context, *source, *temb, *shared, *modulation, *low, *gelu;
     float* rotary;
     Conditioning cached;
-    Network(const std::filesystem::path&, const JsonVal&, const std::string&, std::vector<std::string>, bool);
+    Network(const std::filesystem::path&, const JsonVal&, const std::string&, std::vector<std::string>, bool,
+            const JsonVal& inventory, size_t pixels);
     Residency info() const override {
         return {rt.alloc_device_bytes_.load(), 0, encoder_bytes, speed ? 2ULL : 1ULL, Family::anima};
     }

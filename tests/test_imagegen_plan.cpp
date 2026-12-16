@@ -88,6 +88,48 @@ Components inventory(bool quant) {
     return w;
 }
 
+void test_backend_plans() {
+    auto doc = JsonParser::parse_document(R"({
+        "request":{"width":1024,"height":1024,"text_rows":80},
+        "profile":{"device_bytes":34359738368,"reserve_bytes":3221225472,"max_alloc_bytes":2147483648}
+    })", true);
+    auto& request = doc.obj()["request"].obj();
+    auto& profile = doc.obj()["profile"].obj();
+    Components w;
+    w.encoder["model.embed_tokens.weight"] = {"BF16", {100, 1024}};
+    w.dit["model.diffusion_model.blocks.0.mlp.layer1.weight"] = {"BF16", {8192, 2048}};
+    w.vae["conv2.weight"] = {"F32", {16,16,3,1,1}};
+    auto a = [&] { return Anima::memory_plan(doc, w); };
+    auto r = a();
+    check(r.at("vae_bytes").as_int() == 32*32*2, "causal slice with padded channels");
+    check(r.at("int8_extra_bytes").as_int() == 8192*2048 + 4*(8192+120*120), "Anima INT8 copies");
+    profile["device_bytes"] = r.at("quality_budget_bytes");
+    check(a().at("fits").as_bool() && !a().at("speed_fits").as_bool(), "Anima exact Quality boundary");
+    request["width"] = request["height"] = jv_int(1920);
+    check(!a().at("fits").as_bool(), "larger Anima VAE frames");
+    profile["device_bytes"] = jv_int(32LL << 30);
+    profile["max_alloc_bytes"] = jv_int(1920*1920*256 - 1);
+    check(!a().at("fits").as_bool(), "Anima single allocation limit");
+    profile["max_alloc_bytes"] = jv_int(2LL << 30);
+    w.encoder = {{"model.language_model.layers.0.proj.weight", {"I8", {32,32}}}};
+    w.dit = {{"single_blocks.0.qkv.weight", {"I8", {1024,256}}},
+             {"single_blocks.0.qkv.weight_scale", {"F32", {1024,1}}}};
+    w.vae = {{"encoder.conv_in.weight", {"F32", {128,3,3,3}}}};
+    auto f = [&] { return Flux3::memory_plan(doc, w); };
+    r = f();
+    check(r.at("dit_bytes").as_int() == 1024*256*2 && r.at("speed_dit_bytes").as_int() == 1024*260,
+          "FLUX.3 expanded and packed projection");
+    check(r.at("vae_bytes").as_int() == 128*32*2, "FLUX.3 padded RGB patch");
+    profile["device_bytes"] = r.at("speed_budget_bytes");
+    check(!f().at("fits").as_bool() && f().at("speed_fits").as_bool(), "FLUX.3 exact Speed boundary");
+    request["text_rows"] = jv_int(2000);
+    check(!f().at("speed_fits").as_bool(), "long FLUX.3 conditioning");
+    request["width"] = request["height"] = jv_int(512);
+    check(f().at("fits").as_bool(), "smaller FLUX.3 VAE workspace");
+    profile["max_alloc_bytes"] = jv_int(r.at("largest_allocation_bytes").as_int()-1);
+    check(!f().at("speed_fits").as_bool(), "FLUX.3 single allocation limit");
+}
+
 void test_budget() {
     auto request = JsonParser::parse(R"({"width":1024,"height":1024,"text_rows":29})");
     auto profile = JsonParser::parse(R"({"device_bytes":34359738368,"reserve_bytes":3221225472,"max_alloc_bytes":8589934592})");
@@ -253,6 +295,7 @@ void test_manifest() {
 
 int main() {
     try {
+        test_backend_plans();
         test_budget();
         test_manifest();
         std::puts("Image memory planner checks passed");

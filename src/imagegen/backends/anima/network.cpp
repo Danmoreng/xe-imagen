@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "network.hpp"
+#include "vram_reserve.hpp"
 #include "imagegen/projection.hpp"
 #include "imagegen/progress.hpp"
 #include "host_util.hpp"
@@ -18,14 +19,19 @@ void Network::upload(void* dst, const void* src, size_t bytes) {
 }
 
 Network::Network(const std::filesystem::path& base, const JsonVal& doc, const std::string& kernels,
-                 std::vector<std::string> key, bool fast)
-    : gpu(0, kernels, hidden), rt(gpu.l0_), module(rt.load_module(kernels, "anima")), identity(std::move(key)),
-      speed(fast) {
+                 std::vector<std::string> key, bool fast, const JsonVal& inventory, size_t pixels)
+    : gpu(0, kernels, hidden), rt(gpu.l0_), module(rt.load_module(kernels, "anima")), identity(std::move(key)) {
     const auto& profile = doc.at("profile");
-    check(rt.max_alloc_bytes_ >= frame * 2 && rt.total_vram_bytes_ >= (16ULL << 30) + profile.at("reserve_bytes").as_int(),
-          "Insufficient device memory for Anima Turbo");
-    // All three checkpoint digests are verified before constructing this session.
-    SafetensorsStore encoder, dit, vae;
+    const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").as_int());
+    const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").as_int());
+    limit = capacity > reserve ? capacity - reserve : 0;
+    max_alloc = std::min<uint64_t>(rt.max_alloc_bytes_, profile.at("max_alloc_bytes").as_int());
+    base_bytes = inventory.at("quality_budget_bytes").as_int() - profile.at("reserve_bytes").as_int()
+                 - inventory.at("workspace_bytes").as_int();
+    extra_bytes = inventory.at("int8_extra_bytes").as_int();
+    check_budget(pixels, fast);
+    configure(pixels, false);
+    SafetensorsStore encoder, vae;
     auto open = [&](SafetensorsStore& store, const char* role) {
         store.open_file((base / doc.at("components").at(role).arr().front().at("path").as_str()).string());
     };
@@ -33,7 +39,6 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
     open(encoder, "encoder");
     open(dit, "dit");
     open(vae, "vae");
-    ze_kernel_handle_t pack = nullptr;
     auto load = [&](const SafetensorsStore& store, const std::string& prefix, bool text) {
         for (const auto& [key, t] : store.tensors()) {
             if (!key.starts_with(prefix))
@@ -55,60 +60,42 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
                 if (t.dtype != "BF16")
                     throw std::invalid_argument("Expected BF16 for " + name);
                 if (!text && gpu.packed_gemm && name.starts_with("blocks.") && t.shape.size() == 2 &&
-                    ((t.shape[1] == hidden && (t.shape[0] == hidden || t.shape[0] == 4 * hidden)) ||
-                     (t.shape[1] == 4 * hidden && t.shape[0] == hidden))) {
+                    AnimaMemory::packed(t.shape[0], t.shape[1])) {
                     const int cols = t.shape[0], k = t.shape[1];
                     auto* dst = allocate(size_t(cols) * k);
                     // Head projections consume row-major weights in both precisions.
-                    // Quantize directly into their final allocation, without a VNNI copy.
                     const bool head = name.ends_with(".self_attn.q_proj.weight") ||
                                       name.ends_with(".self_attn.k_proj.weight") ||
                                       name.ends_with(".self_attn.v_proj.weight");
-                    auto* wi = allocate(size_t(cols) * k / 2);
-                    auto* ws = static_cast<float*>(rt.alloc_device(cols * sizeof(float)));
-                    auto* src = head ? dst : x;
-                    gpu.upload(store, t, src);
-                    rt.launch(quant, cols, 1, 1, quant_threads(k), 1, 1, src, head ? wi : codes, ws, k);
-                    if (!head) {
+                    gpu.upload(store, t, head ? dst : x);
+                    if (!head)
                         rt.launch(kernel("an_pack"), k / 256, cols / 16, 1, 256, 1, 1, x, dst, cols, k);
-                        rt.launch(pack, k / 256, cols / 16, 1, 128, 1, 1, codes, wi, k);
-                    }
-                    parameters[name] = {dst, t.shape, head ? Layout::head : Layout::packed, wi, ws};
+                    parameters[name] = {dst, t.shape, head ? Layout::head : Layout::packed};
                 } else {
                     parameters[name] = {static_cast<Word*>(gpu.upload(store, t)), t.shape};
                 }
             }
         }
     };
+    const auto before_encoder = rt.alloc_device_bytes_.load();
     load(encoder, encoder.tensors().contains("model.embed_tokens.weight") ? "model." : "", true);
-    encoder_bytes = rt.alloc_device_bytes_.load();
+    encoder_bytes = rt.alloc_device_bytes_.load() - before_encoder;
     // Reuse a frame as the upload destination until all block weights
     // are packed. The in-order stream completes each read before reuse.
-    x = allocate(frame);
-    a = allocate(frame);
     if (gpu.packed_gemm) {
-        pack = rt.get_kernel(gpu.image, "id46_qkv_pack16");
         quant = rt.get_kernel(gpu.image, "flux3_quant");
         const auto tiers = rt.load_module(kernels, "qwen4_i8_tiers");
         prefill = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_prefill");
         expand_int8 = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_gelu");
         expand_bf16 = rt.get_kernel(gpu.image, "id46_packed_gelu");
-        constexpr int max_rows = (side / 16) * (side / 16);
-        static_assert(max_rows >= 4 * hidden);
-        // Share the last part of the VAE frame with the projection scratch.
-        // During diffusion, the front holds at most two padded Q/V tensors.
-        static_assert(frame >= size_t(max_rows + 63) * hidden * 4);
-        codes = a + frame - size_t(max_rows) * hidden * 2;
-        scales = static_cast<float*>(rt.alloc_device(max_rows * sizeof(float)));
     }
-    load(dit,
-         dit.tensors().contains("model.diffusion_model.x_embedder.proj.1.weight") ? "model.diffusion_model." : "",
-         false);
+    if (dit.tensors().contains("model.diffusion_model.x_embedder.proj.1.weight"))
+        dit_prefix = "model.diffusion_model.";
+    load(dit, dit_prefix, false);
     while (parameters.contains("blocks." + std::to_string(blocks) + ".mlp.layer1.weight"))
         ++blocks;
     check(blocks > 0 && blocks <= 48, "Invalid Anima transformer depth");
     load_vae(vae);
-    b = allocate(frame);
     scratch = allocate(scratch_words);
     source = allocate(max_text * 1024);
     context = allocate(max_text * 1024);
@@ -125,6 +112,74 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
     upload(gelu, inputs.data(), inputs.size() * sizeof(Word));
     act(gelu, gelu, 65536, 2);
     rt.sync();
+    configure(pixels, fast);
+}
+
+void Network::check_budget(size_t pixels, bool fast) const {
+    // The minimum frame is larger than every individual pinned weight.
+    check(pixels <= size_t(side) * side && AnimaMemory::frame_words(pixels) * 2 <= max_alloc &&
+              base_bytes + AnimaMemory::workspace(pixels) + (fast ? extra_bytes : 0) <= limit,
+          "Insufficient device memory for Anima Turbo");
+}
+
+void Network::configure(size_t pixels, bool fast) {
+    check_budget(pixels, fast);
+    const auto words = AnimaMemory::frame_words(pixels);
+    if (!fast && speed) {
+        rt.sync_pending();
+        for (auto& [name, param] : parameters) {
+            param.i8 = nullptr;
+            param.scale = nullptr;
+        }
+        scales = nullptr;
+        speed = use_int8 = false;
+        quantized_weights.clear();
+    }
+    if (frame != words) {
+        rt.sync_pending();
+        frame = 0;
+        x = a = b = codes = nullptr;
+        for (auto& buffer : frames) buffer.reset();
+        std::array<DeviceBuffer, 3> next;
+        for (auto& buffer : next) buffer = DeviceBuffer(rt, words * 2);
+        frames.swap(next);
+        x = frames[0].get<Word>();
+        a = frames[1].get<Word>();
+        b = frames[2].get<Word>();
+        frame = words;
+        codes = a + frame - size_t(AnimaMemory::rows) * hidden * 2;
+    }
+    if (fast && !speed && prefill) prepare_int8();
+    speed = fast;
+}
+
+void Network::prepare_int8() {
+    // Keep the verified mapping. Packed BF16 matrices need their original
+    // row order for quantization, while heads are already row-major.
+    const auto pack = rt.get_kernel(gpu.image, "id46_qkv_pack16");
+    struct Pending { Parameter* param; Word* weights; float* scale; };
+    std::vector<Pending> pending;
+    std::vector<DeviceBuffer> storage;
+    L0Runtime::DmaUnwindGuard drain(rt);
+    auto* input_scale = storage.emplace_back(rt, AnimaMemory::rows * sizeof(float)).get<float>();
+    for (auto& [name, param] : parameters) {
+        if (param.layout == Layout::plain) continue;
+        const int cols = param.shape[0], k = param.shape[1];
+        const bool head = param.layout == Layout::head;
+        auto* wi = storage.emplace_back(rt, size_t(cols) * k).get<Word>();
+        auto* ws = storage.emplace_back(rt, cols * sizeof(float)).get<float>();
+        if (!head) gpu.upload(dit, tensor(dit, dit_prefix + name, "BF16", param.shape), x);
+        rt.launch(quant, cols, 1, 1, quant_threads(k), 1, 1, head ? param.data : x, head ? wi : codes, ws, k);
+        if (!head) rt.launch(pack, k / 256, cols / 16, 1, 128, 1, 1, codes, wi, k);
+        pending.push_back({&param, wi, ws});
+    }
+    rt.sync();
+    quantized_weights.swap(storage);
+    scales = input_scale;
+    for (auto entry : pending) {
+        entry.param->i8 = entry.weights;
+        entry.param->scale = entry.scale;
+    }
 }
 
 Word* Network::weight(const std::string& name, const Shape& dims) {
@@ -462,7 +517,7 @@ void Network::velocity(int w, int h, float sigma, std::span<const float> input, 
     // The following three frames are free until VAE decode. A job always
     // writes both residuals before predicting, even in a resident session.
     constexpr int max_rows = (side / 16) * (side / 16);
-    static_assert(size_t(max_rows) * hidden * 7 <= frame);
+    static_assert(size_t(max_rows) * hidden * 7 <= AnimaMemory::frame_words(0));
     Word* saved = b + max_rows * hidden * 4;
     Word* older = saved + n * hidden;
     Word* latest = older + n * hidden;

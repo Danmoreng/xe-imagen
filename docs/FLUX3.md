@@ -4,6 +4,12 @@ The experimental inference path targets the distilled INT8 ConvRot checkpoint on
 
 See the [Speed kernel comparison](../benchmarks/STAGED-QK.md) for the latest results and [seven shared scenes](../benchmarks/SHOWCASE.md) for full prompts and matching Ideogram renders.
 
+## Memory and schedule
+
+The memory planner counts native INT8 codes and scales for Speed and expanded BF16 matrices for Quality. It includes the full diffusion context, padded text scratch and the largest VAE tile. Input images can exceed the requested output size, so edits reserve a full 2048-square VAE tile. The optional reference cache uses remaining headroom. The replay at 1152 × 768 peaked at 23,015,550,534 bytes in Quality and 17,745,976,902 bytes in Speed, saving 5,109,972,992 bytes in each profile. The CLI budget includes the manifest reserve in addition to those allocations.
+
+The schedule uses a fixed shift of 1.93586 across resolutions, matching [ComfyUI's pinned model definition](https://github.com/Comfy-Org/ComfyUI/blob/35415aed11de69d5aee991790e29648e3dabfacd/comfy/supported_models.py#L849-L855).
+
 ## Generate
 
 Select **Generate → Parameters → Model**. The first FLUX job defaults to Euler, 16 steps, Simple and CFG 1. Studio remembers sampler settings separately for each model while switching. Selecting a past job restores its saved model. Existing recipes default to Ideogram.

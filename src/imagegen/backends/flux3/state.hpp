@@ -11,6 +11,7 @@
 #include "imagegen/request.hpp"
 #include "imagegen/vae_tiles.hpp"
 #include "vram_reserve.hpp"
+#include "imagegen/backend_memory.hpp"
 #include <optional>
 
 namespace xe2::imagegen {
@@ -21,9 +22,9 @@ struct FluxState final : ResidentModel {
         return {rt.alloc_device_bytes_.load(), 0, encoder_bytes, speed ? 2ULL : 1ULL, Flux3::profile.family};
     }
     using Word = uint16_t;
-    static constexpr int d = 3072, f = 9216, heads = 24;
+    static constexpr int d = FluxMemory::d, f = FluxMemory::f, heads = 24;
     static constexpr int packed_min_rows = 4096;
-    static constexpr int max_text = 2048, max_rows = 65536 + 40960 + max_text;
+    static constexpr int max_text = FluxMemory::text, max_rows = FluxMemory::rows;
     struct Linear {
         Word *w{};
         void *scales{};
@@ -213,14 +214,28 @@ struct FluxState final : ResidentModel {
         b.qnorm = plain(key + ".norm.query_norm.scale", {128});
         b.knorm = plain(key + ".norm.key_norm.scale", {128});
     }
+    uint64_t base_bytes, max_alloc;
+    void configure(int pixels, size_t tokens) {
+        const auto largest = std::max<uint64_t>(uint64_t(max_rows) * f * 2, uint64_t(pixels) * 512);
+        const auto need = base_bytes + FluxMemory::workspace(pixels) + FluxMemory::encoder_scratch(tokens);
+        check(largest <= max_alloc && need <= cache_limit, "Insufficient device memory for FLUX.3");
+        if (decoder) decoder->resize(pixels);
+    }
+
     FluxState(const std::filesystem::path &root, const JsonVal &doc, const std::string &kernels,
-              std::vector<std::string> key, bool fast)
+              std::vector<std::string> key, bool fast, const JsonVal& inventory, int pixels, size_t tokens)
         : identity(std::move(key)), gpu(max_rows, kernels, d), rt(gpu.l0_), speed(fast) {
         const auto &profile = doc.at("profile");
-        const auto budget = (speed ? 23ULL : 27ULL) << 30;
-        check(rt.device_id_ == 0xe223 && rt.total_vram_bytes_ >= budget + profile.at("reserve_bytes").as_int() &&
-                  rt.max_alloc_bytes_ >= (2ULL << 30),
-              "FLUX.3 requires a B70 with enough available memory");
+        check(rt.device_id_ == 0xe223, "FLUX.3 requires a B70");
+        const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").as_int());
+        const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").as_int());
+        if (capacity > reserve) cache_limit = capacity - reserve;
+        max_alloc = std::min<uint64_t>(rt.max_alloc_bytes_, profile.at("max_alloc_bytes").as_int());
+        base_bytes = inventory.at(speed ? "speed_budget_bytes" : "quality_budget_bytes").as_int()
+                     - profile.at("reserve_bytes").as_int() - inventory.at("workspace_bytes").as_int()
+                     - inventory.at("encoder_scratch_bytes").as_int();
+        if (!speed && !gpu.packed_swiglu) base_bytes += uint64_t(max_rows) * f * 2;
+        configure(pixels, tokens);
         auto open = [&](SafetensorsStore &w, const char *role) {
             w.open_file((root / doc.at("components").at(role).arr().at(0).at("path").as_str()).string());
         };
@@ -235,9 +250,6 @@ struct FluxState final : ResidentModel {
         pack = kernel("id46_qkv_pack16");
         norm = kernel("flux3_norm");
         qk = kernel("flux3_qk");
-        const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").as_int());
-        const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").as_int());
-        if (capacity > reserve) cache_limit = capacity - reserve;
         attention = kernel("flux3_attention");
         if (speed) {
             norm_quant = kernel("flux3_update_quant");
@@ -305,10 +317,10 @@ struct FluxState final : ResidentModel {
         mods = words(9 * d);
         ref_input = words(40960 * 128);
         rope = static_cast<float *>(rt.alloc_device(max_rows * 128 * 4));
-        decoder.emplace(gpu, vae, VaeTiles(2048, 2048).capacity);
+        decoder.emplace(gpu, vae, pixels);
         decoder->preload();
         rt.sync();
-        check(rt.alloc_device_bytes_.load() <= budget, "FLUX.3 device budget exceeded");
+        check(rt.alloc_device_bytes_.load() <= base_bytes + FluxMemory::workspace(pixels), "FLUX.3 device budget exceeded");
     }
 
     void quantize(const Word *in, int m, int k) {

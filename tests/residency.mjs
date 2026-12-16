@@ -87,9 +87,13 @@ try {
       return Buffer.from(await (await fetch(base + row.image)).arrayBuffer())
     }
     const original = await runAnima('quality', false)
+    const bf16Bytes = (await call('/health')).resident_bytes
     const accelerated = await runAnima('speed', true)
+    const mixedBytes = (await call('/health')).resident_bytes
+    assert(mixedBytes > bf16Bytes + 1024 ** 3)
     assert(accelerated.equals(await runAnima('speed', true)))
     assert(original.equals(await runAnima('quality', true)))
+    assert.equal((await call('/health')).resident_bytes, bf16Bytes)
     const short = await runAnima('speed', true, {steps:3, hits:1})
     assert(short.equals(await runAnima('quality', true, {steps:3})))
     // A different prompt, seed and size can reuse the same modulation table.

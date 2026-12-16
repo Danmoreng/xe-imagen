@@ -77,12 +77,21 @@ int Flux3::render(Generation& request) {
         inputs.emplace_back(std::move(ids));
     }
     if (preview) return 0;
+    int pixels = 256 * 256;
+    size_t tokens = 0;
+    for (const auto& job : jobs) {
+        const auto& o = job.sampling;
+        // An input VAE tile can be larger than the requested output.
+        if (!job.init.empty() || !job.reference.empty()) pixels = VaeTiles::full_pixels;
+        else pixels = std::max(pixels, VaeTiles(o.width, o.height, true).capacity);
+    }
+    for (const auto& ids : inputs) tokens = std::max(tokens, ids.size());
+    JsonVal inventory;
     auto* owner = store.get<FluxState>();
     const bool switched = owner ? owner->speed != speed : store.info().mode != 0;
     const bool reused = owner && owner->identity == key && owner->speed == speed;
     if (!reused) {
-        auto inventory = plan(path);
-        check(inventory.at(speed ? "speed_fits" : "fits").as_bool(), "FLUX.3 exceeds the manifest profile");
+        inventory = plan(path);
         check(inventory.at("model_type").as_str() == profile.type &&
                   inventory.at("manifest_sha256").as_str() == key.front(),
               "invalid FLUX.3 manifest");
@@ -92,7 +101,9 @@ int Flux3::render(Generation& request) {
     ObserveJob::report(Phase::loading);
     if (retain_magic) check(!retain_magic(0), "release Magic Prompt before FLUX.3");
     if (!reused) {
-        owner = store.replace<FluxState>(base, doc, kernels, key, speed);
+        owner = store.replace<FluxState>(base, doc, kernels, key, speed, inventory, pixels, tokens);
+    } else {
+        owner->configure(pixels, tokens);
     }
     if (preload) {
         check(versions() == key, "model files changed during preload");
@@ -203,7 +214,7 @@ int Flux3::render(Generation& request) {
             << ",\"reference_rows\":" << s.nr << ",\"references_scaled\":" << job.resize_references
             << ",\"vae_cache_hits\":" << s.vae_input.hits-hits
             << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":" << VaeTiles(o.width,o.height,true).count()
-            << ",\"vae_workspace_pixels\":" << VaeTiles::full_pixels
+            << ",\"vae_workspace_pixels\":" << s.decoder->workspace()
             << ",\"peak_device_bytes\":" << s.rt.image_peak_bytes_ << ",\"transformer_blocks\":" << s.blocks
             << ",\"denoiser_calls\":" << count << '}';
         write(output / (stem + ".json"), row.str());

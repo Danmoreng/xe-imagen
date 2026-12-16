@@ -149,6 +149,36 @@ static void magic_checks(const fs::path& manifest, const std::string& kernels, c
     assert(bytes() == warm && session.info().magic == warm);
 }
 
+static void anima_checks(const fs::path& manifest, const std::string& kernels, const fs::path& root) {
+    StudioSession session(manifest, kernels, {});
+    auto job = parse_request(JsonParser::parse_document(
+        R"({"model":"anima","prompt":"A blue vase","width":512,"height":512,"steps":2,"seed":42,"mode":"quality"})"));
+    int index = 0;
+    auto render = [&] {
+        auto output = root / ("anima-" + std::to_string(++index));
+        session.render(output, job, "");
+        return JsonParser::parse_document(read_input(output/"report.json")).at("results").arr().at(0).at("rgb_sha256").as_str();
+    };
+    const auto hash = render();
+    const auto quality = bytes();
+    job.mode = "speed";
+    expect_oom(9, render);
+    assert(bytes() == quality && session.info().image == quality);
+    assert(render() == hash && bytes() > quality);
+    const auto retry = JsonParser::parse_document(read_input(root/"anima-3"/"report.json"));
+    assert(retry.at("results").arr().at(0).at("h2d_bytes").as_int() > (1LL << 30));
+    int decoded = 0;
+    expect_cancel([&](Progress p) { return p.phase != Phase::decoding || ++decoded < 3; }, render);
+    assert(render() == hash);
+    job.mode = "quality";
+    assert(render() == hash && bytes() == quality);
+    job.sampling.width = job.sampling.height = 1920;
+    expect_oom(1, render);
+    job.sampling.width = job.sampling.height = 512;
+    assert(render() == hash && bytes() == quality);
+    std::cout << "PASS lazy INT8 OOM, decode cancellation and frame resize retry\n";
+}
+
 static void image_checks(const fs::path& manifest, const std::string& kernels, const fs::path& root) {
     StudioSession session(manifest, kernels, {});
     auto job = parse_request(JsonParser::parse_document(
@@ -231,6 +261,10 @@ int main(int argc, char** argv) try {
     magic_checks(argv[2], argv[1], root);
     assert(live.empty());
     std::cout << "PASS failed Magic load, same-key retry and cancellation\n";
+    if (fs::exists(fs::path(argv[2]).parent_path() / Anima::profile.manifest)) {
+        anima_checks(argv[2], argv[1], root);
+        assert(live.empty());
+    }
     image_checks(argv[2], argv[1], root);
     assert(live.empty());
     std::cout << "PASS session teardown\n";

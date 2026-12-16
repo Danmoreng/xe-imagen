@@ -19,6 +19,13 @@ namespace xe2::imagegen {
 namespace fs = std::filesystem;
 namespace {
 
+void check_assistant_suffix(const Tokens& ids) {
+    // <|im_start|>assistant\n in the pinned Qwen tokenizer.
+    constexpr int suffix[] = {151644, 77091, 198};
+    check(ids.size() > 3 && std::equal(std::begin(suffix), std::end(suffix), ids.end() - 3),
+          "reference conditioning requires a text prefix and assistant suffix");
+}
+
 LatentFormat load_format(const fs::path& path) {
     LatentFormat format;
     const auto data = read_input(path/"ideogram46-format.f32");
@@ -142,6 +149,7 @@ struct Context {
                  const Request& r) {
         const auto& o = r.sampling;
         const auto shape = IdeogramGeometry(o.width,o.height);
+        if (refs.rows()) check_assistant_suffix(tokens);
         const int length = int(tokens.size()) - (refs.rows() ? 3 : 0);
         check_text_rows(length);
         const bool reuse = cond.caption && ids == tokens && encoder_mode == r.encoder_mode &&
@@ -599,8 +607,10 @@ int Ideogram::render(Generation& request) {
         timing.prepare(i, prep, tokenize);
         max_tokens = std::max({max_tokens,ids.size(),negative.size()});
         check(max_tokens<=2048,"prompt too long");
-        if (!job.reference.empty())
-            check(ids.size()>3 && (negative.empty() || negative.size()>3),"reference conditioning requires a text prefix");
+        if (!job.reference.empty()) {
+            check_assistant_suffix(ids);
+            if (!negative.empty()) check_assistant_suffix(negative);
+        }
         if (preview && !quiet)
             std::cout << '{' << describe(job,ids,negative,noise(job.seed,
                 IdeogramGeometry(job.sampling.width,job.sampling.height).latent_elements())) << "}\n";

@@ -51,9 +51,13 @@ int Anima::render(Generation& request) {
     auto* net = store.get<anima::Network>();
     const bool reused = net && net->identity == key;
     const bool switched = net ? net->speed != speed : store.info().mode != 0;
+    size_t pixels = 0;
+    for (const auto& job : jobs)
+        pixels = std::max(pixels, size_t(job.sampling.width) * job.sampling.height);
+    JsonVal inventory;
     if (!reused) {
-        auto inventory = plan(path);
-        check(inventory.at("fits").as_bool() && inventory.at("manifest_sha256").as_str() == key.front(),
+        inventory = plan(path);
+        check(inventory.at("manifest_sha256").as_str() == key.front(),
               "Invalid Anima checkpoint or memory profile");
     }
     if (!sample_count && !preload)
@@ -62,10 +66,12 @@ int Anima::render(Generation& request) {
     ObserveJob::report(Phase::loading);
     if (retain_magic)
         check(!retain_magic(0), "Release Magic Prompt before Anima");
+    // A warm Quality -> Speed switch uploads the row-major source matrices.
+    const auto initial_uploads = reused ? net->rt.image_h2d_bytes_ : 0;
     if (!reused)
-        net = store.replace<anima::Network>(base, doc, kernels, key, speed);
-    // Mode switches retain the original BF16 and packed INT8 layouts.
-    net->speed = speed;
+        net = store.replace<anima::Network>(base, doc, kernels, key, speed, inventory, pixels);
+    else
+        net->configure(pixels, speed);
     check(versions() == key, "Anima files changed during loading");
     if (preload)
         return 0;
@@ -83,7 +89,7 @@ int Anima::render(Generation& request) {
         const int w = job.sampling.width, h = job.sampling.height;
         if (j || reused)
             rt.image_peak_bytes_ = rt.alloc_device_bytes_.load();
-        auto up = (j || reused) ? rt.image_h2d_bytes_ : 0;
+        auto up = j ? rt.image_h2d_bytes_ : initial_uploads;
         ObserveJob::report(Phase::encoding);
         bool hit = net->encode(tokens[j]);
         const auto enc = elapsed_ms(start);
@@ -158,7 +164,7 @@ int Anima::render(Generation& request) {
             << ",\"dit_load_ms\":" << (j ? 0 : load) << ",\"encoder_ms\":" << enc << ",\"denoise_ms\":" << denoise
             << ",\"decode_ms\":" << decode_ms << ",\"h2d_bytes\":" << rt.image_h2d_bytes_ - up
             << ",\"encoder_cached_bytes\":" << net->encoder_bytes
-            << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1,\"vae_workspace_pixels\":" << net->side * net->side
+            << ",\"encoder_evicted_bytes\":0,\"vae_tiles\":1,\"vae_workspace_pixels\":" << net->frame / 128
             << ",\"peak_device_bytes\":" << rt.image_peak_bytes_ << ",\"transformer_blocks\":" << net->blocks * count - predicted
             << ",\"predicted_blocks\":" << predicted << ",\"modulation_hits\":" << net->modulation_hits << ",\"modulation_cache\":" << net->mod_cache
             << ",\"int8_steps\":" << int8_steps

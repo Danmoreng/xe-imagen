@@ -56,7 +56,9 @@ std::vector<Word> Network::decode(int w, int h, std::span<const float> z) {
     for (int j = 0; j < rows; ++j)
         for (int c = 0; c < 16; ++c)
             latent[j * 32 + c] = f32_to_bf16_rn(z[c * rows + j] * stdev[c] + mean[c]);
-    upload(x, latent.data(), latent.size() * 2);
+    Word *cur = x, *tmp = a, *aux = b;
+    L0Runtime::DmaUnwindGuard drain(rt);
+    upload(cur, latent.data(), latent.size() * 2);
     auto conv = [&](const std::string& path, Word* src, Word* dst, int in, int out, int edge = 3, bool up = false,
                     Word* skip = nullptr) {
         auto* matrix = weight("vae." + path + ".weight", {out, in, edge, edge});
@@ -85,40 +87,40 @@ std::vector<Word> Network::decode(int w, int h, std::span<const float> z) {
     };
     auto normalize = [&](const std::string& path, Word* src, int dim, bool silu = true) {
         if ((dim == 96 || dim == 192) && rows % 8 == 0) {
-            rt.launch(kernel("an_pixel_norm"), rows / 8, 1, 1, 128, 1, 1, src, a,
+            rt.launch(kernel("an_pixel_norm"), rows / 8, 1, 1, 128, 1, 1, src, tmp,
                       weight("vae.decoder." + path + ".gamma", {dim}), dim, silu ? 3 : 2);
             return;
         }
-        norm(src, a, weight("vae.decoder." + path + ".gamma", {dim}), rows, dim, silu ? 3 : 2);
+        norm(src, tmp, weight("vae.decoder." + path + ".gamma", {dim}), rows, dim, silu ? 3 : 2);
     };
     auto residual = [&](const std::string& path, int in, int out) {
         auto stem = "decoder." + path;
-        normalize(path + ".residual.0", x, in);
-        conv(stem + ".residual.2", a, b, in, out);
-        normalize(path + ".residual.3", b, out);
+        normalize(path + ".residual.0", cur, in);
+        conv(stem + ".residual.2", tmp, aux, in, out);
+        normalize(path + ".residual.3", aux, out);
         if (in != out) {
-            conv(stem + ".shortcut", x, b, in, out, 1);
-            conv(stem + ".residual.6", a, x, out, out, 3, false, b);
+            conv(stem + ".shortcut", cur, aux, in, out, 1);
+            conv(stem + ".residual.6", tmp, cur, out, out, 3, false, aux);
         } else {
-            conv(stem + ".residual.6", a, b, out, out, 3, false, x);
-            std::swap(b, x);
+            conv(stem + ".residual.6", tmp, aux, out, out, 3, false, cur);
+            std::swap(aux, cur);
         }
     };
     const int dim = int(parameters.at("vae.decoder.head.0.gamma").shape.at(0));
     check(dim == 96 || dim == 128, "Unsupported Qwen Image VAE channel count");
     int channels = dim * 4;
-    conv("conv2", x, a, 32, 32, 1);
-    conv("decoder.conv1", a, x, 32, channels);
+    conv("conv2", cur, tmp, 32, 32, 1);
+    conv("decoder.conv1", tmp, cur, 32, channels);
     residual("middle.0", channels, channels);
-    normalize("middle.1.norm", x, channels, false);
-    conv("decoder.middle.1.to_qkv", a, b, channels, 3 * channels, 1);
+    normalize("middle.1.norm", cur, channels, false);
+    conv("decoder.middle.1.to_qkv", tmp, aux, channels, 3 * channels, 1);
     // Keep at most 1024 rows of the single-head spatial attention matrix.
     const int stride = (rows + 31) / 32 * 32;
-    Word *q = a, *k = q + stride * channels, *vt = k + stride * channels;
-    rt.launch(kernel("an_split"), channels / 64, stride, 1, 64, 1, 1, b, q, k, vt, rows, stride, channels);
-    gpu.vae_attention(q, k, vt, b, scratch, rows, channels, stride, 1024);
-    conv("decoder.middle.1.proj", b, a, channels, channels, 1, false, x);
-    std::swap(x, a);
+    Word *q = tmp, *k = q + stride * channels, *vt = k + stride * channels;
+    rt.launch(kernel("an_split"), channels / 64, stride, 1, 64, 1, 1, aux, q, k, vt, rows, stride, channels);
+    gpu.vae_attention(q, k, vt, aux, scratch, rows, channels, stride, 1024);
+    conv("decoder.middle.1.proj", aux, tmp, channels, channels, 1, false, cur);
+    std::swap(cur, tmp);
     residual("middle.2", channels, channels);
     int layer = 0;
     for (int mult : {4, 4, 2, 1}) {
@@ -131,17 +133,17 @@ std::vector<Word> Network::decode(int w, int h, std::span<const float> z) {
             width *= 2;
             height *= 2;
             rows *= 4;
-            conv("decoder.upsamples." + std::to_string(layer++) + ".resample.1", x, a, channels, channels / 2, 3,
+            conv("decoder.upsamples." + std::to_string(layer++) + ".resample.1", cur, tmp, channels, channels / 2, 3,
                  true);
             channels /= 2;
-            std::swap(x, a);
+            std::swap(cur, tmp);
         }
     }
-    normalize("head.0", x, channels);
-    conv("decoder.head.2", a, b, channels, 3);
+    normalize("head.0", cur, channels);
+    conv("decoder.head.2", tmp, aux, channels, 3);
     std::vector<Word> rgb(rows * 3);
     L0Runtime::DmaUnwindGuard guard(rt);
-    rt.d2h(rgb.data(), b, rgb.size() * 2);
+    rt.d2h(rgb.data(), aux, rgb.size() * 2);
     rt.sync();
     return rgb;
 }

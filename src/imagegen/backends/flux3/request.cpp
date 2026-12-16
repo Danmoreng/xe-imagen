@@ -41,6 +41,8 @@ void Flux3::configure(Request& r, const JsonVal& fields) {
             "FLUX.3 Klein requires CFG 1 without transformer caching");
     require(o.width <= profile.max_side && o.height <= profile.max_side, "FLUX.3 supports up to 4096 per side");
     // ComfyUI offsets the first ER SDE evaluation in percent space.
+    // ComfyUI 35415aed, comfy/supported_models.py:849-855 uses a
+    // fixed FLUX.3 sampling shift at every output resolution.
     constexpr double shift = 1.93586;
     o.first_snr_sigma = float(std::exp(shift) / (std::exp(shift) + (1. / 0.9999 - 1.)));
     if (o.scheduler == "simple") {
