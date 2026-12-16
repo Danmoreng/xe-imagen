@@ -15,6 +15,7 @@ namespace xe2 {
 inline uint16_t f32_to_bf16_rn(float f) {
     uint32_t u;
     std::memcpy(&u, &f, 4);
+    if ((u & 0x7fffffffu) > 0x7f800000u) return uint16_t((u >> 16) | 0x0040u);
     uint32_t lsb = (u >> 16) & 1u;
     return (uint16_t)((u + 0x7FFFu + lsb) >> 16);
 }

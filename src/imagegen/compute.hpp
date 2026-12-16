@@ -14,14 +14,17 @@ inline void check(bool condition, const char* message) {
 inline const TensorView& tensor(const SafetensorsStore& store, const std::string& name,
                          const char* dtype, const Shape& shape) {
     const auto& t = store.get(name);
-    if ((t.dtype == "I64" && t.file_off % 8) || t.dtype != dtype || t.shape != shape || (t.dtype == "F32" && t.file_off % 4) ||
-        (t.dtype == "BF16" && t.file_off % 2))
+    const auto item = dtype_itemsize(t.dtype);
+    if (t.dtype != dtype || t.shape != shape || t.file_off % item || t.nbytes % item ||
+        reinterpret_cast<uintptr_t>(t.data) % item)
         throw std::runtime_error("incompatible denoiser tensor " + name);
     return t;
 }
 
 template<class T>
 std::span<const T> view(const TensorView& t) {
+    if (t.nbytes % sizeof(T) || reinterpret_cast<uintptr_t>(t.data) % alignof(T) || (!t.data && t.nbytes))
+        throw std::runtime_error("Invalid tensor view alignment or byte count");
     return {reinterpret_cast<const T*>(t.data), t.nbytes/sizeof(T)};
 }
 

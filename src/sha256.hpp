@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <stdexcept>
 #include <string>
 
 namespace xe2 {
@@ -33,6 +34,7 @@ class Sha256 {
     uint8_t tail_[128]{};
     size_t tail_len_ = 0;
     uint64_t total_bytes_ = 0;
+    bool finished_ = false;
 
     static uint32_t rotr(uint32_t x, uint32_t n) { return (x >> n) | (x << (32u - n)); }
 
@@ -63,6 +65,7 @@ class Sha256 {
 
 public:
     void update(std::span<const uint8_t> data) {
+        if (finished_) throw std::logic_error("SHA-256 already finalized");
         total_bytes_ += data.size();
         if (tail_len_ && !data.empty()) {
             const size_t take = std::min(64 - tail_len_, data.size());
@@ -85,6 +88,8 @@ public:
     }
 
     Sha256Digest finish() {
+        if (finished_) throw std::logic_error("SHA-256 already finalized");
+        finished_ = true;
         tail_[tail_len_++] = 0x80;
         size_t pad_blocks = (tail_len_ <= 56) ? 64 : 128;
         std::memset(tail_ + tail_len_, 0, pad_blocks - tail_len_ - 8);

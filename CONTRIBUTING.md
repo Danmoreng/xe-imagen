@@ -22,13 +22,8 @@ BUILD_DIR=build-asan XE_SANITIZER=address,undefined scripts/build.sh --sdk --tes
 BUILD_DIR=build-tsan XE_SANITIZER=thread scripts/build.sh --sdk --test
 ```
 
-Known defects have executable reproducers. Normal runs check the current
-behavior and flag obsolete reproducers. To demonstrate a failure before a fix,
-run the affected suite with the desired contract enabled, for example
-`XE_STRICT_REGRESSIONS=1 ctest --test-dir build -R host_util --output-on-failure`.
-Replace the corresponding `pending()` or conditional expectation with a
-permanent assertion in the same patch as the fix. Other pending cases in that
-suite can still fail in strict mode.
+Keep regression assertions unconditional and exercise the failing input before
+applying each fix.
 
 ## B70 image regression
 
