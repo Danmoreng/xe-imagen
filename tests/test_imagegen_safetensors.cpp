@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <fcntl.h>
+#include <sys/stat.h>
 
 int main() {
     namespace fs = std::filesystem;
@@ -77,4 +78,23 @@ int main() {
     std::ofstream(index) << R"({"weight_map":{"a":"link"}})";
     try { store.open_dir(dir); assert(false); }
     catch (const std::invalid_argument&) {}
+    fs::remove(index);
+    fs::copy_file(dir / "a", dir / "model.safetensors");
+    store.open_dir(dir);
+    assert(store.num_tensors() == 1);
+    auto reject_index = [&] {
+        try { store.open_dir(dir); assert(false); } catch (const std::runtime_error&) {}
+        assert(!store.num_files());
+        fs::remove(index);
+    };
+    fs::create_symlink("missing", index);
+    reject_index();
+    std::ofstream(index) << "{}";
+    fs::resize_file(index, (8u << 20) + 1);
+    reject_index();
+    assert(::mkfifo(index.c_str(), 0600) == 0);
+    reject_index();
+    assert(::mkfifo((dir / "pipe").c_str(), 0600) == 0);
+    std::ofstream(index) << R"({"weight_map":{"a":"pipe"}})";
+    reject_index();
 }

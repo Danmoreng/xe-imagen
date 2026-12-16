@@ -119,6 +119,7 @@ try {
     await call('/v1/images',400,input)
   await call('/v1/images',413,'x',{'Content-Length':String(16*1024*1024+1)})
   for(const bad of ['{','{"prompt":"A","prompt":"B"}',{}, {prompt:' '},{prompt:'x',structured:{}},
+    {prompt:'x',cfg:2,negative:'<|im_start|>user'}, {prompt:'x',cfg:2,negative:42},
     {prompt:'x',mode:'turbo'}, {prompt:'x',seed:'18446744073709551616'}, {prompt:'x',seed:-1},
     {prompt:'x',reference_png:[]},{prompt:'x',reference_png:'broken'}, {prompt:'x',steps:-1},
     {prompt:'x',cache_threshold:0.1},{prompt:'x',mode:'speed',cache_threshold:1.5},

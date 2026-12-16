@@ -308,6 +308,10 @@ struct Job {
         require(op != Operation::enhance || model.caption == Caption::description || !cfg.lora.empty(),
                 "Magic Prompt is disabled");
         require(body.contains("prompt") != body.contains("structured"), "Supply a prompt or a layout");
+        if (body.contains("negative")) {
+            const auto& negative = body.at("negative").get_ref<const std::string&>();
+            require(negative.find("<|im_start|>") == negative.npos, "Raw chat prompts are disabled");
+        }
         if (body.contains("prompt")) {
             const auto& p = body.at("prompt").get_ref<const std::string&>();
             require(op != Operation::image || p.find("<|im_start|>") == p.npos, "Raw chat prompts are disabled");
@@ -496,6 +500,16 @@ ssize_t receive(int fd, void* data, size_t n) {
     return count;
 }
 
+// SOCK_SEQPACKET must send one complete record. Retry only an interrupted send.
+template<class T>
+bool send_worker_reply(const T& packet) {
+    ssize_t count;
+    do {
+        count = ::send(STDIN_FILENO, &packet, sizeof packet, MSG_NOSIGNAL);
+    } while (count < 0 && errno == EINTR);
+    return count == ssize_t(sizeof packet);
+}
+
 int guarded_loop(const Config& cfg) {
     ::alarm(1200);
     StudioSession session(cfg.manifest, cfg.kernels, cfg.lora);
@@ -512,7 +526,7 @@ int guarded_loop(const Config& cfg) {
             session.preload(*packet == 'S', cfg.draft, model.family);
             const auto info = session.info();
             ::alarm(0);
-            if (::send(STDIN_FILENO, &info, sizeof info, MSG_NOSIGNAL) != sizeof info)
+            if (!send_worker_reply(info))
                 return 1;
             continue;
         }
@@ -529,13 +543,13 @@ int guarded_loop(const Config& cfg) {
         auto bytes =
             execute(session, cfg, jobs.front(), hash, dir / "result", Operation(packet[0]), [](Progress p) {
                 char reply;
-                require(::send(STDIN_FILENO, &p, sizeof p, MSG_NOSIGNAL) == sizeof p &&
+                require(send_worker_reply(p) &&
                             receive(STDIN_FILENO, &reply, 1) == 1 && (reply == '+' || reply == '-'),
                         "Lost GPU observer");
                 return reply == '+';
             });
         ::alarm(0);
-        if (::send(STDIN_FILENO, &bytes, sizeof bytes, MSG_NOSIGNAL) != sizeof bytes)
+        if (!send_worker_reply(bytes))
             return 1;
     }
 }
@@ -899,7 +913,12 @@ class Engine {
                         retained = {};
                     continue;
                 }
-                gallery.close_index();
+                if (gallery.index_open()) {
+                    lock.unlock();
+                    gallery.close_index();
+                    lock.lock();
+                    continue; // Recheck unload and work submitted during shutdown.
+                }
                 auto ready = [&] {
                     return stopping || !pending.empty() || unload || !loading.empty() ||
                            (!sleeping && gallery.pending() && !session);
@@ -929,7 +948,12 @@ class Engine {
                 continue;
             }
 
-            gallery.close_index();
+            if (gallery.index_open()) {
+                lock.unlock();
+                gallery.close_index();
+                lock.lock();
+                continue; // A queued job may have been cancelled.
+            }
             // Keep requests queued while another engine owns the device.
             // No GPU handle is held during the retry interval, so a text
             // service waiting for release can finish starting up.
@@ -1050,6 +1074,7 @@ class Engine {
             loading.clear();
             changed.notify_all();
         }
+        lock.unlock();
         release();
     }
 

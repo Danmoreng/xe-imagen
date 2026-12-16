@@ -12,7 +12,6 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
-#include <fstream>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -203,12 +202,12 @@ SafetensorsStore::H2DStream::fds_for(const SafetensorsStore& st, uint32_t file_i
     auto [it, fresh] = fds_.try_emplace(path);
     auto& f = it->second;
     if (fresh) {
-        f.buf = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        f.buf = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
         if (f.buf < 0) {
             fds_.erase(it);
             throw std::runtime_error("H2DStream: cannot open " + path);
         }
-        f.dir = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECT);
+        f.dir = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_DIRECT);
     }
     struct stat source{};
     auto matches = [&](int fd) {
@@ -336,17 +335,21 @@ void SafetensorsStore::open_dir(const std::string& model_dir) {
     close_all();
     std::vector<std::string> shards;
     std::string index_path = model_dir + "/model.safetensors.index.json";
-    std::ifstream idx_in(index_path);
-    if (idx_in) {
-        std::string txt((std::istreambuf_iterator<char>(idx_in)), std::istreambuf_iterator<char>());
+    std::string txt;
+    try {
+        txt = imagegen::read_regular_file_bounded(index_path, 8u << 20);
+    } catch (const std::system_error& error) {
+        if (error.code() != std::errc::no_such_file_or_directory) throw;
+        shards.push_back(imagegen::confined_path(model_dir, "model.safetensors"));
+    }
+    if (shards.empty()) {
         JsonVal j = JsonParser::parse_document(txt, true);
         std::set<std::string> uniq;
         for (const auto& kv : j.at("weight_map").obj()) {
             uniq.insert(kv.second.as_str());
         }
         for (const auto& s : uniq) shards.push_back(imagegen::confined_path(model_dir, s));
-    } else {
-        shards.push_back(imagegen::confined_path(model_dir, "model.safetensors"));
+        if (shards.empty()) throw std::runtime_error("Empty safetensors index");
     }
 
     SafetensorsStore staged;
@@ -363,10 +366,10 @@ void SafetensorsStore::open_file(const std::string& path) {
         staged.files_.push_back({path});
         auto& file = staged.files_.front();
         file.evict = env_flag("XE_EVICT_WEIGHTS");
-        const int fd = file.fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        const int fd = file.fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
         if (fd < 0) throw std::runtime_error("Cannot open safetensors shard: " + path);
         struct stat st{};
-        if (fstat(fd, &st) != 0) throw std::runtime_error("fstat failed: " + path);
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) throw std::runtime_error("Expected regular shard: " + path);
         if (st.st_size < 8) throw std::runtime_error("Truncated safetensors (<8 B): " + path);
         const size_t fsz = file.size = size_t(st.st_size);
         void* base = file.base = mmap(nullptr, fsz, PROT_READ, MAP_PRIVATE, fd, 0);

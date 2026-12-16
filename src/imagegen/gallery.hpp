@@ -32,9 +32,10 @@ class Gallery {
     Json status() const;
     void validate(const Json& recipe) const;
     void add(const std::string& id);
-    // Only the engine's serial GPU owner may drive these three methods.
+    // Only the engine's serial GPU owner may drive these methods.
     bool pending() const { return !remaining.empty(); }
     void index_next(bool leased);
+    bool index_open() const { return !backend.empty(); }
     void close_index();
     Response handle(bool post, std::string_view path, const Json& data,
                     std::pair<int, int> (*upload)(const Json&, const Path&));
