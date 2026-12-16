@@ -79,7 +79,6 @@ export {
   progressText,
   enhancement,
   relating,
-  linkTransaction,
   relationJob,
   relate,
   groundId,

@@ -4,15 +4,8 @@ import {
   layout as doc,
   draft,
   flux,
-  activeModel,
   options,
-  relate,
   relating,
-  relationJob,
-  cancelJob,
-  cancelling,
-  linkTransaction,
-  gpuBlocked,
   layoutSource,
   error,
   guide,
@@ -30,31 +23,31 @@ import {
   type Layout,
   type Region,
 } from './desk'
-import { updatePictures } from './pictureLabels'
-import { readLayout, encodeLayout, roundGrid } from './schema.js'
+import { updatePictures } from './store/draft'
+import { bindLayout, renderLayout, sourceNumber } from './pictureLabels'
+import { useEditorStore } from './store/editor'
+import { storeToRefs } from 'pinia'
+import { readLayout, encodeLayout } from './schema.js'
 
 import { applyDetections, composite } from './cutouts'
 import { moved, preferDetails, previewMask } from './layoutEdit'
-import { canLink, detachRegion, duplicateRegion, reorderRegions, unlink } from './relationships'
 import { captionLayout } from './composition.js'
-import { transform, pixels, drawBox } from './geometry.js'
+import { transform, drawBox } from './geometry.js'
 import poster from '../../../tools/imagegen/poster.json'
 import ActionMenu from './ActionMenu.vue'
 import Icon from '../components/AppIcon.vue'
 import Train from './Train.vue'
-import Palette from './Palette.vue'
+import SceneControls from './SceneControls.vue'
+import ObjectInspector from './ObjectInspector.vue'
 
 const emit = defineEmits<{ apply: []; reveal: [] }>()
-const selected = ref(doc.value.elements.length ? 0 : -1),
-  region = computed(() => doc.value.elements[selected.value])
-const tool = ref<'select' | 'text' | 'obj'>('select'),
-  grid = ref(false),
-  snap = ref(false)
+const session = useEditorStore()
+const { selected, region, tool, grid, snap, undo, redo, sourceIndex, adjusting, maskOverride } = storeToRefs(session)
+const { snapshot: past, record: remember, finish, change, moveLayout, duplicate, remove } = session
 const guideOpacity = ref(70)
 const paper = ref<HTMLElement>(),
   importInput = ref<HTMLInputElement>(),
   guideInput = ref<HTMLInputElement>()
-const lettering = ref<HTMLTextAreaElement>()
 const filename = ref('layout.json')
 const file = computed(
   () =>
@@ -64,7 +57,7 @@ const file = computed(
       .replace(/^-+/, '')
       .slice(0, 84) || 'layout'
 )
-const json = computed(() => encodeLayout(doc.value, flux.value, !!layoutSource.value?.copy))
+const json = computed(() => encodeLayout(renderLayout(doc.value, draft), flux.value, !!layoutSource.value?.copy))
 const trace = () => current.value && setGuide(media(current.value))
 const tools = [
   ['select', 'Select'],
@@ -72,8 +65,6 @@ const tools = [
   ['obj', 'Object'],
 ] as const
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
-const undo = ref<string[]>([]),
-  redo = ref<string[]>([])
 const source = computed(() => {
   const saved = layoutSource.value?.referenceId
   const ref = selectedReferences.value[0]
@@ -82,11 +73,8 @@ const source = computed(() => {
 })
 // Source coordinates are independent of the target canvas. Choosing a
 // reference here never reorders the images in the model request.
-const sourceIndex = ref(-1)
 const donor = computed(() => flux.value && !draft.init && sourceIndex.value >= 0
   ? selectedReferences.value[sourceIndex.value] : undefined)
-const adjusting = ref(false)
-const maskOverride = ref<boolean>()
 const hasMoves = computed(() => doc.value.elements.some(moved))
 const showMask = computed(() => !flux.value && hasMoves.value && (maskOverride.value ?? !preferDetails(doc.value)))
 const sourceImage = ref<HTMLImageElement>()
@@ -96,22 +84,24 @@ const saving = ref(false)
 const picked = computed(() => doc.value.elements.filter((r) => r.crop).length)
 const bounds = (r: Region) => (((adjusting.value && source.value) || donor.value) && r.crop ? r.crop : r.bbox)
 const activeBox = computed({
-  get: () => bounds(region.value),
+  get: () => region.value ? bounds(region.value) : [],
   set: (box: number[]) => {
     if (donor.value) {
       region.value.crop = [...box]
-      region.value.reference_index = sourceIndex.value
+      region.value.referenceId = donor.value.id
+      delete region.value.reference_index
       if (drag?.handle === 'draw') region.value.bbox = [...box]
-    } else {
-      region.value.bbox = box
-      if (source.value && adjusting.value) region.value.crop = [...box]
-    }
+    } else if (source.value && adjusting.value) {
+      const followsSource = !region.value.crop || !moved(region.value)
+      region.value.crop = [...box]
+      if (followsSource || drag?.handle === 'draw') region.value.bbox = box
+    } else region.value.bbox = box
   },
 })
 function openImage() {
   const result = detected.value
   if (!result) return false
-  closeInspector()
+  inspector.value?.closeInspector()
   detected.value = null
   const { image, regions } = result
   const { scene, matched } = applyDetections(image, regions)
@@ -124,6 +114,7 @@ function openImage() {
       edit: false,
       suggested: scene.elements.length - matched,
     }
+    bindLayout(scene, draft)
     doc.value = scene
     selected.value = -1
     filename.value = 'image-layout.json'
@@ -169,6 +160,7 @@ function detach() {
     }
     for (const element of doc.value.elements) {
       delete element.crop
+      delete element.referenceId
       delete element.reference_index
       delete element.remove
       delete element.copy
@@ -212,46 +204,6 @@ async function exportPixels() {
   }
 }
 
-const px = computed(() =>
-  region.value ? pixels(activeBox.value, doc.value.width, doc.value.height) : []
-)
-const past = () => JSON.stringify([doc.value, selected.value, layoutSource.value])
-let checkpoint = '',
-  typing: EventTarget | null = null
-function remember(before: string) {
-  if (before && before !== past()) {
-    undo.value.push(before)
-    if (undo.value.length > 80) undo.value.shift()
-    redo.value = []
-  }
-}
-function begin(e: Event) {
-  if ((e.target as HTMLElement).matches('input,textarea,select') && typing !== e.target) {
-    typing = e.target
-    checkpoint = past()
-  }
-}
-function finish() {
-  if (typing) {
-    remember(checkpoint)
-    typing = null
-  }
-}
-function change(action: () => void) {
-  finish()
-  const before = past()
-  action()
-  remember(before)
-}
-function restore(from: string[], to: string[]) {
-  finish()
-  if (!from.length) return
-  to.push(past())
-  const [value, index, source] = JSON.parse(from.pop()!)
-  layoutSource.value = source
-  doc.value = value
-  selected.value = index
-}
 function replace(raw: unknown, name: string) {
   try {
     const enhanced =
@@ -266,116 +218,11 @@ function replace(raw: unknown, name: string) {
   }
 }
 function install(value: Layout, name: string, prompt: string, result: ReturnType<typeof captionLayout> | null) {
-    change(() => {
-      layoutSource.value = result
-        ? {
-            prompt,
-            width: value.width,
-            height: value.height,
-            suggested: result.suggested,
-            edit: result.edit,
-          }
-        : null
-      doc.value = value
-      selected.value = value.elements.length ? 0 : -1
-      filename.value = name
-      setGuide('')
-    })
-}
-function setPixel(i: number, e: Event) {
-  const el = e.target as HTMLInputElement
-  if (Number.isFinite(el.valueAsNumber)) {
-    const v = roundGrid((1000 * el.valueAsNumber) / (i % 2 ? doc.value.height : doc.value.width))
-    const [y, x, b, r] = activeBox.value
-    change(() => {
-      activeBox.value = [
-        transform([y, x, b, r], v - x, 0),
-        transform([y, x, b, r], 0, v - y),
-        transform([y, x, b, r], x + v - r, 0, 'e'),
-        transform([y, x, b, r], 0, y + v - b, 's'),
-      ][i]
-    })
-  }
-  el.value = String(px.value[i])
-}
-const linkedTo = ref(-1)
-const incoming = computed(() =>
-  doc.value.elements.map((r, i) => ({ r, i })).filter(({ r }) => r.link?.target === selected.value)
-)
-const targets = computed(() =>
-  doc.value.elements
-    .map((r, i) => ({ r, i }))
-    .filter(({ i }) => canLink(doc.value, selected.value, i))
-)
-const labelFor = (r: Region, i: number) =>
-  String(i + 1).padStart(2, '0') + ' · ' + (r.desc.split('\n')[0].trim().slice(0, 55) || 'Object')
-function resetTarget() {
-  linkedTo.value = region.value?.link?.target ?? -1
-}
-watch(
-  [region, () => region.value?.link, () => region.value?.link?.target, () => region.value?.type],
-  resetTarget,
-  {
-    immediate: true,
-  }
-)
-function chooseTarget(e: Event) {
-  const index = Number((e.target as HTMLSelectElement).value)
-  if (index < 0 && region.value.link) change(() => unlink(doc.value, selected.value))
-  linkedTo.value = index
-  if (index >= 0 && region.value.link)
-    void relate(selected.value, index, region.value.link.relationship)
-}
-function chooseRelationship(e: Event) {
-  const el = e.target as HTMLSelectElement
-  const value = el.value
-  el.value = region.value.link?.relationship || ''
-  if (value) void relate(selected.value, linkedTo.value, value)
-}
-onMounted(() => {
-  linkTransaction.value = (action) => {
-    if (drag) error.value = 'Finish moving the region and select the relationship again.'
-    else change(action)
-  }
-})
-onUnmounted(() => {
-  linkTransaction.value = null
-})
-watch(relating, (task, previous) => {
-  if (!task && previous && region.value?.link) resetTarget()
-})
-function changeType(e: Event) {
-  const type = (e.target as HTMLSelectElement).value as Region['type']
-  change(() => {
-    if (type === 'text') detachRegion(doc.value, selected.value)
-    region.value.type = type
-  })
-}
-function reorder(delta: number) {
-  const i = selected.value
-  if (!doc.value.elements[i + delta]) return
-  change(() => {
-    reorderRegions(doc.value, () =>
-      doc.value.elements.splice(i + delta, 0, doc.value.elements.splice(i, 1)[0])
-    )
-    selected.value += delta
-  })
-}
-function duplicate() {
-  if (!region.value) return
-  change(() => {
-    const copy = duplicateRegion(doc.value, selected.value)
-    copy.bbox = transform(copy.bbox, 24, 24)
-    reorderRegions(doc.value, () => doc.value.elements.splice(++selected.value, 0, copy))
-  })
-}
-function remove() {
-  if (region.value)
-    change(() => {
-      detachRegion(doc.value, selected.value)
-      reorderRegions(doc.value, () => doc.value.elements.splice(selected.value, 1))
-      selected.value = Math.min(selected.value, doc.value.elements.length - 1)
-    })
+  session.installScene(value, result ? {
+    prompt, width: value.width, height: value.height, suggested: result.suggested, edit: result.edit,
+  } : null)
+  filename.value = name
+  setGuide('')
 }
 function point(e: PointerEvent) {
   const { left, top, width, height } = paper.value!.getBoundingClientRect()
@@ -448,7 +295,7 @@ function end(e?: PointerEvent, cancel = false) {
     else remember(d.before)
     if (d.handle === 'draw') select(selected.value)
     if (d.handle === 'draw' && region.value.type === 'text')
-      nextTick(() => lettering.value?.focus())
+      nextTick(() => inspector.value?.focusText())
   }
   tool.value = 'select'
 }
@@ -464,7 +311,7 @@ function key(e: KeyboardEvent) {
   const k = e.key.toLowerCase(),
     step = e.shiftKey ? 10 : 1
   if ((e.ctrlKey || e.metaKey) && k === 'z')
-    e.shiftKey ? restore(redo.value, undo.value) : restore(undo.value, redo.value)
+    moveLayout(e.shiftKey)
   else if ((e.ctrlKey || e.metaKey) && k === 'd') duplicate()
   else if (k === 'delete' || k === 'backspace') remove()
   else if (region.value && k.startsWith('arrow'))
@@ -545,82 +392,16 @@ function clearInputs() {
     error.value = String(e)
   }
 }
-const inspector = ref<HTMLDialogElement>()
-const inspecting = ref(false)
-let baseline = ''
-let initialUndo: string[] = []
-let initialRedo: string[] = []
-function positionInspector() {
-  const panel = inspector.value
-  const anchor = paper.value?.querySelector('.box.chosen')
-  if (!panel?.open || !anchor) return
-  const r = anchor.getBoundingClientRect()
-  const w = panel.offsetWidth, h = panel.offsetHeight
-  const right = window.innerWidth - r.right
-  const below = window.innerHeight - r.bottom
-  const horizontal = Math.max(right, r.left) >= w + 22
-  const x = horizontal ? (right > r.left ? r.right + 14 : r.left - w - 14) : (r.left + r.right - w) / 2
-  const y = horizontal ? (r.top + r.bottom - h) / 2 : (below > r.top ? r.bottom + 14 : r.top - h - 14)
-  const fit = (value: number, max: number) => Math.max(8, Math.min(value, max - 8)) + 'px'
-  if (window.innerWidth < 850) {
-    // Keep a strip of canvas visible above the inspector even on a phone.
-    panel.style.maxHeight = '62dvh'
-    panel.style.top = 'auto'
-    panel.style.bottom = '8px'
-    panel.style.left = fit((window.innerWidth - w) / 2, window.innerWidth - w)
-    return
-  }
-  panel.style.maxHeight = ''
-  panel.style.bottom = ''
-  panel.style.left = fit(x, window.innerWidth - w)
-  panel.style.top = fit(y, window.innerHeight - h)
-}
-const resizePanel = new ResizeObserver(positionInspector)
-onMounted(() => {
-  resizePanel.observe(inspector.value!)
-  window.addEventListener('resize', positionInspector)
-})
-onUnmounted(() => {
-  resizePanel.disconnect()
-  window.removeEventListener('resize', positionInspector)
-})
-watch([selected, doc], positionInspector, { deep: true, flush: 'post' })
-function closeInspector(cancel = false) {
-  finish()
-  inspecting.value = false
-  inspector.value?.close()
-  if (cancel && baseline) {
-    const [value, index, source] = JSON.parse(baseline)
-    doc.value = value
-    selected.value = index
-    layoutSource.value = source
-    undo.value = initialUndo
-    redo.value = initialRedo
-  }
-  baseline = ''
-}
+const inspector = ref<InstanceType<typeof ObjectInspector>>()
 async function select(index: number) {
   finish()
   selected.value = index
   tool.value = 'select'
   emit('reveal')
-  if (donor.value && region.value?.crop) sourceIndex.value = region.value.reference_index ?? 0
+  if (donor.value && region.value?.crop) sourceIndex.value = sourceNumber(region.value, draft)
   await nextTick()
   if (!region.value || !inspector.value) return
-  const box = paper.value?.querySelector('.chosen')
-  box?.scrollIntoView({block: window.innerWidth < 850 ? 'center' : 'nearest'})
-  if (!inspector.value.open) {
-    baseline = past()
-    initialUndo = [...undo.value]
-    initialRedo = [...redo.value]
-    inspecting.value = true
-    inspector.value.showModal()
-    inspector.value.scrollTop = 0
-    if (window.innerWidth < 850 && box) {
-      window.scrollBy(0, box.getBoundingClientRect().top - 76)
-    }
-  }
-  positionInspector()
+  inspector.value.open()
 }
 function draw(type: 'obj' | 'text') {
   tool.value = type
@@ -634,7 +415,7 @@ function importCaption(text: string, result: ReturnType<typeof captionLayout>) {
 defineExpose({json, importCaption, draw})
 </script>
 <template>
-  <div class="editor integrated" @focusin="begin" @focusout="finish">
+  <div class="editor integrated" @focusin="session.beginField" @focusout="finish">
     <Teleport defer to="#canvas-tools">
     <div class="ed-toolbar">
       <div class="ed-tools island">
@@ -653,7 +434,7 @@ defineExpose({json, importCaption, draw})
         class="desk-icon-button"
         title="Undo"
         :disabled="!undo.length"
-        @click="restore(undo, redo)"
+        @click="moveLayout(false)"
       >
         <Icon name="undo" />
       </button>
@@ -661,7 +442,7 @@ defineExpose({json, importCaption, draw})
         class="desk-icon-button"
         title="Redo"
         :disabled="!redo.length"
-        @click="restore(redo, undo)"
+        @click="moveLayout(true)"
       >
         <Icon name="redo" />
       </button>
@@ -717,112 +498,7 @@ defineExpose({json, importCaption, draw})
     </div>
     </Teleport>
     <Teleport defer to="#composition-controls">
-    <div class="editor scene-controls" @focusin="begin" @focusout="finish">
-    <details class="ed-left">
-      <summary>Scene &amp; style</summary>
-      <section>
-        <h3>Scene</h3>
-        <p v-if="layoutSource?.edit" class="caption-note">
-          Edit instructions converted to a scene.
-        </p>
-        <small v-if="flux">Link a description to a region with &lt;obj_1&gt;, &lt;obj_2&gt; and so on.</small>
-        <label>Background<textarea rows="3" class="form-control" v-model="doc.background" /></label>
-      </section>
-      <section>
-        <h3>Style</h3>
-        <select v-model="doc.style" aria-label="Style" class="form-select">
-          <option value="none">None</option>
-          <option value="art_style">Art &amp; design</option>
-          <option value="photo">Photography</option>
-        </select>
-        <template v-if="doc.style !== 'none'">
-          <label
-            >{{ doc.style === 'photo' ? 'Photographic style' : 'Art direction'
-            }}<input class="form-control" v-model="doc[doc.style]"
-          /></label>
-          <div>
-            Global palette<Palette @change="change" :colors="doc.color_palette" :limit="16" />
-          </div>
-          <label>Medium<input class="form-control" v-model="doc.medium" /></label>
-          <label>Lighting<input class="form-control" v-model="doc.lighting" /></label>
-          <label>Aesthetics<input class="form-control" v-model="doc.aesthetics" /></label>
-        </template>
-        <label
-          >Prompt indentation<input
-            class="form-control"
-            type="number"
-            min="0"
-            max="8"
-            :value="doc.indent"
-            @change="
-              doc.indent = Math.max(
-                0,
-                Math.min(8, Math.round(Number(($event.target as HTMLInputElement).value)))
-              )
-            "
-        /></label>
-      </section>
-    </details>
-    <aside class="ed-right island">
-      <section>
-        <div class="scene-start">
-          <h3>Objects · {{ doc.elements.length }}</h3>
-          <button class="desk-text-button" @click="draw('obj')">+ Object</button>
-          <button class="desk-text-button" @click="draw('text')">+ Text</button>
-        </div>
-        <div class="layers">
-          <button
-            v-for="(r, i) in doc.elements"
-            :key="i"
-            :aria-pressed="i === selected"
-            @click="select(i)"
-          >
-            <small>{{ String(i + 1).padStart(2, '0') }}</small
-            ><b v-if="source && !r.crop" title="No pixel match">?</b
-            ><b v-else>{{ r.type === 'text' ? 'T' : '□' }}</b>
-            <span>{{ r.type === 'text' ? r.text || 'Text' : r.desc || 'Object' }}</span
-            ><small v-if="r.link" class="link-badge" :title="r.link.relationship"
-              >↗ {{ r.link.target + 1 }}</small
-            ><i :style="{ background: r.color_palette[0] }"></i>
-          </button>
-        </div>
-        <div class="desk-toolbar-actions">
-          <button
-            class="desk-icon-button"
-            title="Move earlier"
-            :disabled="selected <= 0"
-            @click="reorder(-1)"
-          >
-            ↑
-          </button>
-          <button
-            class="desk-icon-button"
-            title="Move later"
-            :disabled="!region || selected >= doc.elements.length - 1"
-            @click="reorder(1)"
-          >
-            ↓
-          </button>
-          <button
-            class="desk-icon-button ms-auto"
-            title="Duplicate region"
-            :disabled="!region"
-            @click="duplicate"
-          >
-            <Icon name="copy" />
-          </button>
-          <button
-            class="desk-icon-button"
-            title="Delete region"
-            :disabled="!region"
-            @click="remove"
-          >
-            <Icon name="trash" />
-          </button>
-        </div>
-      </section>
-    </aside>
-    </div>
+    <SceneControls :has-source="!!source" @draw="draw" @select="select" />
     </Teleport>
     <section class="ed-stage">
         <select v-if="flux && !draft.init && draft.referenceIds.length && (!source || layoutSource?.referenceId)"
@@ -918,7 +594,7 @@ defineExpose({json, importCaption, draw})
             v-for="(r, i) in doc.elements"
             :key="i"
             :data-region="i"
-            v-show="!donor || (r.crop && (r.reference_index ?? 0) === sourceIndex) || i === selected"
+            v-show="!donor || (r.crop && sourceNumber(r, draft) === sourceIndex) || i === selected"
             class="box"
             :class="{
               chosen: i === selected,
@@ -960,145 +636,7 @@ defineExpose({json, importCaption, draw})
         </div>
       </div>
     </section>
-    <dialog class="region-pop" ref="inspector" aria-label="Object settings" @cancel.prevent="closeInspector(true)">
-      <div class="pop-actions">
-        <strong>{{ region?.type === 'text' ? 'Text' : 'Object' }} {{ selected + 1 }}</strong>
-        <button class="desk-text-button" @click="closeInspector(true)">Cancel</button>
-        <button class="btn btn-primary" @click="closeInspector()">Done</button>
-      </div>
-      <div v-if="relating && inspecting" class="pop-actions" role="status">
-        Linking objects…
-        <button v-if="relationJob" class="desk-text-button" :disabled="!!cancelling" @click="cancelJob(relationJob)">Stop</button>
-      </div>
-      <aside class="ed-right">
-      <template v-if="region">
-        <section>
-          <small v-if="source">{{
-            region.crop
-              ? 'Source · ' + region.crop.join(', ')
-              : flux ? 'New region · use Adjust crops to mark an existing source.' : 'No match · use Adjust crops to define this region.'
-          }}</small>
-          <small v-if="flux && donor">Editing source coordinates for Picture {{ sourceIndex + 1 }}</small>
-          <template v-if="flux && region.crop && (source || draft.referenceIds.length)">
-            <label><input type="checkbox" v-model="region.remove" /> Remove from image on edit</label>
-            <label v-if="!region.remove && !source"><input type="checkbox" v-model="region.copy" /> Keep original and copy</label>
-            <label v-if="draft.referenceIds.length > 1">Source picture
-              <select class="form-select" :value="region.reference_index ?? 0"
-                @change="region.reference_index = Number(($event.target as HTMLSelectElement).value)">
-                <option v-for="(_, i) in draft.referenceIds" :key="i" :value="i">Picture {{ i + 1 }}</option>
-              </select>
-            </label>
-          </template>
-          <label
-            >Type<select class="form-select" :value="region.type" @change="changeType">
-              <option value="text">Text</option>
-              <option value="obj">Object</option>
-            </select></label
-          >
-          <label v-if="region.type === 'text'"
-            >Exact text<textarea
-              class="form-control"
-              ref="lettering"
-              v-model="region.text"
-              rows="2"
-            />
-          </label>
-          <label>Description<textarea class="form-control" v-model="region.desc" rows="3" /></label>
-          <button
-            v-for="{ r, i } in incoming"
-            :key="i"
-            class="desk-text-button link-incoming"
-            @click="select(i)"
-            :title="r.link?.relationship"
-          >
-            ↖ {{ labelFor(r, i) }}
-          </button>
-          <div
-            v-if="
-              region.type === 'obj' &&
-              options.relationships?.length &&
-              (targets.length || region.link)
-            "
-            class="object-link"
-          >
-            <label
-              >Attached to<select
-                class="form-select"
-                :value="linkedTo"
-                aria-label="Attached to"
-                @change="chooseTarget"
-                :disabled="!!relating || (gpuBlocked && !!region.link)"
-              >
-                <option :value="-1">None</option>
-                <option v-for="{ r, i } in targets" :key="i" :value="i">
-                  {{ labelFor(r, i) }}
-                </option>
-              </select></label
-            >
-            <template v-if="linkedTo >= 0">
-              <label
-                >Relationship<select
-                  class="form-select"
-                  aria-label="Relationship"
-                  :value="region.link?.relationship || ''"
-                  :disabled="!!relating || gpuBlocked"
-                  @change="chooseRelationship"
-                >
-                  <option disabled value="">Choose a relationship</option>
-                  <option v-for="name in options.relationships" :key="name" :value="name">
-                    {{ name }}
-                  </option>
-                </select></label
-              >
-              <small v-if="gpuBlocked">Wake the GPU to link objects.</small>
-              <template v-if="region.link">
-                <small class="link-summary">{{ region.link.additions.scene }}</small>
-                <div class="link-actions">
-                  <button
-                    class="desk-text-button"
-                    :disabled="!!relating || gpuBlocked"
-                    @click="relate(selected, linkedTo, region.link.relationship)"
-                  >
-                    Refresh with Qwen
-                  </button>
-                  <button
-                    class="desk-text-button"
-                    :disabled="!!relating"
-                    @click="change(() => unlink(doc, selected))"
-                  >
-                    Unlink
-                  </button>
-                </div>
-              </template>
-              <small v-else-if="!gpuBlocked"
-                >Qwen3-VL will update the scene and both descriptions. Boxes stay in place.</small
-              >
-            </template>
-          </div>
-          <div>
-            Region palette<Palette @change="change" :colors="region.color_palette" :limit="5" />
-          </div>
-        </section>
-        <section>
-          <h3>Position &amp; size <small>Pixels</small></h3>
-          <div class="ed-xy">
-            <label v-for="(label, i) in ['X', 'Y', 'Width', 'Height']" :key="label"
-              >{{ label
-              }}<input
-                type="number"
-                class="form-control"
-                :value="px[i]"
-                @change="setPixel(i, $event)"
-            /></label>
-          </div>
-          <small>Bounding box · {{ bounds(region).join(', ') }}</small>
-        </section>
-      </template>
-      <div class="pop-actions">
-        <button class="desk-text-button" @click="duplicate">Duplicate</button>
-        <button class="desk-text-button" @click="closeInspector(); remove()">Delete</button>
-      </div>
-      </aside>
-    </dialog>
+    <ObjectInspector ref="inspector" :paper="paper" :source="!!source" :donor="!!donor"
+      :source-index="sourceIndex" v-model:box="activeBox" @select="select" />
   </div>
 </template>

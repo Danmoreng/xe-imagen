@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // SPDX-License-Identifier: Apache-2.0
 import { computed, onMounted, ref, watch } from 'vue'
-import { selectedReferences, referenceMedia } from './desk'
-import { pictureLabel } from './pictureLabels'
+import { selectedReferences, referenceMedia, draft, canLayout } from './desk'
+import { isJson } from './caption'
+import { pictureKey, pictureParts, bindPictures } from './pictureLabels'
 
 const value = defineModel<string>({ required: true })
 const emit = defineEmits<{ commit: []; submit: []; json: [text: string] }>()
@@ -10,7 +11,7 @@ const field = ref<HTMLElement>()
 const picking = ref(false)
 const pictures = computed(() =>
   selectedReferences.value.map((image, i) => ({
-    token: pictureLabel(i),
+    token: pictureKey(draft.referenceIds[i]),
     name: image?.name || 'Picture ' + (i + 1),
     src: image ? referenceMedia(image) : '',
   })),
@@ -50,13 +51,18 @@ function paint() {
   caret = undefined
   picking.value = false
   field.value?.replaceChildren(
-    ...value.value.split(/(<Picture \d+>|<ref_image_\d+>|the starting image)/g).map((t) => chip(t)),
+    ...pictureParts(value.value).map((t) => chip(t)),
   )
 }
-function text(root: Node) {
+function text(root: Node): string {
   return Array.from(root.childNodes, (node) => {
     if (node instanceof HTMLElement && node.dataset.picture) return node.dataset.picture
-    return node.nodeName === 'BR' ? '\n' : (node.textContent ?? '')
+    if (node.nodeName === 'BR') return '\n'
+    if (node instanceof HTMLElement) {
+      const newline = node.previousSibling && node.matches('div,p') ? '\n' : ''
+      return newline + text(node)
+    }
+    return node.textContent ?? ''
   }).join('')
 }
 function input() {
@@ -117,11 +123,12 @@ function choose(event: MouseEvent) {
 }
 function paste(e: ClipboardEvent) {
   const raw = e.clipboardData?.getData('text/plain') ?? ''
-  if (/^\s*(\{|\x60{3})/.test(raw)) emit('json', raw)
+  if (canLayout.value && isJson(raw)) emit('json', raw)
   else {
     remember()
-    insert(raw, false)
-    if (/<Picture |<ref_image_/.test(raw)) paint()
+    const value = bindPictures(raw, draft)
+    insert(value, false)
+    if (value !== raw) paint()
   }
 }
 onMounted(paint)

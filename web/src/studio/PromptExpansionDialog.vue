@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // SPDX-License-Identifier: Apache-2.0
+import { isJson } from './caption'
 import { captionLayout } from './composition.js'
 import { computed, ref, watch, nextTick } from 'vue'
 import {
@@ -26,7 +27,7 @@ watch([expansion, enhancing], async ([result, pending], [previous]) => {
 function dismiss() {
   if (!enhancing.value) expansion.value = null
 }
-const structured = computed(() => /^\s*(\{|\x60{3})/.test(candidate.value))
+const structured = computed(() => isJson(candidate.value))
 const preview = computed(() => {
   if (!structured.value) return null
   try {

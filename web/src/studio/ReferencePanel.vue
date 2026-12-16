@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { pictureLabel, updatePictures } from './pictureLabels'
+import { pictureKey } from './pictureLabels'
+import { updatePictures } from './store/draft'
 import { studioText as st } from './copy.js';
 import AppIcon from '../components/AppIcon.vue';
 import { computed, nextTick, ref } from 'vue';
@@ -27,7 +28,7 @@ import {
 
 const limit = computed(() => activeModel.value.max_references)
 function insertLabel(index: number) {
-  emit('insert', pictureLabel(index))
+  emit('insert', pictureKey(draft.referenceIds[index]))
 }
 const promptReferenceHint = computed(() => flux.value ? 'Tap a picture to insert its FLUX label. Large references are scaled to fit.' : st('First picture is the edit target. Tap a thumbnail to insert its label.'));
 const emit = defineEmits<{ insert: [text: string] }>();

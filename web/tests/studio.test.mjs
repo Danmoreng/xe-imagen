@@ -1553,3 +1553,202 @@ test('gallery keeps ratings and pinning in the viewer and confirms removal', asy
   await p.getByText('No images in this view').waitFor()
   assert.deepEqual(errors, [])
 })
+
+test('editor: prompt history follows reference IDs across reordering and removal', async t => {
+  const { p, jobs } = await fixture(t)
+  await p.setInputFiles('input[type=file]',
+    ['coast.png', 'sky.png'].map(name => ({ name, mimeType: 'image/png', buffer: png })))
+  await p.locator('.desk-reference-picture').nth(1).waitFor()
+  await p.fill('#prompt', 'Use ')
+  await p.locator('#prompt').press('End')
+  await p.locator('.desk-reference-picture').first().click()
+  await p.click('[title="Move earlier"]:enabled')
+  await p.getByTitle('Previous prompt').click()
+  assert.equal(await p.locator('.picture-chip').count(), 0)
+  await p.getByTitle('Next prompt').click()
+  assert.equal(await p.locator('.picture-chip').innerText(), 'coast.png')
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal(jobs[0].prompt, 'Use <Picture 2>')
+  await p.locator('[title="Remove from this prompt"]').last().click()
+  assert.equal(await p.locator('.picture-chip').count(), 0)
+  assert.doesNotMatch(await p.locator('#prompt').innerText(), /Picture|sky.png/)
+})
+
+async function radioScene(p) {
+  await p.getByText('Layout tools').click()
+  await p.setInputFiles('input[accept=".json"]', '../tools/imagegen/radio.json')
+  await p.waitForSelector('.box')
+}
+
+test('editor: every layout entry point resumes a parked scene without losing edits', async t => {
+  const { p } = await fixture(t)
+  await radioScene(p)
+  for (const action of ['Layout tools', '+ Object', '+ Text', 'Resume layout']) {
+    await p.getByText('Set layout aside').click()
+    await p.fill('#prompt', 'New caption ' + action)
+    await p.getByLabel('Width', {exact:true}).first().fill('1440')
+    await p.getByText(action, {exact:true}).click()
+    assert.equal(await p.locator('.box').count(), 5)
+    assert.equal(await p.inputValue('#prompt'), 'New caption ' + action)
+    assert.equal(await p.getByLabel('Width', {exact:true}).first().inputValue(), '1440')
+  }
+})
+
+test('editor: typing a brace or a code fence keeps plain text editable', async t => {
+  const { p } = await fixture(t)
+  for (const text of ['{this is a note}', '```blue']) {
+    await p.fill('#prompt', '')
+    await p.locator('#prompt').pressSequentially(text)
+    assert.equal(await p.locator('#prompt').count(), 1)
+    assert.equal(await p.inputValue('#prompt'), text)
+  }
+})
+
+test('editor: undo and redo only affect the fields changed by the action', async t => {
+  const { p } = await fixture(t)
+  await radioScene(p)
+  await p.locator('.layers button').first().click()
+  await p.locator('dialog[open] textarea').first().fill('test change')
+  await p.getByText('Done', {exact:true}).click()
+  await p.fill('#prompt', 'New caption')
+  await p.getByLabel('Width', {exact:true}).first().fill('1440')
+  for (const action of ['Undo','Redo']) {
+    await p.getByTitle(action,{exact:true}).click()
+    assert.equal(await p.getByLabel('Width',{exact:true}).first().inputValue(), '1440')
+    assert.equal(await p.inputValue('#prompt'), 'New caption')
+    assert.equal((await p.locator('.layers button').first().innerText()).includes('test change'), action === 'Redo')
+  }
+  await p.getByTitle('Previous prompt').click()
+  assert.match(await p.inputValue('#prompt'), /orange portable radio/)
+  assert.match(await p.locator('.layers button').first().innerText(), /test change/)
+})
+
+test('editor: correcting a crop preserves a separate move destination', async t => {
+  const { p } = await fixture(t)
+  await p.fill('#prompt', JSON.stringify({
+    high_level_description: 'Orange square',
+    compositional_deconstruction: { elements: [{type:'obj', desc:'Orange square'}] }
+  }))
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  await p.getByText('Layout tools').click()
+  await p.waitForSelector('.box.located')
+  async function position(x) {
+    await p.locator('.layers button').first().click()
+    const field = p.getByLabel('X',{exact:true})
+    if (x) {
+      await field.fill(x)
+      await field.press('Tab')
+    }
+    const result = await field.inputValue()
+    await p.getByText('Done',{exact:true}).click()
+    return result
+  }
+  await p.getByText('Move pixels',{exact:true}).click()
+  const target = await position('640')
+  await p.getByText('Adjust crops',{exact:true}).click()
+  await position('120')
+  await p.getByText('Move pixels',{exact:true}).click()
+  assert.equal(await position(), target)
+})
+
+test('editor: keyboard submission waits for reference uploads just like Generate', async t => {
+  const { p, jobs } = await fixture(t)
+  let resume
+  const gate = new Promise(resolve => { resume = resolve })
+  await p.route('**/v1/gallery/reference', async r => { await gate; await r.fallback() })
+  const pending = p.waitForRequest(r => r.url().endsWith('/v1/gallery/reference'))
+  await p.setInputFiles('input[type=file]', {name:'sky.png', mimeType:'image/png', buffer:png})
+  await pending
+  assert.ok(await p.locator('#run').isDisabled())
+  await p.locator('#prompt').press('Control+Enter')
+  resume()
+  await p.waitForSelector('.desk-reference-picture')
+  assert.equal(jobs.length, 0)
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal(jobs[0].reference_png.length, 1)
+})
+
+test('editor: picture identities survive reload, changing model, saved recipes and layout export', async t => {
+  const { p, jobs, errors } = await fixture(t)
+  await p.setInputFiles('input[type=file]',
+    ['coast.png', 'sky.png'].map(name => ({ name, mimeType: 'image/png', buffer: png })))
+  await p.locator('.desk-reference-picture').nth(1).waitFor()
+  await p.fill('#prompt', 'Use ')
+  await p.locator('#prompt').press('End')
+  await p.locator('.desk-reference-picture').first().click()
+  await p.getByText('Layout tools').click()
+  await p.click('.desk-reference-card [title="Move earlier"]:enabled')
+  await p.reload()
+  await p.waitForSelector('.picture-chip')
+  assert.equal(await p.locator('.picture-chip').innerText(), 'coast.png')
+  await p.selectOption('#image-model', 'flux3')
+  await p.getByText('JSON',{exact:true}).click()
+  const json = JSON.parse(await p.getByLabel('Layout JSON source').inputValue())
+  assert.equal(json.high_level_description, 'Use <ref_image_1>')
+  await p.locator('dialog[open]').getByText('Cancel').click()
+  const request = p.waitForRequest(r => r.url().endsWith('/v1/images'))
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal((await request).postDataJSON().studio.layout.high_level_description, 'Use <ref_image_1>')
+  assert.equal(jobs[0].structured.high_level_description, 'Use <ref_image_1>')
+  await p.getByTitle('Open viewer').click()
+  await p.click('[data-image-action=reuse]')
+  assert.equal(await p.locator('.picture-chip').innerText(), 'coast.png')
+  await p.selectOption('#image-model', 'ideogram')
+  await p.getByText('JSON',{exact:true}).click()
+  assert.equal(JSON.parse(await p.getByLabel('Layout JSON source').inputValue()).high_level_description, 'Use <Picture 2>')
+  assert.deepEqual(errors, [])
+})
+
+test('editor: FLUX crop and active source follow the picture through reorder and undo', async t => {
+  const { p, jobs } = await fixture(t)
+  await p.selectOption('#image-model', 'flux3')
+  await p.setInputFiles('input[type=file]', ['coast.png', 'sky.png'].map(name =>
+    ({ name, mimeType: 'image/png', buffer: png })))
+  await p.locator('.desk-reference-picture').nth(1).waitFor()
+  await p.getByText('Layout tools').click()
+  const view = p.getByLabel('Layout view')
+  await view.selectOption('1')
+  await p.locator('.ed-tools button').nth(2).click()
+  const box = await p.locator('.paper').boundingBox()
+  await p.mouse.move(box.x + 30, box.y + 30)
+  await p.mouse.down()
+  await p.mouse.move(box.x + 130, box.y + 130, {steps: 5})
+  await p.mouse.up()
+  await p.getByText('Done', {exact:true}).click()
+  await p.click('.desk-reference-card [title="Move earlier"]:enabled')
+  assert.equal(await view.inputValue(), '0')
+  await p.getByTitle('Undo', {exact:true}).click()
+  await p.getByTitle('Redo', {exact:true}).click()
+  await p.click('#run')
+  await p.waitForSelector('#image')
+  assert.equal(jobs[0].structured.elements[0].reference_index, 0)
+  assert.match(jobs[0].structured.high_level_description, /from <ref_image_0>/)
+})
+
+test('editor: a parked layout and its history survive visiting Gallery', async t => {
+  const { p } = await fixture(t)
+  await radioScene(p)
+  await p.getByTitle('Duplicate region').click()
+  await p.fill('#prompt', 'Radio on a table')
+  await p.getByText('Set layout aside').click()
+  await p.click('a[href="/gallery"]')
+  await p.click('a[href="/"]')
+  await p.getByText('Resume layout').click()
+  assert.equal(await p.locator('.box').count(), 6)
+  await p.getByTitle('Previous prompt').click()
+  assert.match(await p.inputValue('#prompt'), /orange portable radio/)
+  await p.getByTitle('Next prompt').click()
+  assert.equal(await p.inputValue('#prompt'), 'Radio on a table')
+  await p.getByTitle('Undo', {exact:true}).click()
+  assert.equal(await p.locator('.box').count(), 5)
+  await p.getByTitle('Redo', {exact:true}).click()
+  assert.equal(await p.locator('.box').count(), 6)
+  await p.getByText('Set layout aside').click()
+  await p.reload()
+  await p.getByText('Resume layout').click()
+  assert.equal(await p.locator('.box').count(), 6)
+})
