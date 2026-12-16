@@ -33,7 +33,10 @@ echo '#include <level_zero/ze_api.h>' | c++ -x c++ -fsyntax-only - || { echo "In
 args=(-DXE_GEMMA_SOURCE=)
 if [[ -n "$gemma" ]]; then
     test -f "$gemma/tools/mtmd/mtmd.h" || { echo "Expected the pinned llama.cpp checkout." >&2; exit 1; }
-    args=("-DXE_GEMMA_SOURCE=$(realpath "$gemma")" -DGGML_VULKAN=ON)
+    # Instrument the CPU search path on GPU-free CI runners.
+    vulkan=ON
+    if [[ -n ${XE_SANITIZER:-} ]]; then vulkan=OFF; fi
+    args=("-DXE_GEMMA_SOURCE=$(realpath "$gemma")" "-DGGML_VULKAN=$vulkan")
 fi
 cmake -DXE_SANITIZER="${XE_SANITIZER:-}" -S . -B "$dir" -DCMAKE_BUILD_TYPE=Release -DXE_TESTS="$tests" "${args[@]}"
 (cd web && npm ci --no-fund --no-audit)
@@ -41,7 +44,8 @@ targets=()
 filter=()
 if [[ ${XE_SANITIZER:-} == thread ]]; then
     targets=(--target xe-imagen)
-    filter=(-R '^studio_(http|gallery|shutdown)$')
+    if "$tests"; then targets+=(test_imagegen_embedder); fi
+    filter=(-R '^(test_imagegen_embedder|studio_(http|gallery|shutdown))$')
 fi
 cmake --build "$dir" --parallel "${JOBS:-4}" "${targets[@]}"
 "$dir/xe-imagen" --version

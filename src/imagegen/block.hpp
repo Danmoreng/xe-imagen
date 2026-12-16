@@ -42,7 +42,7 @@ inline float from_bf16(uint16_t u) { return std::bit_cast<float>(uint32_t(u) << 
 // Use the actual captured FP32 table for replay to avoid vendor pow/sincos drift.
 inline std::array<float, 2> rotary(const IdeogramGeometry::Position& pos, int bin) {
     const int axis = bin < 60 ? bin % 3 : 0;
-    const float angle = pos[axis] * (1.0f / std::pow(5000000.0f, bin / 128.0f));
+    const float angle = float(pos[axis]) * (1.0f / std::pow(5000000.0f, float(bin) / 128.0f));
     return {std::cos(angle), std::sin(angle)};
 }
 

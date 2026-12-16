@@ -5,7 +5,6 @@ project(xe_imagen VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_compile_options(-Werror=return-type -Werror=uninitialized)
 set(XE_SANITIZER "" CACHE STRING "Instrument XE targets: address,undefined or thread")
 if(XE_SANITIZER)
     if(NOT XE_SANITIZER MATCHES "^(address,undefined|thread)$")
@@ -36,6 +35,10 @@ set(BACKEND_REQUESTS
     src/imagegen/backends/anima/request.cpp
     src/imagegen/backends/ideogram/request.cpp
     src/imagegen/backends/flux3/request.cpp)
+
+# Extend conversion diagnostics to production code shared by the CLI and tests.
+set_property(SOURCE src/safetensors.cpp src/imagegen/encoder.cpp src/imagegen/backends/anima/tokenizer.cpp
+             APPEND PROPERTY COMPILE_OPTIONS -Wconversion)
 
 set(XE_GENERATION_SOURCES
     src/imagegen/device.cpp
@@ -157,6 +160,8 @@ if(XE_TESTS)
         target_compile_options(test_imagegen_${suite} PRIVATE -Wconversion)
     endforeach()
     cpu_suite(safetensors src/safetensors.cpp)
+    cpu_suite(embedder src/imagegen/embedding.cpp)
+    set_tests_properties(test_imagegen_embedder PROPERTIES TIMEOUT 20)
     set_source_files_properties(tests/test_imagegen_safetensors.cpp PROPERTIES COMPILE_OPTIONS -Wconversion)
     cpu_suite(block src/safetensors.cpp)
     cpu_suite(pixels src/safetensors.cpp)
@@ -172,7 +177,8 @@ if(XE_TESTS)
     add_test(NAME sampling_bench COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/sampling_bench.mjs" $<TARGET_FILE:xe-imagen>)
     add_test(NAME studio_http COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http.mjs" $<TARGET_FILE:xe-imagen>)
     add_test(NAME studio_shutdown COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/worker-shutdown.mjs" $<TARGET_FILE:xe-imagen>)
-    add_test(NAME studio_gallery COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/gallery.mjs" $<TARGET_FILE:xe-imagen>)
+    add_test(NAME studio_gallery COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/gallery.mjs" $<TARGET_FILE:xe-imagen>
+             $<$<BOOL:${XE_GEMMA_SOURCE}>:--search>)
 endif()
 
 # Optional, statically linked multimodal gallery search. Build from a local
@@ -200,3 +206,10 @@ if(XE_GEMMA_SOURCE)
     target_compile_definitions(xe-imagen PRIVATE XE_GEMMA)
 endif()
 target_sources(xe-imagen PRIVATE src/imagegen/embedding.cpp src/imagegen/gallery.cpp)
+
+# Apply our warning policy only to XE targets. Instrumented builds of the
+# pinned llama.cpp also compile libstdc++ regex headers with GCC 13.
+get_property(xe_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS xe_targets)
+    target_compile_options(${target} PRIVATE -Werror=return-type -Werror=uninitialized)
+endforeach()

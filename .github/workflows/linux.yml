@@ -85,6 +85,7 @@ jobs:
       fail-fast: false
       matrix:
         sanitizer: ['address,undefined', thread]
+        edition: [core, search]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -99,13 +100,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
             libpng-dev libjpeg-dev libicu-dev libsqlite3-dev libssl-dev nlohmann-json3-dev libtbb12 libze1
           scripts/intel-sdk.sh
+      - name: Prepare optional EmbeddingGemma backend
+        if: matrix.edition == 'search'
+        run: scripts/search-source.sh
       - name: Run instrumented tests with Intel SDK libraries
         env:
           XE_SANITIZER: ${{ matrix.sanitizer }}
           JOBS: '2'
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
           TSAN_OPTIONS: halt_on_error=1
-        run: scripts/build.sh --sdk --test
+        run: |
+          args=(--sdk --test)
+          if [[ "${{ matrix.edition }}" == search ]]; then args+=(--gemma .cache/llama.cpp); fi
+          scripts/build.sh "${args[@]}"
 
   release:
     needs: [build, sanitizers]

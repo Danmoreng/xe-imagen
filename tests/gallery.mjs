@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Test the native gallery across restarts without weights, GPU or browser.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,8 +20,10 @@ writeFileSync(
   join(dir, '0-image.json'),
   '{"prompt":"A book","width":512,"height":512,"reference":[],"seed":18446744073709551615,"render_mode":"speed"}'
 )
+const search = process.argv.includes('--search')
 async function run(test) {
-  const child = spawn(process.argv[2], ['serve', '--manifest', 'manifest.json', '--port', '0'], {
+  const child = spawn(process.argv[2], ['serve', '--manifest', 'manifest.json', '--port', '0',
+    ...(search ? ['--gallery-models', cwd] : [])], {
     cwd,
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -59,6 +61,15 @@ async function run(test) {
   }
 }
 try {
+  if (search) {
+    // Invalid weights must fail verification in the actual search worker.
+    // Studio itself must keep serving the gallery with search disabled.
+    writeFileSync(join(cwd, 'embeddinggemma-2-BF16.gguf'), 'invalid')
+    const result = spawnSync(process.argv[2], ['gallery-worker', cwd, 'cpu'], {encoding:'utf8',timeout:10000})
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /EmbeddingGemma 2 checksum mismatch/)
+    assert.doesNotMatch(result.stderr, /Sanitizer|runtime error:/)
+  }
   await run(async (call) => {
     const g = await call()
     assert.equal(g.images.length, 1)

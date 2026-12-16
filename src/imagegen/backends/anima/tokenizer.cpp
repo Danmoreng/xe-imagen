@@ -39,7 +39,7 @@ class Unigram {
         for (size_t i = 0; i < input.size();) {
             size_t next = i;
             UChar32 c;
-            U8_NEXT(input.data(), next, input.size(), c);
+            U8_NEXT(reinterpret_cast<const uint8_t*>(input.data()), next, input.size(), c);
             if (c < 0)
                 throw std::invalid_argument("Invalid UTF-8 prompt");
             bool single = false;
