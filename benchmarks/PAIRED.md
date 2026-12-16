@@ -101,19 +101,42 @@ The warm Ideogram fault fixture retained 17,442,204,742 bytes with zero drift. T
 
 | Model | Runner | Median s | p25–p75 s | Min–max s | Mean RGB SSIM | Mean MS-SSIM | Mean LPIPS |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| anima | ComfyUI default | 2.786 | 2.748–2.801 | 2.744–2.806 | — | — | — |
-| anima | quality | 2.448 | 2.437–2.450 | 2.436–2.457 | 0.99698 | 0.99993 | 0.00035 |
-| anima | speed | 2.159 | 2.157–2.163 | 2.152–2.171 | 0.96964 | 0.99415 | 0.01028 |
-| flux3 | ComfyUI default | 13.600 | 13.570–13.602 | 13.470–13.619 | — | — | — |
-| flux3 | quality | 6.792 | 6.789–6.810 | 6.788–6.823 | 0.99219 | 0.99716 | 0.00237 |
-| flux3 | speed | 4.603 | 4.598–4.610 | 4.581–4.620 | 0.98610 | 0.99545 | 0.00338 |
-| ideogram | ComfyUI default | 19.852 | 19.821–19.889 | 19.698–19.891 | — | — | — |
-| ideogram | quality | 10.292 | 10.283–10.344 | 10.159–10.346 | 0.98976 | 0.99368 | 0.00412 |
-| ideogram | speed | 6.406 | 6.379–6.407 | 6.314–6.424 | 0.98717 | 0.99569 | 0.00382 |
+| anima | ComfyUI default | 2.787 | 2.761–2.796 | 2.741–2.822 | — | — | — |
+| anima | quality | 2.444 | 2.442–2.444 | 2.432–2.455 | 0.99698 | 0.99993 | 0.00035 |
+| anima | speed | 2.155 | 2.151–2.159 | 2.131–2.165 | 0.96964 | 0.99415 | 0.01028 |
+| flux3 | ComfyUI default | 13.581 | 13.545–13.597 | 13.473–13.597 | — | — | — |
+| flux3 | quality | 6.831 | 6.828–6.832 | 6.813–6.842 | 0.99219 | 0.99716 | 0.00237 |
+| flux3 | speed | 4.612 | 4.611–4.612 | 4.601–4.613 | 0.98610 | 0.99545 | 0.00338 |
+| ideogram | ComfyUI default | 19.853 | 19.832–19.887 | 19.708–19.887 | — | — | — |
+| ideogram | quality | 10.320 | 10.288–10.332 | 10.161–10.337 | 0.98976 | 0.99368 | 0.00412 |
+| ideogram | speed | 6.407 | 6.376–6.415 | 6.314–6.420 | 0.98717 | 0.99569 | 0.00382 |
 
 The deterministic reference ran separately. Each quality mean compares five PNGs against those references. It does not measure adherence to the prompt.
 
+The [validated build](../docs/VALIDATION.md) at `cd35ecb` ran all twelve groups with cold file cache preparation before warmup. Deterministic ComfyUI medians were 2.808 s for Anima, 14.095 s for FLUX.3 and 20.450 s for Ideogram. All 30 XE images and their deterministic references reproduced their respective decoded RGB hashes from the earlier run at `cd5e8d6`.
+
 Visual review of the largest differences found a changed cord knot and center grille pattern on the Ideogram Quality radio at seed 140705 (highest LPIPS). The display still reads “FM 87.5”. The lowest RGB SSIM was Anima Speed at seed 76254. The fox, observatory and two telescopes are in the same positions, but the linework between the dome and the right telescope changes visibly and the flowers have different outlines.
+
+### Production steps with varying prompts
+
+The [72 requests](observatory-release-b70.json) at `cd35ecb` used 12 steps for Anima and Ideogram and 16 for FLUX.3. Each row begins with a load or switch, followed by five warm requests. Each request recomputed conditioning. Warm time and GPU energy are medians. Peak memory is the largest tracked allocation total across all six requests.
+
+| Model | Profile | Square side | Start | Initial s | Warm s | Warm Wh/image | Peak GiB |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| anima | quality | 768 | first | 2.281 | 1.566 | 0.0769 | 6.39 |
+| flux3 | quality | 768 | switch | 8.031 | 4.310 | 0.2144 | 21.01 |
+| ideogram | quality | 768 | switch | 12.650 | 6.321 | 0.3158 | 24.76 |
+| anima | speed | 768 | switch | 2.167 | 1.351 | 0.0668 | 7.93 |
+| flux3 | speed | 768 | switch | 6.486 | 2.780 | 0.1377 | 16.10 |
+| ideogram | speed | 768 | switch | 11.091 | 3.871 | 0.1927 | 16.74 |
+| anima | quality | 1024 | switch | 3.441 | 2.880 | 0.1427 | 6.39 |
+| flux3 | quality | 1024 | switch | 11.714 | 8.001 | 0.3976 | 21.67 |
+| ideogram | quality | 1024 | switch | 18.463 | 11.704 | 0.5851 | 25.50 |
+| anima | speed | 1024 | switch | 3.387 | 2.573 | 0.1273 | 7.93 |
+| flux3 | speed | 1024 | switch | 9.046 | 4.909 | 0.2441 | 16.76 |
+| ideogram | speed | 1024 | switch | 14.255 | 7.337 | 0.3655 | 17.50 |
+
+A separate 50-job test retained 17,442,204,742 tracked bytes before and after the run. Retries succeeded in 292 ms after cancellation and 307 ms after injected allocation failure.
 
 ### Optional compilation probe
 

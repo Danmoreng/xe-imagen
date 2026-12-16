@@ -10,6 +10,16 @@ XE Imagen builds one native executable. The registry contains Ideogram 4.6 Dev, 
 4. [Manifest verification](../src/imagegen/plan.cpp) resolves local components, checks file identities, verifies digests and reads tensor metadata. The backend checks the checkpoint pins and computes its memory plan. The renderer rechecks file identities before publishing results.
 5. [ImageCache](../src/imagegen/residency.hpp) owns at most one image backend. The old model is destroyed before the next allocation starts. If construction fails the slot stays empty. Retaining image weights during prompt enhancement requires explicit backend support. The inference thread owns all live GPU objects. Worker preload messages carry the model ID, and health reports the resident family independently of the selected Studio draft.
 
+## Runtime ownership and input lifetime
+
+[GpuContext](../src/imagegen/device.hpp) owns one Level Zero runtime, the upload stream and a per-context module cache. Buffers release their allocations before the runtime is destroyed. Ideogram, FLUX.3 and Anima group their own kernels and arena views. The two Qwen towers borrow idle row storage and check the actual capacities of the three buffers. Anima uses its own frame storage throughout. Studio preload follows the same request configuration as rendering.
+
+The [entry table](../kernels/entries.def) routes image operations to five modules. The offline compiler checks the exported names on both Battlemage targets and the asset generator embeds the same module list. A missing native binary falls back to SPIR-V with the [shared build flags](../kernels/flags.def). The default W8A8 path uses Intel subgroup 2D reads. To compare the compiler-specific builtin, build with `XE_IB_BLOCK_READ=1 bash kernels/build_all.sh` and run the layout test with the external kernel directory.
+
+CLI input geometry, the VAE and snapback use a single decoded snapshot per distinct path in a batch. The digest covers the original bytes. Decoded planes beyond the 512 MiB cache budget use an anonymous temporary file. This bounds retained decoded data in RAM, though a codec and the current operation still require working memory. Studio validates uploaded PNGs during admission and spools the original digest and unfiltered 8- or 16-bit samples in the private job directory. This avoids decompressing the same input again in an isolated worker. The temporary samples can occupy more space than the compressed upload. Batch members share them through hard links where available.
+
+The Studio [store](../web/src/studio/store/) separates model settings, draft edits, gallery state and queue operations. The public exports remain in `desk.ts`. Model discovery caches secondary manifest results until the manifest, model directory, tokenizer directory or relevant component directories change. Loading a model still performs the full identity and budget checks.
+
 ## What belongs where
 
 | Component | Shared implementation | Backend responsibility |

@@ -19,6 +19,8 @@ cd xe-imagen-*/
 
 The Level Zero loader (`libze1`) also needs a working Intel device driver. If the machine already uses another Intel stack, check `ldd ./xe-imagen` before changing system packages. The installed binary contains Studio, the HTTP server and the GPU kernels. It runs without a Node.js server or a Python environment.
 
+With the current source build, run `./xe-imagen devices` before downloading weights. Older archives may lack this command. **Verified** identifies hardware tested on real silicon. **Experimental** identifies a compatible device that still needs hardware validation. **Unsupported** means the device fails a runtime requirement. Check the memory plan for each model and profile even on verified hardware. See the [B70 validation report](VALIDATION.md).
+
 ## 2. Supply the model files
 
 Review [Ideogram's 4.6 agreement](https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/) before downloading. The engine's Apache license covers the project code. Each model and its assets have their own terms. Obtain authorized copies from the [pinned Ideogram repository](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/tree/d93b2476272e07ca999f8931ed950b7d8691c2ac). The required files total about 19.3 GB on disk.

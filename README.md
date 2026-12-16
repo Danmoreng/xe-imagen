@@ -41,6 +41,8 @@ Both images are original **Quality** PNGs from the [Anima benchmark](docs/ANIMA.
 
 ### Warm paired benchmark
 
+On the [validated source build](docs/VALIDATION.md), the median time to a 1152 × 768 PNG was **2.44 s** for Anima Quality, **6.83 s** for FLUX.3 Quality and **10.32 s** for Ideogram Quality. Each bar covers five images after warmup with a repeated prompt. The chart uses stock ComfyUI for timing. Separate deterministic runs supplied the reference images for scoring.
+
 ![B70 median seconds to PNG and interquartile ranges](benchmarks/paired-b70.svg)
 
 [Reproduce the measurements](benchmarks/PAIRED.md). Timing version 2 includes preflight, tokenization and reading references. Do not add the legacy setup fields to the reported total.
