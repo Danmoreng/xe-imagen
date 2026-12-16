@@ -43,6 +43,9 @@ build/test_imagegen_layout_gpu kernels/build --qkv-w8a8
 Here `M` points to the Ideogram manifest as in the README. Replay checks
 manifest digests before rendering. Both commands compare the reported job
 parameters, noise and decoded RGB digests against the committed fixture.
+The [numerical reference](tests/fixtures/b70-numeric.json) supplies exact
+RGB targets after the [variance fixes](docs/B70-NUMERICS.md). To validate an
+older capture, run `node tests/b70.mjs --original --check "$ARCHIVE"`.
 The offline check reads reports only. Inspect timing and tracked peak allocation
 deltas separately. File cache state can change load times substantially, and
 single runs do not establish a speedup. Two independent captures of the base

@@ -6,12 +6,22 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 
-const [binary, manifest, directory] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const original = args[0] === '--original'
+if (original) args.shift()
+const [binary, manifest, directory] = args
 const checkOnly = binary === '--check'
 const archive = checkOnly ? manifest : directory
-assert(archive, 'usage: node tests/b70.mjs BINARY IDEOGRAM_MANIFEST NEW_DIRECTORY | --check ARCHIVE')
+assert(archive, 'usage: node tests/b70.mjs [--original] BINARY IDEOGRAM_MANIFEST NEW_DIRECTORY | --check ARCHIVE')
 const fixture = JSON.parse(readFileSync(new URL('fixtures/b70.json', import.meta.url)))
 assert.deepEqual(fixture.cases.map(c => c.job.model), ['anima', 'flux3', 'ideogram'])
+// Numerical fixes get a separately reviewed set of exact RGB targets.
+// Keep inputs, noise and timing comparisons anchored to the original capture.
+if (!original) {
+  const numeric = JSON.parse(readFileSync(new URL('fixtures/b70-numeric.json', import.meta.url)))
+  assert.equal(numeric.base_commit, fixture.commit)
+  fixture.rgb_reference = numeric
+}
 if (!checkOnly) {
   mkdirSync(archive)
   writeFileSync(join(archive, 'manifest.json'), JSON.stringify(fixture, null, 2) + '\n')
@@ -34,7 +44,8 @@ for (const { job, profiles, manifest: file, manifest_sha256 } of fixture.cases) 
     assert.equal(report.complete, true, name)
     assert.equal(report.results.length, 1)
     const [row] = report.results
-    const expected = profiles[mode]
+    const expected = { ...profiles[mode] }
+    if (!original) expected.rgb_sha256 = fixture.rgb_reference.rgb_sha256[name]
     for (const [key, value] of Object.entries({ ...job, render_mode: mode }))
       assert.equal(row[key], value, name + ' ' + key)
     for (const key of ['noise_sha256', 'rgb_sha256']) {

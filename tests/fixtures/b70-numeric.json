@@ -1,0 +1,14 @@
+{
+  "base_commit": "a3aede2aaeb650460a24e5c159317d64e300c1d9",
+  "commit": "0891e5c0f44ae77c89c56e0b84f2098216f16181",
+  "captured": "2026-12-16",
+  "binary_sha256": "2e948772382b26f9fdd23645eb869ed6dca50890abb4388c939c8f9e8ff38ac3",
+  "rgb_sha256": {
+    "anima-quality": "a3517136f85ece324c4f9b06a6a33df1fe1b92628a77756246cb512a065ffa02",
+    "anima-speed": "769f5e8e63af97586fd79ddae90e5b5b1e70f5e117a47b2e67260ac6f256c533",
+    "flux3-quality": "9879becc5ed58ff0c04bab123f1408292abcad0afc660166dbf32431593aaffa",
+    "flux3-speed": "574db9f525a5179d1ae80d8111ad54809e643635712d2ef8924b2ab3d56dd274",
+    "ideogram-quality": "4f5eec6f1c6dc04c914f8e6e591753bf788f0f4811c3ab607c013aedfc2125d4",
+    "ideogram-speed": "e451878b7275a521ed1715123eae2818146f0498c57748d509faad9a56e092c1"
+  }
+}
