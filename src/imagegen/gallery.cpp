@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gallery.hpp"
+#include "file_io.hpp"
 #include "snapback.hpp"
 #include "verified.hpp"
 #include <chrono>
@@ -60,11 +61,8 @@ bool ref_ok(std::string_view s) {
     return s.size() == 36 && s.find_first_not_of("0123456789abcdef-") == s.npos;
 }
 bool regular(const Path& p) { return fs::is_regular_file(fs::symlink_status(p)); }
-std::string bytes(const Path& p) {
-    check(regular(p) && fs::file_size(p) <= ((p.extension() == ".png" ? 64u : 32u) << 20), "Gallery file unavailable");
-    std::string data(fs::file_size(p), '\0');
-    check(bool(std::ifstream(p, std::ios::binary).read(data.data(), data.size())));
-    return data;
+std::string bytes(const std::filesystem::path& path) {
+    return read_regular_file_bounded(path, (path.extension() == ".png" ? 64u : 32u) << 20);
 }
 #ifdef XE_GEMMA
 void verify(const Path& path, const char* expected) {

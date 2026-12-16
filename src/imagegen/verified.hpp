@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "sha256.hpp"
+#include "file_io.hpp"
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
@@ -40,10 +41,15 @@ public:
         if (!root || !*root) return;
         key = hash(std::filesystem::canonical(path).string())+".verified";
         receipt = hash("xe-imagen-sha256-v1:"+digest+":"+version);
-        if (::mkdir(root,0700) && errno!=EEXIST) return;
+        if (::mkdir(root,0700) && errno!=EEXIST) {
+            std::perror("Cannot create verification cache");
+            return;
+        }
         dir = ::open(root,O_DIRECTORY|O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+        if (dir < 0) std::perror("Cannot open verification cache");
         struct stat st{};
         if (dir>=0 && (::fstat(dir,&st) || st.st_uid!=::geteuid() || (st.st_mode&0777)!=0700)) {
+            std::fprintf(stderr, "Ignoring unsafe verification cache directory\n");
             ::close(dir);
             dir = -1;
         }
@@ -59,7 +65,7 @@ public:
         char data[64];
         const bool ok = !::fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_nlink==1 &&
             st.st_uid==::geteuid() && (st.st_mode&0777)==0400 && st.st_size==64 &&
-            ::read(fd,data,sizeof(data))==64 && std::string_view(data,64)==receipt;
+            read_all_fd(fd,data,sizeof(data)) && std::string_view(data,64)==receipt;
         ::close(fd);
         return ok;
     }
@@ -69,7 +75,7 @@ public:
         const auto tmp = key+"."+std::to_string(::getpid())+"."+std::to_string(next++);
         int fd = ::openat(dir,tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
         if (fd<0) return;
-        bool ok = ::write(fd,receipt.data(),64)==64 && !::fchmod(fd,0400) && !::fsync(fd);
+        bool ok = write_all_fd(fd,receipt.data(),receipt.size()) && !::fchmod(fd,0400) && !::fsync(fd);
         if (::close(fd) || !ok || ::renameat(dir,tmp.c_str(),dir,key.c_str()))
             ::unlinkat(dir,tmp.c_str(),0);
     }

@@ -4,6 +4,7 @@
 #include "snapback.hpp"
 #include <sys/file.h>
 #include "gallery.hpp"
+#include "file_io.hpp"
 #include "assets.hpp"
 #include "progress.hpp"
 #include "magic.hpp"
@@ -125,9 +126,9 @@ Config configure(int argc, char** argv) {
                 "Use a private verification directory (0700)");
         require(!::setenv("XE_IMAGEGEN_VERIFIED_CACHE", c.cache.c_str(), 1),
                 "Cannot enable verification cache");
-        (void)plan(c.manifest);
+        JsonVal doc;
+        (void)plan(c.manifest, &doc);
         if (!c.lora.empty()) {
-            const auto doc = JsonParser::parse_document(read_input(c.manifest), true);
             const auto& files = doc.at("components").at("encoder").arr();
             require(files.size() == 1, "Expected a single text encoder");
             verify_magic_weights(c.manifest.parent_path() / files[0].at("path").as_str(), c.lora, c.draft);
@@ -396,12 +397,8 @@ Response error(unsigned code, const char* message) {
     return json(code, {{"error", message}});
 }
 
-std::string read_result(const fs::path& path) {
-    auto size = fs::file_size(path);
-    require(size <= ((path.extension() == ".png" ? 64u : 32u) << 20), "Result exceeds size limit");
-    std::string data(size, '\0');
-    require(bool(std::ifstream(path, std::ios::binary).read(data.data(), size)), "Cannot read result");
-    return data;
+std::string read_result(const std::filesystem::path& path) {
+    return read_regular_file_bounded(path, (path.extension() == ".png" ? 64u : 32u) << 20);
 }
 
 void finish(Json& status, const fs::path& dir, Operation op) {
@@ -1272,9 +1269,14 @@ class Engine {
                 if (it->second.contains("image")) {
                     lock.unlock();
                     auto file = cfg.output / id / "0-image.png";
-                    if (!fs::is_regular_file(file))
-                        return error(410, "Image removed");
-                    return {200, read_result(file), "image/png", CachePolicy::PrivateRender};
+                    try {
+                        return {200, read_result(file), "image/png", CachePolicy::PrivateRender};
+                    } catch (const std::system_error& e) {
+                        if (e.code() == std::errc::no_such_file_or_directory ||
+                            e.code() == std::errc::too_many_symbolic_link_levels)
+                            return error(410, "Image removed");
+                        throw;
+                    }
                 }
             }
         }

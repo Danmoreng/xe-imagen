@@ -355,6 +355,10 @@ build/xe-imagen generate "$M" @embedded "$R/cover" --structured tools/imagegen/p
 build/xe-imagen generate "$M" @embedded "$R/batch" --jobs tools/imagegen/workloads.json --mode speed
 ```
 
+Paths inside a jobs file must be relative to its directory and stay inside
+it after resolving symlinks. For trusted workloads that reference external
+files, append `--allow-external-paths` to the `--jobs` command.
+
 For [short sampling benchmarks](docs/IMAGEGEN-EXPERIMENT.md#short-sampling-benchmarks), use `bench-sampling` to time a few Euler steps with the full schedule and skip image decoding.
 
 See the [technical guide](docs/IMAGEGEN-EXPERIMENT.md) for image editing, masks, pixel snapback, Magic Prompt, sampler controls, comparison tools and historical B70 measurements.

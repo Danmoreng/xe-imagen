@@ -2,6 +2,7 @@
 // Copyright 2026 xe-serve contributors
 
 #include "safetensors.hpp"
+#include "imagegen/file_io.hpp"
 #include "json_mini.hpp"
 #ifndef XE_SAFETENSORS_CPU_ONLY
 #include "l0_runtime.hpp"
@@ -349,14 +350,14 @@ void SafetensorsStore::open_dir(const std::string& model_dir) {
     std::ifstream idx_in(index_path);
     if (idx_in) {
         std::string txt((std::istreambuf_iterator<char>(idx_in)), std::istreambuf_iterator<char>());
-        JsonVal j = JsonParser::parse(txt);
+        JsonVal j = JsonParser::parse_document(txt, true);
         std::set<std::string> uniq;
         for (const auto& kv : j.at("weight_map").obj()) {
             uniq.insert(kv.second.as_str());
         }
-        for (const auto& s : uniq) shards.push_back(model_dir + "/" + s);
+        for (const auto& s : uniq) shards.push_back(imagegen::confined_path(model_dir, s));
     } else {
-        shards.push_back(model_dir + "/model.safetensors");
+        shards.push_back(imagegen::confined_path(model_dir, "model.safetensors"));
     }
 
     SafetensorsStore staged;

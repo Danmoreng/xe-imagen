@@ -133,6 +133,13 @@ int main() try {
         catch (const std::exception&) { rejected = true; }
         require(rejected);
     }
+    for (auto data : {R"([{"prompt":"x","reference":["../outside.png"]}])",
+                      R"([{"prompt":"x","init":"/tmp/input.png"}])",
+                      R"([{"prompt":"x","magic_lora":"../model"}])"}) {
+        try { (void)parse_jobs(data,"jobs"); require(false); }
+        catch (const std::invalid_argument&) {}
+    }
+    require(parse_jobs(R"([{"prompt":"x","init":"/tmp/input.png"}])","jobs",true).front().init == "/tmp/input.png");
     auto dual = parse(R"({"prompt":"edit","reference":["x.png","y.png"],"mask":"z.png","mask_channel":"green",
                             "snapback":true,"shade_match":false,"cfg":2.5,"negative":"blue"})");
     require(dual.reference.size()==2 && dual.reference[1]=="jobs/y.png" && dual.mask=="jobs/z.png" &&

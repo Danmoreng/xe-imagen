@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "safetensors.hpp"
-#include "regression.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -68,5 +67,9 @@ int main() {
     bool rejected = false;
     try { store.open_dir(dir); }
     catch (const std::exception&) { rejected = true; }
-    pending(rejected, "shard outside model directory accepted");
+    assert(rejected);
+    fs::create_symlink(tmp.path / "outside", dir / "link");
+    std::ofstream(index) << R"({"weight_map":{"a":"link"}})";
+    try { store.open_dir(dir); assert(false); }
+    catch (const std::invalid_argument&) {}
 }

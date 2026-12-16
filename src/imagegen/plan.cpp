@@ -34,7 +34,8 @@ void read_config(std::ifstream& input, const std::string& name, Bytes offset, Te
             (conf.type() == JsonVal::Object && conf.obj().size() == 1 &&
              conf.at("attention").as_str() == "comfy_kitchen_int8") ||
                 (conf.type() == JsonVal::Array &&
-                 (conf.arr().empty() || (conf.arr().size() == 1 &&
+                 (conf.arr().empty() || (conf.arr().size() == 1 && conf.arr().front().type() == JsonVal::Object &&
+                                       conf.arr().front().obj().size() == 1 &&
                                        conf.arr().front().at("attention").as_str() == "comfy_kitchen_int8"))),
             "unsupported attention metadata");
     } else {
@@ -188,14 +189,14 @@ bool installed(const ModelProfile& model, const fs::path& manifest) {
     }
 }
 
-JsonVal plan(const fs::path& manifest) {
+JsonVal plan(const fs::path& manifest, JsonVal* verified_manifest) {
     require(fs::is_regular_file(manifest), "manifest must be a regular file");
     auto size = fs::file_size(manifest);
     require(size && size <= MiB, "bad manifest size");
     std::ifstream input(manifest, std::ios::binary);
     std::string text(size, '\0');
     require(bool(input.read(text.data(), size)) && input.peek() == std::char_traits<char>::eof(), "manifest read");
-    const auto doc = JsonParser::parse_document(text, true);
+    auto doc = JsonParser::parse_document(text, true);
     fields(doc, {"version", "model_type", "layout", "precision", "components", "request", "profile"});
     number(doc.at("version"), "version", 1, 1);
     const auto& precision = doc.at("precision").as_str();
@@ -241,6 +242,7 @@ JsonVal plan(const fs::path& manifest) {
     auto report = account.at(static_cast<size_t>(model.family))(doc, weights);
     const auto digest = sha256_bytes({reinterpret_cast<const uint8_t*>(text.data()), text.size()});
     report.obj()["manifest_sha256"] = jv_str(sha256_hex(digest));
+    if (verified_manifest) *verified_manifest = std::move(doc);
     return report;
 }
 

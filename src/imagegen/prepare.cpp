@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "server.hpp"
+#include "file_io.hpp"
 #include "sha256.hpp"
 #include <bit>
 #include <fcntl.h>
@@ -60,13 +61,19 @@ void publish(const fs::path& path, const std::string& data) {
             throw std::runtime_error("Refusing to overwrite " + path.string());
         return;
     }
-    int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (fd < 0)
-        throw std::runtime_error("Cannot create " + path.string());
-    auto size = ::write(fd, data.data(), data.size());
-    if (::close(fd) || size != ssize_t(data.size())) {
-        ::unlink(path.c_str());
+    auto tmp = path.string() + ".tmp.XXXXXX";
+    int fd = ::mkostemp(tmp.data(), O_CLOEXEC);
+    if (fd < 0) throw std::runtime_error("Cannot create temporary asset");
+    const bool ok = write_all_fd(fd, data.data(), data.size()) && !::fsync(fd);
+    if (::close(fd) || !ok) {
+        ::unlink(tmp.c_str());
         throw std::runtime_error("Cannot write " + path.string());
+    }
+    if (::renameat2(AT_FDCWD, tmp.c_str(), AT_FDCWD, path.c_str(), RENAME_NOREPLACE)) {
+        const auto err = errno;
+        ::unlink(tmp.c_str());
+        if (err == EEXIST && !fs::is_symlink(path) && read_asset(path) == data) return;
+        throw std::system_error(err, std::generic_category(), "Cannot publish asset");
     }
 }
 } // namespace

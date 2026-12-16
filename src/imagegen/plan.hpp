@@ -45,6 +45,6 @@ std::string verify_magic_weights(const std::filesystem::path& encoder, const std
 // Lightweight Studio discovery. Inference still verifies every file.
 bool installed(const ModelProfile& model, const std::filesystem::path& manifest);
 
-JsonVal plan(const std::filesystem::path& manifest);
+JsonVal plan(const std::filesystem::path& manifest, JsonVal* verified_manifest = nullptr);
 
 } // namespace xe2::imagegen

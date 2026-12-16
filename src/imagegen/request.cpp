@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 #include "request.hpp"
+#include "file_io.hpp"
 #include <algorithm>
 #include "proto_common.hpp"
 #include "sha256.hpp"
@@ -207,6 +208,16 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
 std::vector<Request> read_requests(int count, char** args, std::string& jobs_hash) {
     // Keep --mode out of the jobs digest so the very same workload can
     // be compared in either precision. Never scan free-form prompt values.
+    bool external = false;
+    if ((count == 3 || count == 5) && std::string_view(args[0]) == "--allow-external-paths") {
+        external = true;
+        ++args;
+        --count;
+    } else if ((count == 3 || count == 5) && std::string_view(args[count-1]) == "--allow-external-paths" &&
+               (std::string_view(args[0]) == "--jobs" || std::string_view(args[0]) == "--mode")) {
+        external = true;
+        --count;
+    }
     std::string mode;
     if (count == 4 && std::string_view(args[0]) == "--mode" && std::string_view(args[2]) == "--jobs") {
         mode = checked_mode(args[1]);
@@ -216,13 +227,16 @@ std::vector<Request> read_requests(int count, char** args, std::string& jobs_has
         mode = checked_mode(args[3]);
         count -= 2;
     }
-    if (count != 2 || std::string_view(args[0]) != "--jobs") return {parse_request(cli_fields(count,args))};
+    if (count != 2 || std::string_view(args[0]) != "--jobs") {
+        require(!external, "--allow-external-paths requires --jobs");
+        return {parse_request(cli_fields(count,args))};
+    }
     const fs::path file(args[1]);
     const auto data = read_input(file);
     Sha256 sha;
     sha.update({reinterpret_cast<const uint8_t*>(data.data()),data.size()});
     jobs_hash = sha256_hex(sha.finish());
-    auto jobs = parse_jobs(data,file.parent_path());
+    auto jobs = parse_jobs(data,file.parent_path(),external);
     if (!mode.empty()) {
         for (auto& job : jobs) {
             require(job.mode.empty() || job.mode == mode, "conflicting mode in jobs file");
@@ -232,11 +246,23 @@ std::vector<Request> read_requests(int count, char** args, std::string& jobs_has
     return jobs;
 }
 
-std::vector<Request> parse_jobs(const std::string& data, const fs::path& base) {
+std::vector<Request> parse_jobs(const std::string& data, const fs::path& base, bool external) {
     auto jobs = JsonParser::parse_document(data,true,true);
     require(jobs.type() == JsonVal::Array && !jobs.arr().empty() && jobs.arr().size() <= 1024, "expected 1..1024 jobs");
     std::vector<Request> result;
-    for (const auto& fields : jobs.arr()) {
+    for (auto& fields : jobs.arr()) {
+        if (!external) {
+            auto resolve = [&](JsonVal& v) {
+                v = proto::jv_str(confined_path(base, string_value(v)).string());
+            };
+            for (auto key : {"prompt_file","magic_lora","init","mask","noise_mask","reference"}) {
+                if (!fields.has(key)) continue;
+                auto& v = fields.obj().at(key);
+                if (v.type() == JsonVal::Array) {
+                    for (auto& item : v.arr()) resolve(item);
+                } else resolve(v);
+            }
+        }
         result.push_back(parse_request(fields,base));
         require(result.front().mode == result.back().mode, "all jobs must use one mode");
     }

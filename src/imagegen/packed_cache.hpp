@@ -119,10 +119,10 @@ class PackedCache {
         const auto hash = digest(key, n, k, source.data());
         std::memcpy(data_ + source.size(), key.data(), key.size());
         std::memcpy(data_ + source.size() + key.size(), hash.data(), hash.size());
-        require(!::mprotect(data_, size, PROT_READ) && !::fchmod(out.fd, 0400) && !::fsync(out.fd),
+        require(!::msync(data_, size, MS_SYNC) && !::mprotect(data_, size, PROT_READ) && !::fchmod(out.fd, 0400) && !::fsync(out.fd),
                 "failed to seal cache entry");
         if (::renameat2(dir_.fd, tmp.c_str(), dir_.fd, file.c_str(), RENAME_NOREPLACE)) {
-            if (errno == EEXIST) return false;
+            if (errno == EEXIST) { reset(); return false; }
             throw std::runtime_error("packed cache: atomic publish failed");
         }
         cleanup.name = nullptr;

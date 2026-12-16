@@ -144,9 +144,9 @@ int main(int argc, char** argv) try {
         return generate(argv[2], preview?"":argv[3], preview?"":argv[4], std::move(jobs),jobs_hash,preview);
     }
     if (cmd == "verify" && argc >= 3 && argc <= 5) {
-        (void)plan(argv[2]);
+        JsonVal doc;
+        (void)plan(argv[2], &doc);
         if (argc>=4) {
-            const auto doc = JsonParser::parse_document(read_input(argv[2]),true);
             const auto& files = doc.at("components").at("encoder").arr();
             if (files.size()!=1) throw std::invalid_argument("expected one Magic Prompt encoder");
             const auto path = std::filesystem::canonical(argv[2]).parent_path()/files[0].at("path").as_str();
@@ -178,7 +178,7 @@ int main(int argc, char** argv) try {
         return run_block(fixture, argv[3], count, argc == 6);
     }
     std::cerr << "usage: xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --prompt TEXT [--model MODEL] [--mode quality|speed] [--seed N] [--width W --height H]\n"
-                 "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --jobs FILE.json [--mode quality|speed]\n"
+                 "       xe-imagen generate MANIFEST KERNEL_DIR NEW_DIR --jobs FILE.json [--mode quality|speed] [--allow-external-paths]\n"
                  "       xe-imagen bench-sampling MANIFEST KERNEL_DIR COUNT --prompt TEXT [--steps N] [--mode speed|quality]\n"
                  "       xe-imagen inspect MANIFEST --prompt-file TEXT_FILE [--sampler NAME --scheduler NAME --steps N]\n"
                  "       xe-imagen magic MANIFEST KERNEL_DIR LORA_OR_DASH NEW_DIR --prompt TEXT [--model MODEL] [--image FILE] [--mode quality|speed|reference] [--text-precision auto|bf16|w8a16|w8a8|legacy] [--temperature 0 --draft auto|off|lookup|dflash|hybrid [--dflash FILE] [--draft-tokens 1..7]]\n"

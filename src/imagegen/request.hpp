@@ -45,7 +45,7 @@ struct Request {
 std::string read_input(const std::filesystem::path& path);
 JsonVal cli_fields(int count, char** args);
 Request parse_request(const JsonVal& fields, const std::filesystem::path& base = {});
-std::vector<Request> parse_jobs(const std::string& data, const std::filesystem::path& base);
+std::vector<Request> parse_jobs(const std::string& data, const std::filesystem::path& base, bool external = false);
 std::vector<Request> read_requests(int count, char** args, std::string& jobs_hash);
 int postprocess(const std::filesystem::path& image, const std::filesystem::path& reference,
                 const std::filesystem::path& output, int count, char** args);
