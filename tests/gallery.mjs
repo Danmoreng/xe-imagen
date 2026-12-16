@@ -87,6 +87,11 @@ try {
         call('/update', { id, changes })
       )
     )
+    for (const changes of [{detections:[{bbox:[1,2,3,1001]}]}, {detections:[{bbox:[0,1,2,3],unknown:1}]}])
+      await call('/update',{id,changes},400)
+    for (const bad of [{unknown:true},{layoutEdit:{}},{layout:{elements:[{type:'obj',desc:'',text:'',
+      bbox:[0,0,1,1],color_palette:[32]}]}}])
+      await call('/migrate',{id,recipe:{...g.images[0].recipe,...bad},changes:{}},400)
     await call('/migrate', {
       id,
       recipe: { ...g.images[0].recipe, referenceIds: [ref] },
@@ -104,6 +109,7 @@ try {
     assert.equal(g.references.length, 1)
     await call('/remove-reference', { id: ref }, 400)
     await call('/remove', { id })
+    assert(!existsSync(join(cwd,'outputs','gallery-files',id+'.thumb.png')))
     await call('/media/' + id + '.png', undefined, 404)
     await call('/thumb/' + id + '.png', undefined, 404)
     await call('/remove-reference', { id: ref })

@@ -7,6 +7,9 @@
 #include <fstream>
 #include <iostream>
 #include <numeric>
+#include <cmath>
+#include <set>
+#include <queue>
 #ifdef XE_GEMMA
 #include <openssl/evp.h>
 #endif
@@ -43,12 +46,18 @@ class Statement {
         check(r == SQLITE_ROW || r == SQLITE_DONE, "Gallery database operation failed");
         return r == SQLITE_ROW;
     }
-    std::string text(int i = 0) { return reinterpret_cast<const char*>(sqlite3_column_text(p, i)); }
+    std::string text(int i = 0) {
+        const auto* data = sqlite3_column_text(p, i);
+        check(data != nullptr, "Gallery text unavailable");
+        return {reinterpret_cast<const char*>(data), size_t(sqlite3_column_bytes(p, i))};
+    }
     int number(int i) { return sqlite3_column_int(p, i); }
     float similarity(const Vector768& q) {
         Vector768 v;
         check(sqlite3_column_bytes(p, 1) == sizeof(v));
-        std::memcpy(v.data(), sqlite3_column_blob(p, 1), sizeof(v));
+        auto* blob = sqlite3_column_blob(p, 1);
+        check(blob != nullptr, "Gallery embedding unavailable");
+        std::memcpy(v.data(), blob, sizeof(v));
         return std::inner_product(q.begin(), q.end(), v.begin(), 0.f);
     }
 };
@@ -100,11 +109,13 @@ void annotations(Json& row, const Json& changes) {
                 const auto& box = d.at("bbox");
                 check(box.is_array() && box.size() == 4);
                 for (auto& n : box)
-                    check(n.is_number());
+                    check(n.is_number() && n >= 0 && n <= 1000);
+                check(box[0] < box[2] && box[1] < box[3]);
+                check(d.size() == 1u + d.contains("label") + d.contains("index"));
                 if (d.contains("label"))
-                    check(d["label"].is_string());
+                    check(d["label"].is_string() && d["label"].get_ref<const std::string&>().size() <= 512);
                 if (d.contains("index"))
-                    check(d["index"].is_number_unsigned());
+                    check(d["index"].is_number_unsigned() && d["index"] < 256);
             }
         } else
             check(false);
@@ -138,7 +149,11 @@ Gallery::Gallery(Path output, Path model_dir, bool b70, std::string instance)
     fs::create_directories(files);
     check(!fs::is_symlink(files) && !fs::is_symlink(root / "gallery.sqlite"));
     sqlite3* ptr = nullptr;
-    auto rc = sqlite3_open((root / "gallery.sqlite").c_str(), &ptr);
+    for (auto name : {"gallery.sqlite-wal", "gallery.sqlite-shm", "gallery.sqlite-journal"})
+        check(!fs::is_symlink(root / name), "Unsafe gallery sidecar");
+    fs::remove(files / "thumbnail.tmp.png");
+    const auto flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW;
+    auto rc = sqlite3_open_v2((root / "gallery.sqlite").c_str(), &ptr, flags, nullptr);
     db.reset(ptr);
     check(rc == SQLITE_OK, "Cannot open gallery");
     sqlite3_busy_timeout(ptr, 1500);
@@ -169,6 +184,13 @@ Gallery::Gallery(Path output, Path model_dir, bool b70, std::string instance)
 
 void Gallery::validate(const Json& recipe) const {
     check(recipe.is_object() && recipe.dump().size() <= 262144 && recipe.at("prompt").is_string());
+    static const std::set<std::string> allowed{
+        "prompt", "mode", "model", "precision", "cacheThreshold", "width", "height", "seed", "steps",
+        "cfg", "denoise", "sampler", "scheduler", "sigmas", "negative", "snapback", "referenceIds",
+        "init", "layoutEdit", "structured", "threshold", "blur", "feather", "shadeMatch", "layout",
+        "referenceCache" // legacy Studio recipes
+    };
+    for (auto& [key, value] : recipe.items()) check(allowed.contains(key), "Unknown recipe field");
     const auto& ids = recipe.at("referenceIds");
     check(ids.is_array() && ids.size() <= 16);
     // Shared recipes are read by every client, including devices that did
@@ -184,7 +206,14 @@ void Gallery::validate(const Json& recipe) const {
         for (const auto& region : elements) {
             check(region.at("type") == "obj" || region.at("type") == "text");
             check(region.at("desc").is_string() && region.at("text").is_string());
-            check(region.at("color_palette").is_array());
+            const auto& colors = region.at("color_palette");
+            check(colors.is_array() && colors.size() <= 16);
+            for (const auto& item : colors) {
+                auto color = std::string_view(item.get_ref<const std::string&>());
+                if (color.empty()) continue;
+                if (color.starts_with('#')) color.remove_prefix(1);
+                check(color.size() == 6 && color.find_first_not_of("0123456789abcdefABCDEF") == color.npos);
+            }
             for (auto flag : {"remove", "copy"})
                 if (region.contains(flag)) check(region.at(flag).is_boolean());
             if (region.contains("reference_index"))
@@ -206,8 +235,11 @@ void Gallery::validate(const Json& recipe) const {
             }
         }
     }
-    if (recipe.contains("layoutEdit"))
-        check(recipe["layoutEdit"].is_null() || recipe["layoutEdit"].is_object());
+    if (recipe.contains("layoutEdit") && !recipe["layoutEdit"].is_null()) {
+        const auto& edit = recipe["layoutEdit"];
+        check(edit.is_object() && edit.size() == 3 && !ids.empty() && edit.at("sourceId") == ids.front() &&
+              edit.at("copy").is_boolean() && edit.at("keepDetails").is_boolean());
+    }
     std::lock_guard lock(mutex);
     for (auto& id : ids)
         check(ref_ok(id.get<std::string>()) &&
@@ -321,24 +353,33 @@ void Gallery::index_next(bool leased) {
         ++failed;
     }
 }
-Response Gallery::search(std::string text) {
+Response Gallery::search(std::string text, size_t limit) {
+    check(limit > 0 && limit <= 4096, "Invalid result limit");
     check(!models.empty(), "Semantic search disabled");
-    check(!text.empty() && text.size() <= 768 && text.find_first_not_of(" \n\t\r") != text.npos,
+    check(!text.empty() && text.find('\0') == text.npos && text.size() <= 768 && text.find_first_not_of(" \n\t\r") != text.npos,
           "Enter a short search query");
     std::unique_lock query(queries);
     auto q = searcher.encode(models, "query", text);
     query.unlock();
-    std::vector<std::pair<float, std::string>> hits;
+    using Hit = std::pair<float, std::string>;
+    std::priority_queue<Hit, std::vector<Hit>, std::greater<Hit>> hits;
     {
         std::lock_guard lock(mutex);
         Statement list(db.get(), "SELECT id,gemma2 FROM images WHERE hidden=0 AND gemma2 IS NOT NULL");
-        while (list.row())
-            hits.emplace_back(list.similarity(q), list.text());
+        while (list.row()) {
+            auto score = list.similarity(q);
+            if (!std::isfinite(score)) continue;
+            hits.emplace(score, list.text());
+            if (hits.size() > limit) hits.pop();
+        }
     }
-    std::sort(hits.rbegin(), hits.rend());
     Json results = Json::array();
-    for (auto& [score, id] : hits)
+    while (!hits.empty()) {
+        auto& [score, id] = hits.top();
         results.push_back({{"id", id}, {"score", score}});
+        hits.pop();
+    }
+    std::reverse(results.begin(), results.end());
     return json({{"results", results}});
 }
 Response Gallery::media(std::string_view path) {
@@ -370,6 +411,10 @@ Response Gallery::media(std::string_view path) {
                 double scale = std::min(1., 384. / std::max(img.height, img.width));
                 auto temp = files / "thumbnail.tmp.png";
                 fs::remove(temp);
+                struct Cleanup {
+                    Path path;
+                    ~Cleanup() { std::error_code ec; fs::remove(path, ec); }
+                } cleanup{temp};
                 save_png(temp, resize_image(img, std::max(1, int(img.height * scale)),
                                             std::max(1, int(img.width * scale)), Resize::Area));
                 fs::rename(temp, thumb);
@@ -384,8 +429,10 @@ Response Gallery::handle(bool post, std::string_view path, const Json& data,
                          std::pair<int, int> (*upload)(const Json&, const Path&)) {
     if (!post && !path.empty())
         return media(path);
-    if (post && path == "search")
-        return search(data.at("query"));
+    if (post && path == "search") {
+        check(!data.contains("top_k") || data["top_k"].is_number_unsigned());
+        return search(data.at("query"), data.value("top_k", size_t{256}));
+    }
     // Serialize upload names and deletions separately from SQLite queries.
     std::unique_lock upload_lock(uploads, std::defer_lock);
     if (post && (path == "reference" || path == "remove-reference")) upload_lock.lock();
@@ -465,6 +512,9 @@ Response Gallery::handle(bool post, std::string_view path, const Json& data,
     if (path == "remove") {
         Statement(db.get(), "UPDATE images SET hidden=1 WHERE id=?").bind(1, id).row();
         indexed -= one.number(2);
+        std::lock_guard thumb_lock(thumbnails);
+        std::error_code ec;
+        fs::remove(files / (id + ".thumb.png"), ec);
     } else if (path == "update" || path == "migrate") {
         auto row = Json::parse(one.text());
         if (path == "migrate") {
@@ -472,7 +522,7 @@ Response Gallery::handle(bool post, std::string_view path, const Json& data,
                 return json({{"skipped", true}});
             auto recipe = data.at("recipe");
             for (auto k : {"seed", "width", "height", "precision"})
-                recipe[k] = row.at("recipe").at(k);
+                if (row.at("recipe").contains(k)) recipe[k] = row.at("recipe").at(k);
             row["recipe"] = std::move(recipe);
             row["legacy"] = false;
             row["missingInputs"] = false;

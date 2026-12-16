@@ -23,7 +23,7 @@ class Gallery {
     Embedder indexer, searcher;
     std::string backend;
     std::deque<std::string> remaining;
-    Response search(std::string text);
+    Response search(std::string text, size_t limit);
     Response media(std::string_view path);
     Json status_locked() const;
 
