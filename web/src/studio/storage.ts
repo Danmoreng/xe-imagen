@@ -12,8 +12,15 @@ export async function api(path: string, body?: unknown, signal?: AbortSignal) {
           body: JSON.stringify(body),
         }),
   })
-  const result = await response.json()
-  if (!response.ok) throw new Error(result.error || 'Server request failed.')
+  const fallback = 'Server request failed (HTTP ' + response.status + ').'
+  let result
+  try {
+    result = await response.json()
+  } catch (error) {
+    if (signal?.aborted) throw error
+    throw new Error(response.ok ? 'Expected JSON from the server.' : fallback)
+  }
+  if (!response.ok) throw new Error(typeof result?.error === 'string' && result.error || fallback)
   return result
 }
 export const gallery = (action: string, body?: unknown, signal?: AbortSignal) =>

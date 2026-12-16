@@ -1258,3 +1258,15 @@ test('Anima accepts text only and never submits the previous image or layout', a
   assert.equal(await p.locator('.desk-references').count(), 1)
   assert.deepEqual(errors, [])
 })
+
+test('GPU controls show the HTTP status when a proxy returns HTML', async (t) => {
+  const { p, errors } = await fixture(t)
+  await p.route('**/v1/load', route => route.fulfill({
+    status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>',
+  }))
+  const controls = p.locator('.gpu-controls')
+  await controls.locator('summary').click()
+  await controls.getByRole('button', { name: 'Load Quality', exact: true }).click()
+  await p.getByText('Server request failed (HTTP 502).').waitFor()
+  assert.deepEqual(errors, [])
+})
