@@ -94,46 +94,46 @@ void test_budget() {
     auto w = inventory(false);
     auto run = [&] { return estimate(request, profile, w); };
     auto r = run();
-    check(r.at("fits").b && r.at("evicted_dit_bytes").i64 == 0, "keep weights through 1 MP decode");
-    check(r.at("latent_bytes").i64 == 2097152 && r.at("packed_rows").i64 == 4125, "packed geometry");
-    check(r.at("tap_bytes").i64 == 29 * 53248 * 4, "tap layout");
+    check(r.at("fits").as_bool() && r.at("evicted_dit_bytes").as_int() == 0, "keep weights through 1 MP decode");
+    check(r.at("latent_bytes").as_int() == 2097152 && r.at("packed_rows").as_int() == 4125, "packed geometry");
+    check(r.at("tap_bytes").as_int() == 29 * 53248 * 4, "tap layout");
     const auto& dit = r.at("components").at("dit");
-    check(dit.at("payload_bytes").i64 == 18563323136 && dit.at("tensor_count").i64 == 461, "BF16 inventory");
-    check(dit.at("allocation_bytes").i64 > dit.at("payload_bytes").i64, "per-tensor padding");
-    profile.obj["device_bytes"] = jv_int(r.at("phase_bytes").at("decode").i64 - 1);
-    check(run().at("evicted_dit_bytes").i64 == 4096, "round one-byte deficit up to one allocation");
-    profile.obj["device_bytes"] = jv_int(32LL << 30);
-    request.obj["width"] = request.obj["height"] = jv_int(4096);
+    check(dit.at("payload_bytes").as_int() == 18563323136 && dit.at("tensor_count").as_int() == 461, "BF16 inventory");
+    check(dit.at("allocation_bytes").as_int() > dit.at("payload_bytes").as_int(), "per-tensor padding");
+    profile.obj()["device_bytes"] = jv_int(r.at("phase_bytes").at("decode").as_int() - 1);
+    check(run().at("evicted_dit_bytes").as_int() == 4096, "round one-byte deficit up to one allocation");
+    profile.obj()["device_bytes"] = jv_int(32LL << 30);
+    request.obj()["width"] = request.obj()["height"] = jv_int(4096);
     r = run();
-    check(r.at("fits").b && r.at("evicted_dit_bytes").i64 == 0 &&
-          r.at("vae_tiles").i64 == 9 && r.at("vae_frame_bytes").i64 <= 1536LL*1536*512,
+    check(r.at("fits").as_bool() && r.at("evicted_dit_bytes").as_int() == 0 &&
+          r.at("vae_tiles").as_int() == 9 && r.at("vae_frame_bytes").as_int() <= 1536LL*1536*512,
           "keep the DiT through a tiled 4K decode");
-    check(r.at("peak_device_bytes").i64 <= (32LL << 30), "respect budget");
-    profile.obj["max_alloc_bytes"] = jv_int(2LL << 30);
-    check(run().at("fits").b, "4K fits with a 2 GiB allocation limit");
-    profile.obj["max_alloc_bytes"] = jv_int(r.at("largest_allocation_bytes").i64 - 1);
-    check(run().at("limiting_phase").str == "single_allocation", "reject oversized QKV");
-    profile.obj["max_alloc_bytes"] = jv_int(2LL << 30);
-    profile.obj["device_bytes"] = jv_int(20LL << 30);
-    check(!run().at("fits").b, "reject insufficient device capacity");
-    request.obj["text_rows"] = jv_int(2049);
+    check(r.at("peak_device_bytes").as_int() <= (32LL << 30), "respect budget");
+    profile.obj()["max_alloc_bytes"] = jv_int(2LL << 30);
+    check(run().at("fits").as_bool(), "4K fits with a 2 GiB allocation limit");
+    profile.obj()["max_alloc_bytes"] = jv_int(r.at("largest_allocation_bytes").as_int() - 1);
+    check(run().at("limiting_phase").as_str() == "single_allocation", "reject oversized QKV");
+    profile.obj()["max_alloc_bytes"] = jv_int(2LL << 30);
+    profile.obj()["device_bytes"] = jv_int(20LL << 30);
+    check(!run().at("fits").as_bool(), "reject insufficient device capacity");
+    request.obj()["text_rows"] = jv_int(2049);
     rejects(run, "text tokens");
-    request.obj["text_rows"] = jv_int(29);
-    request.obj["width"] = jv_int(4112);
+    request.obj()["text_rows"] = jv_int(29);
+    request.obj()["width"] = jv_int(4112);
     rejects(run, "dimensions");
-    request.obj["width"] = request.obj["height"] = jv_int(1024);
+    request.obj()["width"] = request.obj()["height"] = jv_int(1024);
     w = inventory(true);
     r = run();
     const auto& int8 = r.at("components").at("dit");
-    check(int8.at("payload_bytes").i64 == 9588217306 - 94856 - 8 && int8.at("tensor_count").i64 == 903 &&
-          int8.at("convrot_matrices").i64 == 204, "official INT8 DiT inventory");
+    check(int8.at("payload_bytes").as_int() == 9588217306 - 94856 - 8 && int8.at("tensor_count").as_int() == 903 &&
+          int8.at("convrot_matrices").as_int() == 204, "official INT8 DiT inventory");
     const auto& expanded = r.at("bf16_expanded").at("components").at("dit");
-    check(expanded.at("allocation_bytes").i64 ==
-          estimate(request, profile, inventory(false)).at("components").at("dit").at("allocation_bytes").i64,
+    check(expanded.at("allocation_bytes").as_int() ==
+          estimate(request, profile, inventory(false)).at("components").at("dit").at("allocation_bytes").as_int(),
           "one BF16 copy after CPU dequantization");
-    profile.obj["device_bytes"] = jv_int(16LL << 30);
+    profile.obj()["device_bytes"] = jv_int(16LL << 30);
     r = run();
-    check(r.at("fits").b && !r.at("bf16_expanded").at("fits").b, "storage changes admission");
+    check(r.at("fits").as_bool() && !r.at("bf16_expanded").at("fits").as_bool(), "storage changes admission");
     w.dit.at("layers.1.attention.qkv.comfy_quant").rotation_group = 128;
     rejects(run, "ConvRot group");
     w = inventory(true);
@@ -170,24 +170,24 @@ void test_manifest() {
         std::ofstream(root / name, std::ios::binary).write(data.data(), data.size());
         auto ref = proto::jv_obj();
         const auto digest = sha256_bytes({reinterpret_cast<const uint8_t*>(data.data()), data.size()});
-        ref.obj = {{"path", jv_str(name)}, {"bytes", jv_int(data.size())}, {"sha256", jv_str(sha256_hex(digest))}};
-        doc.obj["components"].obj[key].arr = {ref};
+        ref.obj() = {{"path", jv_str(name)}, {"bytes", jv_int(data.size())}, {"sha256", jv_str(sha256_hex(digest))}};
+        doc.obj()["components"].obj()[key] = JsonVal(JsonVal::List{ref});
     };
     const std::string valid = R"({"x":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]}})";
-    doc.obj["precision"] = jv_str("int8_convrot");
+    doc.obj()["precision"] = jv_str("int8_convrot");
     rejects(run, "official model component encoder");
-    doc.obj["model_type"] = jv_str("anima-turbo-1.2b");
+    doc.obj()["model_type"] = jv_str("anima-turbo-1.2b");
     rejects(run, "expected Anima BF16");
-    doc.obj["precision"] = jv_str("bf16");
+    doc.obj()["precision"] = jv_str("bf16");
     rejects(run, "official model component encoder");
-    doc.obj["model_type"] = jv_str("ideogram-4.6-dev");
-    doc.obj["precision"] = jv_str("bf16");
+    doc.obj()["model_type"] = jv_str("ideogram-4.6-dev");
+    doc.obj()["precision"] = jv_str("bf16");
     for (auto name : {"encoder", "dit", "vae"}) shard(name, valid, "data");
     const auto cache = tmp.path/"verified";
     setenv("XE_IMAGEGEN_VERIFIED_CACHE",cache.c_str(),1);
     rejects(run, "missing Qwen3-VL"); // all hashes and headers verified
     const auto source = root/"encoder.safetensors";
-    const auto digest = doc.at("components").at("encoder").arr[0].at("sha256").as_str();
+    const auto digest = doc.at("components").at("encoder").arr()[0].at("sha256").as_str();
     auto hit = [&] { return Verification(source,digest,file_version(source)).hit(); };
     check(hit(),"missing verification receipt");
     check(!Verification(source,std::string(64,'0'),file_version(source)).hit(),"wrong digest hit");
@@ -223,11 +223,11 @@ void test_manifest() {
     std::ofstream(root / "encoder.safetensors", std::ios::binary | std::ios::in).write("bad!", 4);
     rejects(run, "header length");
     shard("encoder", valid, "data");
-    auto& ref = doc.obj["components"].obj["encoder"].arr.front();
-    ref.obj["sha256"] = jv_str(std::string(64, '0'));
+    auto& ref = doc.obj()["components"].obj()["encoder"].arr().front();
+    ref.obj()["sha256"] = jv_str(std::string(64, '0'));
     rejects(run, "SHA-256 mismatch");
     fs::create_symlink(tmp.path, root / "outside");
-    ref.obj["path"] = jv_str("outside");
+    ref.obj()["path"] = jv_str("outside");
     rejects(run, "outside manifest root");
     shard("encoder", R"({"x":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]},
         "y":{"dtype":"BF16","shape":[1],"data_offsets":[2,4]}})", "data");
@@ -245,7 +245,7 @@ void test_manifest() {
     rejects(run, "missing Qwen3-VL");
     shard("encoder", R"({"x":1,"x":2})", "data");
     rejects(run, "duplicate object key");
-    doc.obj["extra"] = jv_int(0);
+    doc.obj()["extra"] = jv_int(0);
     rejects(run, "unknown field");
 }
 

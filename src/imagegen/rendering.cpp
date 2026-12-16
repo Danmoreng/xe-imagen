@@ -79,7 +79,7 @@ std::vector<std::string> checkpoint_identity(const fs::path& manifest,
     const auto base = fs::canonical(manifest).parent_path();
     std::vector<std::string> key{hash_bytes(contents.data(),contents.size()),file_version(manifest)};
     for (auto role : {"encoder","dit","vae"}) {
-        const auto& shards = doc.at("components").at(role).arr;
+        const auto& shards = doc.at("components").at(role).arr();
         check(shards.size()==1,"expected one checkpoint per component");
         key.push_back(file_version(base/shards.front().at("path").as_str()));
     }

@@ -124,7 +124,7 @@ Config configure(int argc, char** argv) {
         (void)plan(c.manifest);
         if (!c.lora.empty()) {
             const auto doc = JsonParser::parse_document(read_input(c.manifest), true);
-            const auto& files = doc.at("components").at("encoder").arr;
+            const auto& files = doc.at("components").at("encoder").arr();
             require(files.size() == 1, "Expected a single text encoder");
             verify_magic_weights(c.manifest.parent_path() / files[0].at("path").as_str(), c.lora, c.draft);
         }
@@ -361,10 +361,24 @@ struct Job {
 };
 
 Json parse(const std::string& input) {
-    // Reject duplicate fields before converting uploads or accepting paths.
-    // Parse the original again to preserve the entire unsigned seed range.
-    (void)JsonParser::parse_document(input, true);
-    return Json::parse(input);
+    using Event = Json::parse_event_t;
+    std::vector<std::set<std::string>> keys;
+    size_t values = 0;
+    // Count containers and scalars. A single upload can be large, but its
+    // JSON structure is small even with 256 detailed layout elements.
+    return Json::parse(input, [&](int depth, Event event, Json& value) {
+        if (event == Event::object_start || event == Event::array_start || event == Event::value)
+            require(depth <= 32 && ++values <= 65536, "JSON structure exceeds limits");
+        if (event == Event::object_start || event == Event::array_start)
+            require(depth < 32, "JSON nesting exceeds 32 levels");
+        if (event == Event::object_start)
+            keys.emplace_back();
+        else if (event == Event::object_end)
+            keys.pop_back();
+        else if (event == Event::key)
+            require(keys.back().insert(value.get_ref<const std::string&>()).second, "Duplicate JSON field");
+        return true;
+    });
 }
 
 Response json(unsigned code, const Json& value) {

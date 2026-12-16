@@ -218,11 +218,11 @@ struct FluxState final : ResidentModel {
         : identity(std::move(key)), gpu(max_rows, kernels, d), rt(gpu.l0_), speed(fast) {
         const auto &profile = doc.at("profile");
         const auto budget = (speed ? 23ULL : 27ULL) << 30;
-        check(rt.device_id_ == 0xe223 && rt.total_vram_bytes_ >= budget + profile.at("reserve_bytes").i64 &&
+        check(rt.device_id_ == 0xe223 && rt.total_vram_bytes_ >= budget + profile.at("reserve_bytes").as_int() &&
                   rt.max_alloc_bytes_ >= (2ULL << 30),
               "FLUX.3 requires a B70 with enough available memory");
         auto open = [&](SafetensorsStore &w, const char *role) {
-            w.open_file((root / doc.at("components").at(role).arr.at(0).at("path").as_str()).string());
+            w.open_file((root / doc.at("components").at(role).arr().at(0).at("path").as_str()).string());
         };
         open(dit, "dit");
         open(vae, "vae");
@@ -235,8 +235,8 @@ struct FluxState final : ResidentModel {
         pack = kernel("id46_qkv_pack16");
         norm = kernel("flux3_norm");
         qk = kernel("flux3_qk");
-        const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").i64);
-        const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").i64);
+        const auto capacity = std::min<uint64_t>(rt.total_vram_bytes_, profile.at("device_bytes").as_int());
+        const auto reserve = std::max<uint64_t>(vram_reserve_bytes(), profile.at("reserve_bytes").as_int());
         if (capacity > reserve) cache_limit = capacity - reserve;
         attention = kernel("flux3_attention");
         if (speed) {

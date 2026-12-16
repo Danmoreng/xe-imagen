@@ -42,9 +42,9 @@ JsonVal admit(const fs::path& manifest, const fs::path& output) {
     check_output(output);
     const auto budget = plan(manifest);
     check(budget.at("precision").as_str() == "int8_convrot" && budget.at("bf16_expanded").at("fits").as_bool()
-          && budget.at("request").at("width").i64 == 1024 && budget.at("request").at("height").i64 == 1024
-          && budget.at("request").at("text_rows").i64 == text_rows, "need admitted 1024-square INT8 ConvRot plan");
-    check(!budget.at("bf16_expanded").at("evicted_dit_bytes").i64,
+          && budget.at("request").at("width").as_int() == 1024 && budget.at("request").at("height").as_int() == 1024
+          && budget.at("request").at("text_rows").as_int() == text_rows, "need admitted 1024-square INT8 ConvRot plan");
+    check(!budget.at("bf16_expanded").at("evicted_dit_bytes").as_int(),
           "runner requires simultaneous DiT and decoder residency");
     return budget;
 }
@@ -84,7 +84,7 @@ int denoise(const fs::path& manifest, const fs::path& capture, const std::string
     const auto report = read_json(capture/"report.json");
     check(report.at("complete").as_bool() && report.at("mode").as_str() == "capture"
           && report.at("manifest_sha256").as_str() == budget.at("manifest_sha256").as_str()
-          && report.at("results").arr.size() == 1 && report.at("results").arr[0].at("seed").i64 == 42,
+          && report.at("results").arr().size() == 1 && report.at("results").arr()[0].at("seed").as_int() == 42,
           "expected matching complete seed-42 capture");
     for (const auto* file : {"block0.safetensors","reference.safetensors"})
         verify_file(capture/file, report.at("sha256"));
@@ -92,7 +92,7 @@ int denoise(const fs::path& manifest, const fs::path& capture, const std::string
     check(!f.synthetic && f.rows == image_rows + text_rows, "need real compact reference");
     SafetensorsStore refs, source;
     refs.open_file((capture/"reference.safetensors").string());
-    const auto& dit = doc.at("components").at("dit").arr.at(0);
+    const auto& dit = doc.at("components").at("dit").arr().at(0);
     source.open_file((fs::canonical(manifest).parent_path()/dit.at("path").as_str()).string());
     const auto sigma = view<float>(tensor(refs,"sigmas","F32",{13}));
     validate_sigmas(sigma);
@@ -110,7 +110,7 @@ int denoise(const fs::path& manifest, const fs::path& capture, const std::string
     const auto load = Clock::now();
     Device gpu(f.rows, kernels);
     auto& l0_ = gpu.l0_;
-    check(l0_.device_id_ == 0xe223 && l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").i64),
+    check(l0_.device_id_ == 0xe223 && l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
           "expected dedicated B70 with sufficient memory");
     Resident weights(gpu, source, &f);
     const auto weight_bytes = gpu.transferred;
@@ -209,10 +209,10 @@ int render(const fs::path& manifest, const fs::path& inputs, const std::string& 
     const auto sigma = view<float>(tensor(input,"sigmas","F32",{13}));
     for (const auto* key : {"token_ids","token_ids_green"}) {
         const auto ids = view<int64_t>(tensor(input,key,"I64",{text_rows}));
-        const auto& expected = report.at(key).arr;
+        const auto& expected = report.at(key).arr();
         check(expected.size() == ids.size(), "wrong text length");
         for (size_t j = 0; j < ids.size(); ++j)
-            check(expected[j].is_int && ids[j] == expected[j].i64, "mismatched token IDs");
+            check(expected[j].is_int() && ids[j] == expected[j].as_int(), "mismatched token IDs");
     }
     for (const auto* key : {"noise","noise_43","noise_44"}) {
         const auto noise = tensor(input,key,"F32",{1,128,64,64});
@@ -244,7 +244,7 @@ int render(const fs::path& manifest, const fs::path& inputs, const std::string& 
         }
     }
     auto open = [&](SafetensorsStore& store, const char* key) {
-        const auto& files = doc.at("components").at(key).arr;
+        const auto& files = doc.at("components").at(key).arr();
         check(files.size() == 1, "runner expects one file per component");
         store.open_file((fs::canonical(manifest).parent_path()/files[0].at("path").as_str()).string());
     };
@@ -253,7 +253,7 @@ int render(const fs::path& manifest, const fs::path& inputs, const std::string& 
     const auto setup = Clock::now();
     Device gpu(image_rows + text_rows, kernels);
     auto& l0_ = gpu.l0_;
-    check(l0_.device_id_ == 0xe223 && l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").i64),
+    check(l0_.device_id_ == 0xe223 && l0_.total_vram_bytes_ >= uint64_t(budget.at("bf16_expanded").at("peak_device_bytes").as_int()),
           "expected dedicated B70 with sufficient memory");
     const double device_ms = elapsed_ms(setup);
     std::optional<Decoder> decoder;

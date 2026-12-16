@@ -22,15 +22,15 @@ inline void require(bool ok, const std::string& reason) {
 }
 
 inline void fields(const JsonVal& obj, std::initializer_list<const char*> names) {
-    require(obj.type == JsonVal::Object, "expected object");
+    require(obj.type() == JsonVal::Object, "expected object");
     for (auto key : names) require(obj.has(key), std::string("missing field ") + key);
-    require(obj.obj.size() == names.size(), "unknown field");
+    require(obj.obj().size() == names.size(), "unknown field");
 }
 
 inline Bytes number(const JsonVal& v, const std::string& key, Bytes lo = 1, Bytes hi = max_bytes) {
-    require(v.type == JsonVal::Number && v.is_int && v.i64 >= 0 &&
-            Bytes(v.i64) >= lo && Bytes(v.i64) <= hi, "invalid integer for " + key);
-    return Bytes(v.i64);
+    require(v.type() == JsonVal::Number && v.is_int() && v.as_int() >= 0 &&
+            Bytes(v.as_int()) >= lo && Bytes(v.as_int()) <= hi, "invalid integer for " + key);
+    return Bytes(v.as_int());
 }
 
 struct Job {
@@ -66,7 +66,7 @@ inline Bytes tensor_size(const std::string& name, const TensorSpec& t) {
 
 
 inline void pin(const JsonVal& files, const char* role, Bytes bytes, const char* sha) {
-    const auto& shards = files.at(role).arr;
+    const auto& shards = files.at(role).arr();
     require(shards.size() == 1 && number(shards.front().at("bytes"), "bytes") == bytes
             && shards.front().at("sha256").as_str() == sha, std::string("wrong official model component ") + role);
 }

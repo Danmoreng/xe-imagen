@@ -119,9 +119,9 @@ JsonVal account(const Job& job, const Components& weights, bool expand) {
             if (role == "dit") evictable.insert(padded);
         }
         auto item = jv_obj();
-        item.obj = {{"tensor_count", jv_int(tensors.size())}, {"payload_bytes", jv_int(raw)},
+        item.obj() = {{"tensor_count", jv_int(tensors.size())}, {"payload_bytes", jv_int(raw)},
                     {"allocation_bytes", jv_int(allocated)}, {"convrot_matrices", jv_int(matrices)}};
-        components.obj[role] = std::move(item);
+        components.obj()[role] = std::move(item);
         return allocated;
     };
     const auto encoder = inventory("encoder", weights.encoder);
@@ -169,10 +169,10 @@ JsonVal account(const Job& job, const Components& weights, bool expand) {
     else if (decode > job.device) reason = "decode";
 
     auto phases = jv_obj();
-    phases.obj = {{"encode", jv_int(encode)}, {"prepare", jv_int(prepare)},
+    phases.obj() = {{"encode", jv_int(encode)}, {"prepare", jv_int(prepare)},
                   {"denoise", jv_int(denoise)}, {"decode", jv_int(decode + retained)}};
     auto report = jv_obj();
-    report.obj = {{"storage", jv_str(expand ? "bf16_expanded" : "as_stored")}, {"components", std::move(components)},
+    report.obj() = {{"storage", jv_str(expand ? "bf16_expanded" : "as_stored")}, {"components", std::move(components)},
                   {"image_rows", jv_int(images)}, {"packed_rows", jv_int(rows)},
                   {"tap_bytes", jv_int(taps)}, {"conditioning_bytes", jv_int(prompt)},
                   {"vae_tiles", jv_int(job.tiles.count())}, {"vae_frame_bytes", jv_int(frame)},
@@ -191,11 +191,11 @@ JsonVal estimate(const JsonVal& request, const JsonVal& profile, const Component
     const auto job = parse_job(request, profile);
     validate_markers(weights);
     auto report = account(job, weights, false);
-    if (weights.precision == "int8_convrot") report.obj["bf16_expanded"] = account(job, weights, true);
-    report.obj["kind"] = jv_str("ideogram-4.6-dev-memory-estimate");
-    report.obj["precision"] = jv_str(weights.precision);
-    report.obj["request"] = request;
-    report.obj["profile"] = profile;
+    if (weights.precision == "int8_convrot") report.obj()["bf16_expanded"] = account(job, weights, true);
+    report.obj()["kind"] = jv_str("ideogram-4.6-dev-memory-estimate");
+    report.obj()["precision"] = jv_str(weights.precision);
+    report.obj()["request"] = request;
+    report.obj()["profile"] = profile;
     return report;
 }
 

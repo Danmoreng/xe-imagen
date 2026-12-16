@@ -88,10 +88,10 @@ struct Workspace {
         const uint64_t mods = uint64_t(evaluations)*hidden*layers*8;
         const uint64_t taps = 2048ULL*53248*4;
         const uint64_t largest = std::max({frame,qkv,mods,taps,uint64_t(16384*9*512*2)});
-        const uint64_t weights = expanded.at("retained_dit_bytes").i64 + expanded.at("evicted_dit_bytes").i64;
+        const uint64_t weights = expanded.at("retained_dit_bytes").as_int() + expanded.at("evicted_dit_bytes").as_int();
         // Allow both directions of the VAE, its im2col tile, staging, partial
         // spatial sums, long-caption and noise workspaces, and rotary tables.
-        expected = profile.at("reserve_bytes").i64 + weights + silu_table_bytes + 3*frame + uint64_t(rows)*hidden*10 +
+        expected = profile.at("reserve_bytes").as_int() + weights + silu_table_bytes + 3*frame + uint64_t(rows)*hidden*10 +
                    2*taps + 640ULL*1024*1024 + branches*(mods+uint64_t(refs+2048)*hidden*2+rows*1024ULL);
         if (speed) {
             constexpr uint64_t saved = uint64_t(layers)*(4*hidden*hidden+3*hidden*ffn
@@ -100,7 +100,7 @@ struct Workspace {
         }
         if (cache_middle) expected += uint64_t(rows)*hidden*2;
         if (adaptive) expected += AdaptiveReuse::bytes;
-        check(largest <= uint64_t(profile.at("max_alloc_bytes").i64),
+        check(largest <= uint64_t(profile.at("max_alloc_bytes").as_int()),
               "single GPU allocation too large, reduce output size or reference pixels");
     }
 };
@@ -612,11 +612,11 @@ int Ideogram::render(Generation& request) {
     uint64_t cost = ws.expected;
     if (retain_magic) {
         uint64_t room = 0;
-        if (speed && jobs.size()==1 && doc.at("profile").at("reserve_bytes").i64 >= (3LL<<30)) {
+        if (speed && jobs.size()==1 && doc.at("profile").at("reserve_bytes").as_int() >= (3LL<<30)) {
             // Only the two large encoder staging buffers scale with actual
             // token count. All other allocations retain the full margin.
             cost = ws.expected-uint64_t(2048-max_tokens)*53248*8;
-            room = available(std::min<uint64_t>(joint_limit,doc.at("profile").at("device_bytes").i64),
+            room = available(std::min<uint64_t>(joint_limit,doc.at("profile").at("device_bytes").as_int()),
                              cost+(512ULL<<20));
         }
         retained = retain_magic(room);
@@ -633,7 +633,7 @@ int Ideogram::render(Generation& request) {
     auto& gpu = state.gpu;
     auto& runtime = gpu.l0_;
     check(runtime.device_id_ == 0xe223,"requires a B70");
-    const auto limit = std::min<uint64_t>(runtime.total_vram_bytes_,doc.at("profile").at("device_bytes").i64);
+    const auto limit = std::min<uint64_t>(runtime.total_vram_bytes_,doc.at("profile").at("device_bytes").as_int());
     // The biggest VAE frame and the longest attention sequence can occur
     // in different jobs. If the combined arena fails admission, resize those
     // two allocations between jobs. Keep all other maxima and the reserve.
@@ -670,10 +670,10 @@ int Ideogram::render(Generation& request) {
     auto& vae_input = state.vae_input;
     const double device_ms = elapsed_ms(device_start);
     auto open = [&](SafetensorsStore& store, const char* name) {
-        if (!store.num_files()) store.open_file((base/doc.at("components").at(name).arr.at(0).at("path").as_str()).string());
+        if (!store.num_files()) store.open_file((base/doc.at("components").at(name).arr().at(0).at("path").as_str()).string());
     };
     std::optional<PackedCache> cache;
-    if (cache_dir && !weights) cache.emplace(cache_dir,doc.at("components").at("dit").arr.at(0).at("sha256").as_str());
+    if (cache_dir && !weights) cache.emplace(cache_dir,doc.at("components").at("dit").arr().at(0).at("sha256").as_str());
     const bool encoder_reused = state.encoder_bytes != 0;
     std::ostringstream report;
     const auto* render_mode = speed ? "speed" : qkv_int8 ? "qkv_only" : "quality";

@@ -2,7 +2,9 @@
 // Copyright 2026 xe-serve contributors
 
 #pragma once
-#include <cctype>
+#include <charconv>
+#include <variant>
+#include <utility>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -15,37 +17,62 @@
 #include <vector>
 
 struct JsonVal {
-    enum Type { Null, Bool, Number, String, Array, Object } type = Null;
-    bool b = false;
-    bool is_int = false;
-    double num = 0.0;
-    int64_t i64 = 0;
-    std::string str;
-    std::vector<JsonVal> arr;
-    std::map<std::string, JsonVal> obj;
+    enum Type { Null, Bool, Number, String, Array, Object };
+    using List = std::vector<JsonVal>;
+    using Map = std::map<std::string, JsonVal>;
+private:
+    std::variant<std::monostate, bool, int64_t, uint64_t, double, std::string, List, Map> value;
+public:
+    JsonVal() = default;
+    explicit JsonVal(bool b) : value(b) {}
+    explicit JsonVal(int64_t n) : value(n) {}
+    explicit JsonVal(uint64_t n) : value(n) {}
+    explicit JsonVal(double d) : value(d) {}
+    explicit JsonVal(std::string s) : value(std::move(s)) {}
+    explicit JsonVal(List items) : value(std::move(items)) {}
+    explicit JsonVal(Map items) : value(std::move(items)) {}
 
-    bool has(const std::string& k) const { return type == Object && obj.count(k) > 0; }
-    const JsonVal& at(const std::string& k) const {
-        auto it = obj.find(k);
-        if (it == obj.end()) throw std::runtime_error("JSON missing key: " + k);
-        return it->second;
+    Type type() const {
+        constexpr Type types[] = {Null, Bool, Number, Number, Number, String, Array, Object};
+        return value.valueless_by_exception() ? Null : types[value.index()];
     }
-    int64_t as_int(int64_t def = 0) const { return type == Number ? i64 : def; }
-    double as_double(double def = 0.0) const { return type == Number ? num : def; }
-    bool as_bool(bool def = false) const { return type == Bool ? b : def; }
-    const std::string& as_str() const { return str; }
-
-    // Strict accessors for untrusted headers. as_int(def) silently returns `def` for a non-number and
-    // silently truncates a fractional number (128.9 -> 128); a checkpoint header must fail closed instead.
+    const List& arr() const { return std::get<List>(value); }
+    List& arr() { return std::get<List>(value); }
+    const Map& obj() const { return std::get<Map>(value); }
+    Map& obj() { return std::get<Map>(value); }
+    bool has(const std::string& k) const { return type() == Object && obj().contains(k); }
+    const JsonVal& at(const std::string& k) const {
+        if (!has(k)) throw std::runtime_error("JSON missing key: " + k);
+        return obj().at(k);
+    }
+    bool is_int() const { return std::holds_alternative<int64_t>(value); }
+    bool is_uint() const { return std::holds_alternative<uint64_t>(value); }
+    uint64_t as_uint() const { return std::get<uint64_t>(value); }
+    double as_double(double def = 0.0) const {
+        if (is_int()) return double(std::get<int64_t>(value));
+        if (is_uint()) return double(as_uint());
+        if (auto d = std::get_if<double>(&value)) return *d;
+        return def;
+    }
+    int64_t as_int(int64_t def = 0) const {
+        if (is_int()) return std::get<int64_t>(value);
+        if (auto d = std::get_if<double>(&value); d && *d >= -0x1p63 && *d < 0x1p63)
+            return static_cast<int64_t>(*d);
+        return def;
+    }
+    bool as_bool(bool def = false) const { return type() == Bool ? std::get<bool>(value) : def; }
+    const std::string& as_str() const {
+        if (type() != String) throw std::runtime_error("JSON expected string");
+        return std::get<std::string>(value);
+    }
     bool is_integral_number() const {
-        if (type != Number) return false;
-        if (is_int) return true;
-        return std::isfinite(num) && std::floor(num) == num &&
-               num >= -9223372036854775808.0 && num < 9223372036854775808.0;
+        if (is_int()) return true;
+        auto d = std::get_if<double>(&value);
+        return d && std::abs(*d) <= 0x1p53 && std::floor(*d) == *d;
     }
     int64_t req_int(const std::string& what) const {
         if (!is_integral_number()) throw std::runtime_error("JSON field '" + what + "' must be an integer");
-        return i64;
+        return as_int();
     }
 };
 
@@ -103,7 +130,7 @@ class JsonParser {
     JsonParser(const char* s, size_t n) : s_(s), n_(n), p_(0) {}
     const char* s_;
     size_t n_, p_ = 0;
-    bool unique_fields_ = false;
+    bool unique_fields_ = false, allow_unsigned_ = false;
 
     void skip_ws() {
         while (p_ < n_ && (s_[p_] == ' ' || s_[p_] == '\n' || s_[p_] == '\r' || s_[p_] == '\t')) ++p_;
@@ -160,9 +187,10 @@ class JsonParser {
                         json_append_utf8(out, cp);
                         break;
                     }
-                    default: out.push_back(c); break;
+                    default: throw std::runtime_error("JSON invalid escape");
                 }
             } else {
+                if (static_cast<unsigned char>(s_[p_]) < 32) throw std::runtime_error("JSON control character");
                 out.push_back(s_[p_++]);
             }
         }
@@ -174,16 +202,16 @@ class JsonParser {
     JsonVal parse_val(int depth) {
         if (depth > kMaxDepth) throw std::runtime_error("JSON maximum nesting depth exceeded");
         char c = peek();
-        if (c == '"') { JsonVal v; v.type = JsonVal::String; v.str = parse_str(); return v; }
+        if (c == '"') return JsonVal(parse_str());
         if (c == '{') {
             ++p_;
-            JsonVal v; v.type = JsonVal::Object;
+            JsonVal v(JsonVal::Map{});
             if (peek() == '}') { ++p_; return v; }
             while (true) {
                 std::string k = parse_str();
                 if (peek() != ':') throw std::runtime_error("JSON expected :");
                 ++p_;
-                const bool new_field = v.obj.emplace(std::move(k), parse_val(depth + 1)).second;
+                const bool new_field = v.obj().emplace(std::move(k), parse_val(depth + 1)).second;
                 if (unique_fields_ && !new_field) throw std::runtime_error("JSON duplicate object key");
                 char sep = peek();
                 if (sep == ',') { ++p_; continue; }
@@ -194,10 +222,10 @@ class JsonParser {
         }
         if (c == '[') {
             ++p_;
-            JsonVal v; v.type = JsonVal::Array;
+            JsonVal v(JsonVal::List{});
             if (peek() == ']') { ++p_; return v; }
             while (true) {
-                v.arr.push_back(parse_val(depth + 1));
+                v.arr().push_back(parse_val(depth + 1));
                 char sep = peek();
                 if (sep == ',') { ++p_; continue; }
                 if (sep == ']') { ++p_; break; }
@@ -205,8 +233,8 @@ class JsonParser {
             }
             return v;
         }
-        if (c == 't' && p_ + 4 <= n_ && std::memcmp(s_ + p_, "true", 4) == 0) { p_ += 4; JsonVal v; v.type = JsonVal::Bool; v.b = true; return v; }
-        if (c == 'f' && p_ + 5 <= n_ && std::memcmp(s_ + p_, "false", 5) == 0) { p_ += 5; JsonVal v; v.type = JsonVal::Bool; v.b = false; return v; }
+        if (c == 't' && p_ + 4 <= n_ && std::memcmp(s_ + p_, "true", 4) == 0) { p_ += 4; return JsonVal(true); }
+        if (c == 'f' && p_ + 5 <= n_ && std::memcmp(s_ + p_, "false", 5) == 0) { p_ += 5; return JsonVal(false); }
         if (c == 'n' && p_ + 4 <= n_ && std::memcmp(s_ + p_, "null", 4) == 0) { p_ += 4; return JsonVal{}; }
         const size_t start = p_;
         const auto current = [&] { return p_ < n_ ? s_[p_] : '\0'; };
@@ -227,19 +255,24 @@ class JsonParser {
             if (current() == '+' || current() == '-') ++p_;
             digits();
         }
-        std::string tok(s_ + start, p_ - start);
-        JsonVal v; v.type = JsonVal::Number;
-        v.num = std::strtod(tok.c_str(), nullptr);
-        if (tok.find('.') != std::string::npos || tok.find('e') != std::string::npos || tok.find('E') != std::string::npos) {
-            v.is_int = false;
-            if (!std::isfinite(v.num) || v.num >= 9223372036854775808.0) v.i64 = std::numeric_limits<int64_t>::max();
-            else if (v.num <= -9223372036854775808.0) v.i64 = std::numeric_limits<int64_t>::min();
-            else v.i64 = (int64_t)v.num;
-        } else {
-            v.is_int = true;
-            v.i64 = std::strtoll(tok.c_str(), nullptr, 10);
+        const auto* begin = s_ + start;
+        const auto* end = s_ + p_;
+        if (std::string_view(begin, end - begin).find_first_of(".eE") != std::string_view::npos) {
+            double d;
+            auto [ptr, ec] = std::from_chars(begin, end, d);
+            if (ptr != end || ec != std::errc{} || !std::isfinite(d))
+                throw std::runtime_error("JSON invalid floating point number");
+            return JsonVal(d);
         }
-        return v;
+        int64_t n;
+        auto [ptr, ec] = std::from_chars(begin, end, n);
+        if (ptr == end && ec == std::errc{}) return JsonVal(n);
+        if (allow_unsigned_) {
+            uint64_t u;
+            auto [last, err] = std::from_chars(begin, end, u);
+            if (last == end && err == std::errc{}) return JsonVal(u);
+        }
+        throw std::runtime_error("JSON integer out of range");
     }
 
 public:
@@ -251,9 +284,10 @@ public:
     // Whole-document parse: throws on a syntax error and on anything after the first value.
     // parse() stops at the end of the first value and ignores the rest, which is right for embedded
     // fragments but accepts `{"a":1} garbage` as a request body.
-    static JsonVal parse_document(const std::string& s, bool unique_fields = false) {
+    static JsonVal parse_document(const std::string& s, bool unique_fields = false, bool allow_unsigned = false) {
         JsonParser jp(s.data(), s.size());
         jp.unique_fields_ = unique_fields;
+        jp.allow_unsigned_ = allow_unsigned;
         JsonVal v = jp.parse_val(0);
         jp.skip_ws();
         if (jp.p_ != jp.n_) throw std::runtime_error("JSON unexpected data after the first value");
@@ -270,25 +304,26 @@ public:
 };
 
 inline std::string json_stringify(const JsonVal& v) {
-    switch (v.type) {
+    switch (v.type()) {
         case JsonVal::Null:
             return "null";
         case JsonVal::Bool:
-            return v.b ? "true" : "false";
+            return v.as_bool() ? "true" : "false";
         case JsonVal::Number: {
-            if (v.is_int) return std::to_string(v.i64);
-            if (!std::isfinite(v.num)) return "null";
+            if (v.is_uint()) return std::to_string(v.as_uint());
+            if (v.is_int()) return std::to_string(v.as_int());
+            if (!std::isfinite(v.as_double())) return "null";
             char buf[64];
-            std::snprintf(buf, sizeof(buf), "%.17g", v.num);
+            std::snprintf(buf, sizeof(buf), "%.17g", v.as_double());
             return std::string(buf);
         }
         case JsonVal::String:
-            return json_escape(v.str);
+            return json_escape(v.as_str());
         case JsonVal::Array: {
             std::string out = "[";
-            for (size_t i = 0; i < v.arr.size(); ++i) {
+            for (size_t i = 0; i < v.arr().size(); ++i) {
                 if (i) out.push_back(',');
-                out += json_stringify(v.arr[i]);
+                out += json_stringify(v.arr()[i]);
             }
             out.push_back(']');
             return out;
@@ -296,7 +331,7 @@ inline std::string json_stringify(const JsonVal& v) {
         case JsonVal::Object: {
             std::string out = "{";
             bool first = true;
-            for (const auto& kv : v.obj) {
+            for (const auto& kv : v.obj()) {
                 if (!first) out.push_back(',');
                 first = false;
                 out += json_escape(kv.first);
@@ -311,25 +346,26 @@ inline std::string json_stringify(const JsonVal& v) {
 }
 
 inline std::string json_stringify_py(const JsonVal& v) {
-    switch (v.type) {
+    switch (v.type()) {
         case JsonVal::Null:
             return "null";
         case JsonVal::Bool:
-            return v.b ? "true" : "false";
+            return v.as_bool() ? "true" : "false";
         case JsonVal::Number: {
-            if (v.is_int) return std::to_string(v.i64);
-            if (!std::isfinite(v.num)) return "null";
+            if (v.is_uint()) return std::to_string(v.as_uint());
+            if (v.is_int()) return std::to_string(v.as_int());
+            if (!std::isfinite(v.as_double())) return "null";
             char buf[64];
-            std::snprintf(buf, sizeof(buf), "%.17g", v.num);
+            std::snprintf(buf, sizeof(buf), "%.17g", v.as_double());
             return std::string(buf);
         }
         case JsonVal::String:
-            return json_escape(v.str);
+            return json_escape(v.as_str());
         case JsonVal::Array: {
             std::string out = "[";
-            for (size_t i = 0; i < v.arr.size(); ++i) {
+            for (size_t i = 0; i < v.arr().size(); ++i) {
                 if (i) out += ", ";
-                out += json_stringify_py(v.arr[i]);
+                out += json_stringify_py(v.arr()[i]);
             }
             out.push_back(']');
             return out;
@@ -351,10 +387,10 @@ inline std::string json_stringify_py(const JsonVal& v) {
                 out += json_stringify_py(val);
             };
             for (const char* pk : kPreferredOrder) {
-                auto it = v.obj.find(pk);
-                if (it != v.obj.end()) emit_kv(it->first, it->second);
+                auto it = v.obj().find(pk);
+                if (it != v.obj().end()) emit_kv(it->first, it->second);
             }
-            for (const auto& kv : v.obj) {
+            for (const auto& kv : v.obj()) {
                 bool listed = false;
                 for (const char* pk : kPreferredOrder) {
                     if (kv.first == pk) { listed = true; break; }

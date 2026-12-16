@@ -26,13 +26,13 @@ public:
         if (encoded.empty() || encoded.size() > 4096)
             throw std::invalid_argument("invalid ConvRot configuration size");
         const auto config = JsonParser::parse_document(std::string(encoded), true);
-        if (config.obj.size() != 3 || config.at("format").as_str() != "int8_tensorwise" ||
+        if (config.obj().size() != 3 || config.at("format").as_str() != "int8_tensorwise" ||
             !config.at("convrot").as_bool())
             throw std::invalid_argument("expected explicit INT8 ConvRot configuration");
         const auto& g = config.at("convrot_groupsize");
-        if (!g.is_int || (g.i64 != 64 && g.i64 != 256))
+        if (!g.is_int() || (g.as_int() != 64 && g.as_int() != 256))
             throw std::invalid_argument("expected ConvRot H64 or H256");
-        return ConvRot(static_cast<unsigned>(g.i64));
+        return ConvRot(static_cast<unsigned>(g.as_int()));
     }
 
     unsigned group_size() const { return group_; }

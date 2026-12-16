@@ -97,7 +97,13 @@ try {
   await call('/v1/images',415,{}, {'Content-Type':'text/plain'})
   await call('/v1/expand',400,{prompt:'A'})
   for(const body of [{},{reference_png:[]},{reference_png:'x',targets:[1]},{reference_png:'x',prompt:'invalid'}]) await call('/v1/ground',400,body)
-  await call('/v1/images',413,'')
+  await call('/v1/images',400,'')
+  for (const [path,limit] of [['/v1/unload',1024], ['/v1/queue/clear',1024],
+    ['/v1/gallery/update',16384], ['/v1/gallery/search',16384], ['/v1/relate',16384]])
+    await call(path,413,'x',{'Content-Length':String(limit+1)})
+  await call('/v1/unload',200,{}, {'Content-Type':'application/json \t; charset=utf-8'})
+  for (const input of ['{"a":1,"a":2}', '['.repeat(33)+']'.repeat(33), '['+'0,'.repeat(65535)+'0]'])
+    await call('/v1/images',400,input)
   await call('/v1/images',413,'x',{'Content-Length':String(16*1024*1024+1)})
   for(const bad of ['{','{"prompt":"A","prompt":"B"}',{}, {prompt:' '},{prompt:'x',structured:{}},
     {prompt:'x',mode:'turbo'}, {prompt:'x',seed:'18446744073709551616'}, {prompt:'x',seed:-1},
@@ -175,6 +181,7 @@ try {
   }
   assert.match(result,/100 Continue\r\n\r\nHTTP\/1\.1 200 OK/)
   for (const [extra,code] of [
+    ['Expect: 100-continue\r\nExpect: 100-continue',400],
     ['Host: '+host,400], ['Origin: http://'+host+'\r\norigin: http://'+host,400],
     ['Content-Length: 2\r\nContent-Length: 2',400], ['Content-Length: -1',400],
     ['Content-Type: application/json',400], ['Transfer-Encoding: chunked',411],
@@ -183,9 +190,10 @@ try {
     const response = await exchange(unload + extra + '\r\n\r\n')
     assert.equal(response.split(' ')[1],String(code))
   }
-  // Stage 3 will distinguish an empty JSON request from an oversized one.
+  for (const line of [' GET /health HTTP/1.1','GET  /health HTTP/1.1','GET /health HTTP/1.1 '])
+    assert.equal((await exchange(line+'\r\nHost: '+host+'\r\nConnection: close\r\n\r\n')).split(' ')[1],'400')
   const empty = await exchange(unload + 'Content-Length: 0\r\nConnection: close\r\n\r\n')
-  assert.equal(empty.split(' ')[1], process.env.XE_STRICT_REGRESSIONS ? '400' : '413')
+  assert.equal(empty.split(' ')[1], '400')
   const waiting = await open()
   waiting.write(unload + 'Content-Length: 2\r\n\r\n{')
   await Promise.all(Array.from({length:8},()=>call('/health',200)))

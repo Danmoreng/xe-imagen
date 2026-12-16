@@ -591,7 +591,7 @@ std::string expand(std::unique_ptr<Prepared>& resident, const fs::path& manifest
     ObserveJob::report(Phase::loading);
     const auto doc = JsonParser::parse_document(read_input(manifest),true);
     const auto dir = fs::canonical(manifest).parent_path();
-    const auto& files = doc.at("components").at("encoder").arr;
+    const auto& files = doc.at("components").at("encoder").arr();
     check(doc.at("precision").as_str()=="int8_convrot" && files.size()==1,"Magic Prompt needs INT8 Qwen3-VL");
     const auto path = dir / files[0].at("path").as_str();
     auto identity = [&] {

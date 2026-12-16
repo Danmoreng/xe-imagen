@@ -147,7 +147,7 @@ int main(int argc, char** argv) try {
         (void)plan(argv[2]);
         if (argc>=4) {
             const auto doc = JsonParser::parse_document(read_input(argv[2]),true);
-            const auto& files = doc.at("components").at("encoder").arr;
+            const auto& files = doc.at("components").at("encoder").arr();
             if (files.size()!=1) throw std::invalid_argument("expected one Magic Prompt encoder");
             const auto path = std::filesystem::canonical(argv[2]).parent_path()/files[0].at("path").as_str();
             verify_magic_weights(path,argv[3],argc==5 ? argv[4] : "");

@@ -73,12 +73,12 @@ class Unigram {
                 "6cd1badb7467cdab971403bbeb1945070ca385652385a2b6549f672b08089dfc")
             throw std::runtime_error("Expected the pinned T5 tokenizer in tokenizer/t5.json");
         auto doc = JsonParser::parse_document(text, true);
-        const auto& pieces = doc.at("model").at("vocab").arr;
+        const auto& pieces = doc.at("model").at("vocab").arr();
         strings.reserve(pieces.size());
         for (auto& piece : pieces) {
             const int id = int(strings.size());
-            strings.push_back(piece.arr.at(0).as_str());
-            const double score = piece.arr.at(1).num;
+            strings.push_back(piece.arr().at(0).as_str());
+            const double score = piece.arr().at(1).as_double();
             vocab.emplace(strings.back(), Piece{id, score});
             longest = std::max(longest, strings.back().size());
             floor = std::min(floor, score - 10);

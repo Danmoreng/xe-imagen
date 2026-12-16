@@ -141,7 +141,7 @@ static void image_checks(const fs::path& manifest, const std::string& kernels, c
     auto render = [&] {
         auto output = root / std::to_string(++index);
         session.render(output, job, "");
-        return JsonParser::parse_document(read_input(output/"report.json")).at("results").arr.at(0).at("rgb_sha256").str;
+        return JsonParser::parse_document(read_input(output/"report.json")).at("results").arr().at(0).at("rgb_sha256").as_str();
     };
     // Inject after the conditioning caches have been published, partway
     // through the first DiT layer. Retry on the very same Studio session.

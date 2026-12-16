@@ -31,11 +31,11 @@ void read_config(std::ifstream& input, const std::string& name, Bytes offset, Te
         // Some blocks deliberately disable quantized attention with a padded [].
         const auto conf = JsonParser::parse_document(encoded, true);
         require(
-            (conf.type == JsonVal::Object && conf.obj.size() == 1 &&
+            (conf.type() == JsonVal::Object && conf.obj().size() == 1 &&
              conf.at("attention").as_str() == "comfy_kitchen_int8") ||
-                (conf.type == JsonVal::Array &&
-                 (conf.arr.empty() || (conf.arr.size() == 1 &&
-                                       conf.arr.front().at("attention").as_str() == "comfy_kitchen_int8"))),
+                (conf.type() == JsonVal::Array &&
+                 (conf.arr().empty() || (conf.arr().size() == 1 &&
+                                       conf.arr().front().at("attention").as_str() == "comfy_kitchen_int8"))),
             "unsupported attention metadata");
     } else {
         require(name.ends_with(".comfy_quant"), "unknown U8 tensor " + name);
@@ -49,21 +49,21 @@ void inspect_header(std::ifstream& input, const std::string& header, Bytes paylo
     require(!header.empty() && header.front() == '{', "invalid safetensors header");
     const auto doc = JsonParser::parse_document(header, true);
     std::vector<std::pair<Bytes, Bytes>> spans;
-    for (const auto& [name, entry] : doc.obj) {
+    for (const auto& [name, entry] : doc.obj()) {
         if (name == "__metadata__") {
-            require(entry.type == JsonVal::Object, "invalid metadata");
-            for (const auto& kv : entry.obj) require(kv.second.type == JsonVal::String, "invalid metadata value");
+            require(entry.type() == JsonVal::Object, "invalid metadata");
+            for (const auto& kv : entry.obj()) require(kv.second.type() == JsonVal::String, "invalid metadata value");
             continue;
         }
         fields(entry, {"shape", "dtype", "data_offsets"});
         const auto& shape = entry.at("shape");
         const auto& offsets = entry.at("data_offsets");
-        require(shape.type == JsonVal::Array && offsets.type == JsonVal::Array &&
-                offsets.arr.size() == 2, "invalid dimensions or offsets " + name);
+        require(shape.type() == JsonVal::Array && offsets.type() == JsonVal::Array &&
+                offsets.arr().size() == 2, "invalid dimensions or offsets " + name);
         TensorSpec t{entry.at("dtype").as_str(), {}};
-        for (const auto& dim : shape.arr) t.shape.push_back(number(dim, name));
-        const auto start = number(offsets.arr[0], name, 0, payload);
-        const auto end = number(offsets.arr[1], name, start, payload);
+        for (const auto& dim : shape.arr()) t.shape.push_back(number(dim, name));
+        const auto start = number(offsets.arr()[0], name, 0, payload);
+        const auto end = number(offsets.arr()[1], name, start, payload);
         require(end - start == tensor_size(name, t), "byte size mismatch " + name);
         if (t.dtype == "U8") read_config(input, name, 8 + header.size() + start, t);
         require(dst.emplace(name, std::move(t)).second, "duplicate tensor " + name);
@@ -134,7 +134,7 @@ void inspect_shard(const fs::path& path, const JsonVal& file, Inventory& dst) {
 
 void verify_grounding_weights(const fs::path& encoder) {
     auto file = jv_obj();
-    file.obj = {{"bytes",jv_int(9350798360)},{"sha256",jv_str("8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f")}};
+    file.obj() = {{"bytes",jv_int(9350798360)},{"sha256",jv_str("8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f")}};
     Inventory inv;
     inspect_shard(encoder,file,inv);
 }
@@ -142,7 +142,7 @@ void verify_grounding_weights(const fs::path& encoder) {
 std::string verify_magic_weights(const fs::path& encoder, const fs::path& adapter, const fs::path& dflash) {
     auto verify = [](const fs::path& path, int64_t size, const char* sha) {
         auto file = jv_obj();
-        file.obj = {{"bytes",jv_int(size)},{"sha256",jv_str(sha)}};
+        file.obj() = {{"bytes",jv_int(size)},{"sha256",jv_str(sha)}};
         Inventory inv;
         inspect_shard(path,file,inv);
     };
@@ -172,7 +172,7 @@ bool installed(const ModelProfile& model, const fs::path& manifest) {
         if (model.extra_tokenizer && !fs::is_regular_file(root / "tokenizer" / model.extra_tokenizer))
             return false;
         for (auto role : {"dit", "encoder", "vae"}) {
-            const auto& files = doc.at("components").at(role).arr;
+            const auto& files = doc.at("components").at(role).arr();
             if (files.empty()) return false;
             for (const auto& file : files) {
                 const auto& name = file.at("path").as_str();
@@ -214,8 +214,8 @@ JsonVal plan(const fs::path& manifest) {
     auto resolve = [&](const std::string& role) {
         Shards shards;
         const auto& list = files.at(role);
-        require(list.type == JsonVal::Array && !list.arr.empty(), "missing shards " + role);
-        for (const auto& file : list.arr) {
+        require(list.type() == JsonVal::Array && !list.arr().empty(), "missing shards " + role);
+        for (const auto& file : list.arr()) {
             fields(file, {"path", "bytes", "sha256"});
             const auto& name = file.at("path").as_str();
             require(!name.empty() && name.find('\0') == std::string::npos && fs::path(name).is_relative(),
@@ -240,7 +240,7 @@ JsonVal plan(const fs::path& manifest) {
     const Components weights{text_check.get(), std::move(image_tensors), inspect(vae), precision};
     auto report = account.at(static_cast<size_t>(model.family))(doc, weights);
     const auto digest = sha256_bytes({reinterpret_cast<const uint8_t*>(text.data()), text.size()});
-    report.obj["manifest_sha256"] = jv_str(sha256_hex(digest));
+    report.obj()["manifest_sha256"] = jv_str(sha256_hex(digest));
     return report;
 }
 

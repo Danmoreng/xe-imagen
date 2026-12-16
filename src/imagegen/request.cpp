@@ -4,7 +4,6 @@
 #include <algorithm>
 #include "proto_common.hpp"
 #include "sha256.hpp"
-#include <nlohmann/json.hpp>
 #include <charconv>
 #include <fstream>
 #include <set>
@@ -17,31 +16,32 @@ void require(bool ok, const std::string& error) {
     if (!ok) throw std::invalid_argument(error);
 }
 const std::string& string_value(const JsonVal& value) {
-    require(value.type == JsonVal::String && value.str.find('\0') == std::string::npos, "expected string");
-    return value.str;
+    require(value.type() == JsonVal::String && value.as_str().find('\0') == std::string::npos, "expected string");
+    return value.as_str();
 }
 double number(const JsonVal& value) {
-    require(value.type == JsonVal::Number && std::isfinite(value.num), "expected finite number");
-    return value.num;
+    require(value.type() == JsonVal::Number && std::isfinite(value.as_double()), "expected finite number");
+    return value.as_double();
 }
 int integer(const JsonVal& value) {
-    require(value.is_int && std::abs(number(value)) <= 1000000, "integer out of range");
-    return int(value.i64);
+    require(value.is_int() && std::abs(number(value)) <= 1000000, "integer out of range");
+    return int(value.as_int());
 }
 std::string checked_mode(std::string_view mode) {
     require(mode == "quality" || mode == "speed", "mode must be quality or speed");
     return std::string(mode);
 }
 bool boolean(const JsonVal& value) {
-    require(value.type == JsonVal::Bool, "expected boolean");
-    return value.b;
+    require(value.type() == JsonVal::Bool, "expected boolean");
+    return value.as_bool();
 }
 uint64_t seed(const JsonVal& v) {
-    if (v.is_int && v.num >= 0 && v.num < 0x1p63) return uint64_t(v.i64);
-    require(v.type == JsonVal::String, "use a decimal string for unsigned 64-bit JSON seeds");
+    if (v.is_uint()) return v.as_uint();
+    if (v.is_int() && v.as_int() >= 0) return uint64_t(v.as_int());
+    require(v.type() == JsonVal::String, "use a decimal string for unsigned 64-bit JSON seeds");
     uint64_t result = 0;
-    const auto* end = v.str.data() + v.str.size();
-    auto [p, error] = std::from_chars(v.str.data(),end,result);
+    const auto* end = v.as_str().data() + v.as_str().size();
+    auto [p, error] = std::from_chars(v.as_str().data(),end,result);
     require(p == end && error == std::errc{}, "expected unsigned 64-bit seed");
     return result;
 }
@@ -85,21 +85,21 @@ JsonVal cli_fields(int count, char** args) {
         if (key == "snapback" || key == "no_shade_match" || key == "save_raw") {
             const bool enabled = key != "no_shade_match";
             if (!enabled) key = "shade_match";
-            require(fields.obj.emplace(key,proto::jv_bool(enabled)).second, "duplicate flag " + key);
+            require(fields.obj().emplace(key,proto::jv_bool(enabled)).second, "duplicate flag " + key);
             continue;
         }
         require(++i < count, "missing value for " + key);
         const std::string value = args[i];
         if (key == "reference") {
-            auto& refs = fields.obj[key];
-            refs.type = JsonVal::Array;
-            refs.arr.push_back(proto::jv_str(value));
+            auto& refs = fields.obj()[key];
+            if (refs.type() == JsonVal::Null) refs = JsonVal(JsonVal::List{});
+            refs.arr().push_back(proto::jv_str(value));
             continue;
         }
         require(!fields.has(key), "duplicate option " + key);
-        if (strings.contains(key)) fields.obj[key] = proto::jv_str(value);
-        else if (key == "structured") fields.obj[key] = JsonParser::parse_document(read_input(value), true);
-        else fields.obj[key] = JsonParser::parse_document(value, true);
+        if (strings.contains(key)) fields.obj()[key] = proto::jv_str(value);
+        else if (key == "structured") fields.obj()[key] = JsonParser::parse_document(read_input(value), true);
+        else fields.obj()[key] = JsonParser::parse_document(value, true);
     }
     return fields;
 }
@@ -111,10 +111,10 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
     // Initial noise is drawn on the CPU. Subsequent ancestral draws
     // use the XPU generator in the pinned B70 workflow.
     o.xpu_noise = true;
-    require(fields.type == JsonVal::Object, "expected an image job object");
+    require(fields.type() == JsonVal::Object, "expected an image job object");
     require(int(fields.has("prompt")) + fields.has("prompt_file") + fields.has("structured") == 1,
             "supply one of prompt, prompt_file or structured");
-    for (const auto& [key,v] : fields.obj) {
+    for (const auto& [key,v] : fields.obj()) {
         if (key == "prompt") r.prompt = string_value(v);
         else if (key == "prompt_file") r.prompt = read_input(base / string_value(v));
         else if (key == "structured") continue; // Resolve after model and reference fields.
@@ -151,19 +151,19 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
             r.cache_threshold = number(v);
             require(r.cache_threshold >= 0 && r.cache_threshold <= 1, "cache_threshold must be in [0,1]");
         } else if (key == "reuse_steps") {
-            require(v.type == JsonVal::Array, "reuse_steps must be a JSON array");
-            for (const auto& entry : v.arr) {
+            require(v.type() == JsonVal::Array, "reuse_steps must be a JSON array");
+            for (const auto& entry : v.arr()) {
                 const int step = integer(entry);
                 require(step >= 2 && (r.reuse_steps.empty() || step > r.reuse_steps.back()+1),
                         "reuse_steps must be increasing, nonadjacent and start at step 2 or later");
                 r.reuse_steps.push_back(step);
             }
         } else if (key == "sigmas") {
-            require(v.type == JsonVal::Array, "sigmas must be a JSON array");
-            for (const auto& s : v.arr) o.sigmas.push_back(number(s));
+            require(v.type() == JsonVal::Array, "sigmas must be a JSON array");
+            for (const auto& s : v.arr()) o.sigmas.push_back(number(s));
         } else if (key == "reference") {
-            if (v.type == JsonVal::Array) {
-                for (const auto& path : v.arr) r.reference.push_back(base / string_value(path));
+            if (v.type() == JsonVal::Array) {
+                for (const auto& path : v.arr()) r.reference.push_back(base / string_value(path));
             } else r.reference.push_back(base / string_value(v));
         } else if (key == "init") r.init = base / string_value(v);
         else if (key == "noise_mask") r.noise_mask = base / string_value(v);
@@ -171,7 +171,7 @@ Request parse_request(const JsonVal& fields, const fs::path& base) {
         else if (key == "save_raw") r.save_raw = boolean(v);
         else snap_fields(r,key,v,base);
     }
-    for (const auto& [key,v] : fields.obj)
+    for (const auto& [key,v] : fields.obj())
         if (key.starts_with("magic_")) require(!r.magic_lora.empty(), "Magic Prompt requires --magic-lora");
     if (!r.magic_lora.empty()) {
         require(r.magic.max_length >= 1 && r.magic.max_length <= 32768 && r.magic.temperature >= 0 &&
@@ -233,24 +233,10 @@ std::vector<Request> read_requests(int count, char** args, std::string& jobs_has
 }
 
 std::vector<Request> parse_jobs(const std::string& data, const fs::path& base) {
-    auto jobs = JsonParser::parse_document(data,true);
-    require(jobs.type == JsonVal::Array && !jobs.arr.empty() && jobs.arr.size() <= 1024, "expected 1..1024 jobs");
-    // The engine parser rejects duplicate keys, but its integer slot is
-    // signed. Recover exact uint64 literals from the original document
-    // when the slot may have saturated. Never round a seed via double.
-    nlohmann::json original;
+    auto jobs = JsonParser::parse_document(data,true,true);
+    require(jobs.type() == JsonVal::Array && !jobs.arr().empty() && jobs.arr().size() <= 1024, "expected 1..1024 jobs");
     std::vector<Request> result;
-    for (size_t i = 0; i < jobs.arr.size(); ++i) {
-        auto& fields = jobs.arr[i];
-        for (const auto* key : {"seed","magic_seed"}) {
-            if (!fields.has(key)) continue;
-            auto& field = fields.obj.at(key);
-            if (!field.is_int || field.num < 0x1p63) continue;
-            if (original.is_null()) original = nlohmann::json::parse(data);
-            const auto& value = original.at(i).at(key);
-            require(value.is_number_unsigned(), "expected unsigned 64-bit seed");
-            field = proto::jv_str(std::to_string(value.get<uint64_t>()));
-        }
+    for (const auto& fields : jobs.arr()) {
         result.push_back(parse_request(fields,base));
         require(result.front().mode == result.back().mode, "all jobs must use one mode");
     }
@@ -259,7 +245,8 @@ std::vector<Request> parse_jobs(const std::string& data, const fs::path& base) {
 
 int postprocess(const fs::path& image, const fs::path& reference, const fs::path& output, int count, char** args) {
     Request r;
-    for (const auto& [key,value] : cli_fields(count,args).obj) snap_fields(r,key,value,{});
+    auto fields = cli_fields(count,args);
+    for (const auto& [key,value] : fields.obj()) snap_fields(r,key,value,{});
     require(!fs::exists(output), "use a new output file");
     Mask mask;
     if (!r.mask.empty()) mask = image_mask(load_image(r.mask),r.channel);

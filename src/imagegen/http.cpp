@@ -94,6 +94,15 @@ constexpr size_t kMaxHeaderBytes = 16 * 1024;
 constexpr size_t kMaxBodyBytes = 16 * 1024 * 1024;
 
 // Validate the Studio origin and declared body before accepting any upload.
+size_t body_limit(std::string_view path) {
+    if (path == "/v1/images" || path == "/v1/expand" || path == "/v1/ground" ||
+        path == "/v1/gallery/reference" || path == "/v1/gallery/migrate")
+        return kMaxBodyBytes;
+    if (path == "/v1/gallery/search" || path == "/v1/gallery/update" || path == "/v1/relate")
+        return 16 * 1024;
+    return 1024;
+}
+
 int check_headers(const HttpRequest& req, const std::string& port, size_t& content_len) {
     const auto& h = req.headers;
     auto host = h.find("host");
@@ -107,15 +116,17 @@ int check_headers(const HttpRequest& req, const std::string& port, size_t& conte
         const auto end = value.data() + value.size();
         const auto [p, ec] = std::from_chars(value.data(), end, content_len);
         if (p != end || ec != std::errc{}) return 400;
-        if (content_len > kMaxBodyBytes) return 413;
+        if (content_len > body_limit(req.path)) return 413;
     }
     if (req.method == "GET") return content_len ? 400 : 0;
     if (req.method != "POST") return 405;
     auto type = h.find("content-type");
-    if (type == h.end() || to_lower_ascii(type->second.substr(0, type->second.find(';'))) != "application/json")
-        return 415;
+    if (type == h.end()) return 415;
+    auto mime = type->second.substr(0, type->second.find(';'));
+    mime.erase(mime.find_last_not_of(" \t") + 1);
+    if (to_lower_ascii(mime) != "application/json") return 415;
     if (!h.contains("content-length")) return 411;
-    return content_len ? 0 : 413;
+    return content_len ? 0 : 400;
 }
 
 int read_http_request(int fd, HttpRequest& req, std::string& read_ahead, const std::string& port) {
@@ -167,10 +178,14 @@ int read_http_request(int fd, HttpRequest& req, std::string& read_ahead, const s
     size_t line_end = hdr_block.find("\r\n");
     std::string req_line = (line_end == std::string::npos) ? hdr_block : hdr_block.substr(0, line_end);
     {
-        std::istringstream iss(req_line);
-        std::string version, extra;
         for (unsigned char c : req_line) if (c < 32 || c == 127) return 400;
-        if (!(iss >> req.method >> req.path >> version) || iss >> extra) return 400;
+        auto first = req_line.find(' ');
+        auto last = req_line.rfind(' ');
+        if (!first || first == req_line.npos || last <= first + 1 || req_line[first+1] != '/' ||
+            req_line.find(' ', first + 1) != last) return 400;
+        req.method = req_line.substr(0, first);
+        req.path = req_line.substr(first+1, last-first-1);
+        auto version = req_line.substr(last+1);
         if (version != "HTTP/1.1" && version != "HTTP/1.0") return 400;
         req.keep_alive = version == "HTTP/1.1";
         size_t qpos = req.path.find('?');

@@ -19,17 +19,17 @@ JsonVal Flux3::memory_plan(const JsonVal& doc, const Components& weights) {
     const auto job = parse_job(doc.at("request"),doc.at("profile"));
     auto report = jv_obj();
     require(!weights.encoder.empty() && !weights.dit.empty() && !weights.vae.empty(), "empty FLUX.3 checkpoint");
-    report.obj["precision"] = jv_str(weights.precision);
-    report.obj["model_type"] = jv_str(profile.type);
+    report.obj()["precision"] = jv_str(weights.precision);
+    report.obj()["model_type"] = jv_str(profile.type);
     // Conservative bounds for resident projections, encoder and the full VAE arena.
     const Bytes quality = 27ULL << 30, speed = 23ULL << 30;
     const bool geometry = number(doc.at("request").at("width"), "width") <= Bytes(profile.max_side) &&
                           number(doc.at("request").at("height"), "height") <= Bytes(profile.max_side) && job.text <= 2000;
-    report.obj["quality_budget_bytes"] = jv_int(quality + job.reserve);
-    report.obj["speed_budget_bytes"] = jv_int(speed + job.reserve);
-    report.obj["speed_fits"] =
+    report.obj()["quality_budget_bytes"] = jv_int(quality + job.reserve);
+    report.obj()["speed_budget_bytes"] = jv_int(speed + job.reserve);
+    report.obj()["speed_fits"] =
         jv_bool(geometry && speed + job.reserve <= job.device && job.max_alloc >= (2ULL << 30));
-    report.obj["fits"] =
+    report.obj()["fits"] =
         jv_bool(geometry && quality + job.reserve <= job.device && job.max_alloc >= (2ULL << 30));
     return report;
 }

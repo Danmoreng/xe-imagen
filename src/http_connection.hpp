@@ -45,7 +45,7 @@ inline bool add_request_header(std::unordered_map<std::string, std::string>& hea
     if (pos == headers.end()) {
         headers.emplace(std::move(key), std::move(value));
     } else if (key == "transfer-encoding" || key == "content-length" || key == "host" ||
-               key == "origin" || key == "content-type") {
+               key == "origin" || key == "content-type" || key == "expect") {
         return false;
     } else if (key == "connection") {
         pos->second += "," + value;

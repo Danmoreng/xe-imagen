@@ -255,15 +255,15 @@ void probe(const char* tokenizer_dir) {
         request.width = static_cast<int>(data.at("width").as_int());
         request.height = static_cast<int>(data.at("height").as_int());
         std::vector<Image> images;
-        for (const auto& size : data.at("images").arr) {
+        for (const auto& size : data.at("images").arr()) {
             auto& image = images.emplace_back();
-            image.width = static_cast<int>(size.arr.at(0).as_int());
-            image.height = static_cast<int>(size.arr.at(1).as_int());
+            image.width = static_cast<int>(size.arr().at(0).as_int());
+            image.height = static_cast<int>(size.arr().at(1).as_int());
         }
         std::vector<std::string> turns;
         auto answer = [&](const std::string& raw) {
             turns.push_back(raw);
-            return data.at("answers").arr.at(turns.size()-1).as_str();
+            return data.at("answers").arr().at(turns.size()-1).as_str();
         };
         auto output = magic_caption(tokenizer_dir, request, images, answer);
         std::cout << '[' << json_escape(output);

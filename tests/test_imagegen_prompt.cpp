@@ -93,9 +93,9 @@ void probe(const PromptTokenizer& tok) {
     std::string line;
     while (std::getline(std::cin, line)) {
         const auto request = JsonParser::parse_document(line);
-        if (request.type == JsonVal::String || request.has("raw")) {
+        if (request.type() == JsonVal::String || request.has("raw")) {
             const bool raw = request.has("raw");
-            const auto ids = raw ? tok.encode_raw(request.at("raw").as_str()) : tok.tokenize(request.str);
+            const auto ids = raw ? tok.encode_raw(request.at("raw").as_str()) : tok.tokenize(request.as_str());
             if (raw) std::cout << '[';
             std::cout << '[';
             for (std::size_t i = 0; i < ids.size(); ++i) std::cout << (i ? "," : "") << ids[i];

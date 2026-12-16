@@ -17,16 +17,16 @@ void require(bool ok, const std::string& reason) {
 }
 
 void fields(const JsonVal& v, std::initializer_list<std::string_view> names) {
-    require(v.type == JsonVal::Object, "expected an object");
-    for (const auto& [key, _] : v.obj)
+    require(v.type() == JsonVal::Object, "expected an object");
+    for (const auto& [key, _] : v.obj())
         require(std::find(names.begin(), names.end(), key) != names.end(), "unknown field " + key);
 }
 
 std::string text(const JsonVal& v, const std::string& key, const std::string& fallback = {}) {
     if (!v.has(key)) return fallback;
     const auto& item = v.at(key);
-    require(item.type == JsonVal::String, key + " must be a string");
-    return item.str;
+    require(item.type() == JsonVal::String, key + " must be a string");
+    return item.as_str();
 }
 
 int integer(const JsonVal& v, const std::string& key, int fallback, int low, int high) {
@@ -68,11 +68,11 @@ void palette(const Writer& out, Items& fields, const JsonVal& source, int depth,
     const auto key = source.has("palette") ? "palette" : "color_palette";
     if (!source.has(key)) return;
     const auto& list = source.at(key);
-    require(list.type == JsonVal::Array, "palette must be an ordered array");
+    require(list.type() == JsonVal::Array, "palette must be an ordered array");
     Items colors;
-    for (const auto& entry : list.arr) {
-        require(entry.type == JsonVal::String, "expected a hex color");
-        auto color = entry.str;
+    for (const auto& entry : list.arr()) {
+        require(entry.type() == JsonVal::String, "expected a hex color");
+        auto color = entry.as_str();
         if (color.empty()) continue;
         const std::size_t start = color[0] == '#' ? 1 : 0;
         require(color.size() == start + 6, "expected RRGGBB or #RRGGBB");
@@ -88,8 +88,8 @@ void palette(const Writer& out, Items& fields, const JsonVal& source, int depth,
 }
 
 double coordinate(const JsonVal& v) {
-    require(v.type == JsonVal::Number && std::isfinite(v.num), "expected a finite box coordinate");
-    return v.num;
+    require(v.type() == JsonVal::Number && std::isfinite(v.as_double()), "expected a finite box coordinate");
+    return v.as_double();
 }
 
 Items bounds(const JsonVal& v, bool pixel, int width, int height) {
@@ -107,8 +107,8 @@ Items bounds(const JsonVal& v, bool pixel, int width, int height) {
         box = {round_grid(y*1000), round_grid(x*1000), round_grid((y+h)*1000), round_grid((x+w)*1000)};
     } else {
         const auto& xy = v.at("bbox");
-        require(xy.type == JsonVal::Array && xy.arr.size() == 4, "expected bbox [ymin,xmin,ymax,xmax]");
-        for (int i = 0; i < 4; ++i) box[i] = round_grid(coordinate(xy.arr[i]));
+        require(xy.type() == JsonVal::Array && xy.arr().size() == 4, "expected bbox [ymin,xmin,ymax,xmax]");
+        for (int i = 0; i < 4; ++i) box[i] = round_grid(coordinate(xy.arr()[i]));
     }
     if (box[0] > box[2]) std::swap(box[0],box[2]);
     if (box[1] > box[3]) std::swap(box[1],box[3]);
@@ -123,9 +123,9 @@ Items elements(const Writer& out, const JsonVal& spec) {
     const int width = integer(spec,"width",1024,64,16384), height = integer(spec,"height",1024,64,16384);
     if (!pixel && !spec.has("elements")) return {};
     const auto& list = spec.at(pixel ? "boxes" : "elements");
-    require(list.type == JsonVal::Array, "expected an ordered list of elements");
+    require(list.type() == JsonVal::Array, "expected an ordered list of elements");
     Items result;
-    for (const auto& box : list.arr) {
+    for (const auto& box : list.arr()) {
         if (pixel && box.has("metadata")) {
             fields(box, {"x","y","width","height","metadata"});
             fields(box.at("metadata"), {"type","text","desc","palette","color_palette"});
@@ -157,7 +157,7 @@ std::string structured_prompt(const JsonVal& spec) {
     if (description.find_first_not_of(" \t\r\n\v\f") != std::string::npos)
         result.push_back(field("high_level_description",description));
 
-    const bool nested = spec.has("style") && spec.at("style").type == JsonVal::Object;
+    const bool nested = spec.has("style") && spec.at("style").type() == JsonVal::Object;
     const auto& style = nested ? spec.at("style") : spec;
     if (nested) {
         fields(style, {"style","photo","art_style"});
@@ -187,8 +187,8 @@ std::string flux_prompt(const JsonVal& spec, size_t references) {
     const auto key = pixel ? "boxes" : "elements";
     auto clean = spec;
     if (clean.has(key)) {
-        for (auto& region : clean.obj[key].arr)
-            for (auto k : {"crop","reference_index","remove","copy"}) region.obj.erase(k);
+        for (auto& region : clean.obj()[key].arr())
+            for (auto k : {"crop","reference_index","remove","copy"}) region.obj().erase(k);
     }
     (void)structured_prompt(clean); // Share geometry, type, palette and style validation.
     const Writer out{0};
@@ -199,22 +199,22 @@ std::string flux_prompt(const JsonVal& spec, size_t references) {
         caption += value;
     };
     append(text(spec,"background"));
-    const auto& style = spec.has("style") && spec.at("style").type == JsonVal::Object ? spec.at("style") : spec;
+    const auto& style = spec.has("style") && spec.at("style").type() == JsonVal::Object ? spec.at("style") : spec;
     for (auto name : {"photo","art_style"}) append(text(style,name));
     for (auto name : {"aesthetics","lighting","medium"}) append(text(spec,name));
     auto colors = [](const JsonVal& source) {
         std::string result;
         for (auto name : {"color_palette","palette"})
             if (source.has(name))
-                for (auto& color : source.at(name).arr)
-                    if (!color.str.empty()) result += " " + color.str;
+                for (auto& color : source.at(name).arr())
+                    if (!color.as_str().empty()) result += " " + color.as_str();
         return result;
     };
     if (auto c = colors(spec); !c.empty()) append("Palette" + c + ".");
     const int w = integer(spec,"width",1024,64,16384), h = integer(spec,"height",1024,64,16384);
     Items rows;
     int sequence = 0;
-    if (spec.has(key)) for (const auto& region : spec.at(key).arr) {
+    if (spec.has(key)) for (const auto& region : spec.at(key).arr()) {
         const auto& meta = region.has("metadata") ? region.at("metadata") : region;
         auto desc = text(meta,"desc") + colors(meta);
         if (text(meta,"type") == "text" && !text(meta,"text").empty())
@@ -223,7 +223,7 @@ std::string flux_prompt(const JsonVal& spec, size_t references) {
         const auto id = "obj_" + std::to_string(++sequence);
         Items row{field("id",id)};
         for (auto k : {"remove","copy"})
-            require(!region.has(k) || region.at(k).type == JsonVal::Bool, "expected a boolean");
+            require(!region.has(k) || region.at(k).type() == JsonVal::Bool, "expected a boolean");
         const bool remove = region.has("remove") && region.at("remove").as_bool();
         const bool copy = region.has("copy") && region.at("copy").as_bool();
         const bool source = region.has("crop");
@@ -237,8 +237,8 @@ std::string flux_prompt(const JsonVal& spec, size_t references) {
             if (source) {
                 const int index = integer(region,"reference_index",0,0,int(references)-1);
                 origin = json_escape("ref_image_" + std::to_string(index));
-                JsonVal crop;
-                crop.obj["bbox"] = region.at("crop");
+                JsonVal crop(JsonVal::Map{});
+                crop.obj()["bbox"] = region.at("crop");
                 box = out.array(bounds(crop,false,w,h),0);
             }
             row.push_back("\"from\": " + origin);

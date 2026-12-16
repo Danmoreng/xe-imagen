@@ -28,10 +28,10 @@ JsonVal Anima::memory_plan(const JsonVal& doc, const Components& weights) {
     // Reserve room for the largest supported single-frame decode and diffusion buffers.
     constexpr Bytes arena = 16ULL << 30;
     auto report = jv_obj();
-    report.obj["precision"] = jv_str(weights.precision);
-    report.obj["model_type"] = jv_str(profile.type);
-    report.obj["quality_budget_bytes"] = report.obj["speed_budget_bytes"] = jv_int(arena + reserve);
-    report.obj["fits"] = report.obj["speed_fits"] = jv_bool(arena + reserve <= total && limit >= (2ULL << 30));
+    report.obj()["precision"] = jv_str(weights.precision);
+    report.obj()["model_type"] = jv_str(profile.type);
+    report.obj()["quality_budget_bytes"] = report.obj()["speed_budget_bytes"] = jv_int(arena + reserve);
+    report.obj()["fits"] = report.obj()["speed_fits"] = jv_bool(arena + reserve <= total && limit >= (2ULL << 30));
     return report;
 }
 } // namespace xe2::imagegen

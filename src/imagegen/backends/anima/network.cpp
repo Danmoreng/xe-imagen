@@ -16,12 +16,12 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
     : gpu(0, kernels, hidden), rt(gpu.l0_), module(rt.load_module(kernels, "anima")), identity(std::move(key)),
       speed(fast) {
     const auto& profile = doc.at("profile");
-    check(rt.max_alloc_bytes_ >= frame * 2 && rt.total_vram_bytes_ >= (16ULL << 30) + profile.at("reserve_bytes").i64,
+    check(rt.max_alloc_bytes_ >= frame * 2 && rt.total_vram_bytes_ >= (16ULL << 30) + profile.at("reserve_bytes").as_int(),
           "Insufficient device memory for Anima Turbo");
     // All three checkpoint digests are verified before constructing this session.
     SafetensorsStore encoder, dit, vae;
     auto open = [&](SafetensorsStore& store, const char* role) {
-        store.open_file((base / doc.at("components").at(role).arr.front().at("path").as_str()).string());
+        store.open_file((base / doc.at("components").at(role).arr().front().at("path").as_str()).string());
     };
     L0Runtime::DmaUnwindGuard pending(rt);
     open(encoder, "encoder");
