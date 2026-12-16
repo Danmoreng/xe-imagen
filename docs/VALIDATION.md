@@ -31,7 +31,7 @@ The [paired benchmark](../benchmarks/PAIRED.md) uses five measured images per pr
 
 ## Repeating the checks
 
-Use a fresh build directory, the pinned manifests, the offline Intel compiler and an idle B70. Set `M` to the Ideogram manifest and `R` to a new absolute output directory. Follow the [build instructions](../README.md#build-from-source) and install the browser test dependencies before running these commands.
+Use a fresh build directory, the pinned manifests, the offline Intel compiler and an idle B70. Set `M` to the Ideogram manifest and `R` to a new absolute output directory. Follow the [build instructions](GUIDE.md#build-from-source) and install the browser test dependencies before running these commands.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DXE_TESTS=ON

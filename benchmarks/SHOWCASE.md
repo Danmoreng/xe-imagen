@@ -2,7 +2,7 @@
 
 On 14 December 2026 we rendered seven plain prompts with Ideogram 4.6 Dev and FLUX.3 Image Klein. Each scene uses the same dimensions, seed and initial noise across both models. Each XE Imagen result has a ComfyUI reference made with the same model, prompt tokens, schedule and initial noise. The models use different text encoders and sampling defaults.
 
-[15 December Speed kernel update](STAGED-QK.md) · [Image pairs](../README.md#seven-scenes-in-two-models) · [Workload](showcase.json) · [Measurements and hashes](showcase-b70.json) · [Earlier warm runs](README.md)
+[15 December Speed kernel update](STAGED-QK.md) · [Image pairs](#image-pairs) · [Workload](showcase.json) · [Measurements and hashes](showcase-b70.json) · [Earlier warm runs](README.md)
 
 ![Mean elapsed seconds, time saved and SSIM](../docs/assets/showcase-time.svg)
 
@@ -168,3 +168,32 @@ node benchmarks/showcase.mjs
 ```
 
 The last command checks the workload and manifest digests, then redraws the original figures and the updated Speed comparison from the recorded data without using the GPU.
+
+## Image pairs
+
+Each pair uses the same prompt, seed and dimensions in **Quality**. Select a title to see the prompt.
+
+| Ideogram 4.6 Dev | FLUX.3 Image Klein |
+| :---: | :---: |
+| ![Ideogram watercolor of a Venetian canal with a green boat and an ochre bridge](../docs/assets/canal-ideogram.webp) | ![FLUX watercolor of the same Venetian canal with a green boat and an ochre bridge](../docs/assets/canal-flux3.webp) |
+| **[Venice after rain](#canal)** · Watercolor | Seed 25167 |
+| ![Ideogram 3D rendering of an orange FM radio on a powder blue sweep](../docs/assets/radio-ideogram.webp) | ![FLUX 3D rendering of an orange FM radio on a powder blue sweep](../docs/assets/radio-flux3.webp) |
+| **[FM 87.5](#radio)** · 3D product render | Seed 140703 |
+| ![Ideogram landscape of a waterfall and a red-roofed house on the Faroe Islands](../docs/assets/cliffs-ideogram.webp) | ![FLUX landscape of a waterfall and a red-roofed house on the Faroe Islands](../docs/assets/cliffs-flux3.webp) |
+| **[Faroe Islands](#cliffs)** · Landscape | Seed 702988 |
+| ![Ideogram portrait of a passenger in a red windbreaker looking back on a ferry](../docs/assets/ferry-ideogram.webp) | ![FLUX portrait of a passenger in a red windbreaker looking back on a ferry](../docs/assets/ferry-flux3.webp) |
+| **[Aegean crossing](#ferry)** · Film portrait | Seed 284192 |
+
+<details>
+<summary>Three more pairs · Rice terraces, forest in oils and a mountaineer at dawn</summary>
+
+| Ideogram 4.6 Dev | FLUX.3 Image Klein |
+| :---: | :---: |
+| ![Ideogram landscape of water-filled terraces in northern Vietnam](../docs/assets/terraces-ideogram.webp) | ![FLUX landscape of water-filled terraces in northern Vietnam](../docs/assets/terraces-flux3.webp) |
+| **[Monsoon light](#terraces)** · Landscape | Seed 410593 |
+| ![Ideogram oil painting of a red fox crossing a log in a forest](../docs/assets/forest-ideogram.webp) | ![FLUX oil painting of a red fox crossing a log in a forest](../docs/assets/forest-flux3.webp) |
+| **[Forest crossing](#forest)** · Oil on canvas | Seed 215302 |
+| ![Ideogram portrait of a mountaineer in an orange hat at sunrise](../docs/assets/summit-ideogram.webp) | ![FLUX portrait of a mountaineer in an orange hat at sunrise](../docs/assets/summit-flux3.webp) |
+| **[First light](#summit)** · Alpine portrait | Seed 781923 |
+
+</details>

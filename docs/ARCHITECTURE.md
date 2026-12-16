@@ -41,7 +41,7 @@ The [Ideogram backend](../src/imagegen/backends/ideogram/) owns the 34-block tra
 - Reuse the common kernel launchers where the weight layout, dimensions and arithmetic agree. A different latent codec or tokenizer can bypass the existing helpers. The current manifest format assumes encoder, DiT and VAE roles.
 - Add request, plan, discovery and model-switch tests. Test both a fresh process and the persistent server. Check seeded outputs against the prior build and the same model in ComfyUI. Extend Studio explicitly for any new editing semantics.
 
-Run the [test suite](../README.md#native-cli-and-tests) and, with Ideogram and FLUX.3 installed on an idle B70, run `node tests/residency.mjs build/xe-imagen "$M" --flux3` to exercise the isolated worker.
+Run the [test suite](GUIDE.md#native-cli-and-tests) and, with Ideogram and FLUX.3 installed on an idle B70, run `node tests/residency.mjs build/xe-imagen "$M" --flux3` to exercise the isolated worker.
 
 ## Anima Turbo
 

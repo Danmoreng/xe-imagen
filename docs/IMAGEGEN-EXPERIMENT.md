@@ -2,7 +2,7 @@
 
 The `xe-imagen` executable generates PNGs from UTF-8 prompts and unsigned seeds. C++20 handles tokenization, noise, orchestration, solver state and postprocessing. OpenCL C kernels dispatched through Level Zero run Qwen3-VL, all 34 transformer blocks and the Flux.2 VAE. Euler keeps the complete trajectory on device. Other solvers evaluate the same denoiser and move packed velocities and latent state through host memory.
 
-The historical measurements in this guide come from the original xe-serve image experiment at `ff24fb5`. For current XE Imagen results, see the [B70 benchmarks](../benchmarks/README.md). See the [quick start](QUICKSTART.md) for Studio and the [HTTP example](../README.md#http-example) for API usage.
+The historical measurements in this guide come from the original xe-serve image experiment at `ff24fb5`. For current XE Imagen results, see the [B70 benchmarks](../benchmarks/README.md). See the [quick start](QUICKSTART.md) for Studio and the [HTTP example](GUIDE.md#http-example) for API usage.
 
 ## Reproduce the experiment
 
@@ -12,7 +12,7 @@ The [INT8 manifest](../tools/imagegen/ideogram46-int8.json) contains the expecte
 
 ### Build and inspect
 
-Follow the [Linux build requirements](../README.md#build-from-source). CMake packages the production Vue bundle and compiled kernels into the same executable. The examples use the [quick start data directory](QUICKSTART.md#3-prepare-the-tokenizer-and-inspect-memory). Use `@embedded` for the bundled kernels or a separate kernel directory for development.
+Follow the [Linux build requirements](GUIDE.md#build-from-source). CMake packages the production Vue bundle and compiled kernels into the same executable. The examples use the [quick start data directory](QUICKSTART.md#3-prepare-the-tokenizer-and-inspect-memory). Use `@embedded` for the bundled kernels or a separate kernel directory for development.
 
 ```bash
 (cd web && npm ci)
@@ -170,7 +170,7 @@ The implementation uses direct BF16 adapter merging and a native sampling stream
 
 Studio and other loopback clients share one FIFO with up to 16 jobs, including the running job. A batch reserves contiguous positions and increments the unsigned 64-bit seed with wraparound. It uploads reference PNGs once and uses hard links within the private output filesystem so cancelling an earlier batch member leaves later inputs available. A server restart clears the active queue and recent job statuses. Studio restores completed jobs from the shared gallery, including saved prompts and layouts.
 
-Studio polls `/v1/queue` every 300 ms during work and every two seconds while idle. The summary includes short prompt previews. All clients with local access can view or cancel work. The server registers completed renders in the [shared gallery](../README.md#shared-gallery-and-semantic-search) independently of the submitting tab. Job status expires after 128 terminal jobs or a restart. Gallery entries and search vectors persist in the output directory.
+Studio polls `/v1/queue` every 300 ms during work and every two seconds while idle. The summary includes short prompt previews. All clients with local access can view or cancel work. The server registers completed renders in the [shared gallery](GUIDE.md#shared-gallery-and-semantic-search) independently of the submitting tab. Job status expires after 128 terminal jobs or a restart. Gallery entries and search vectors persist in the output directory.
 
 The sampler reports a completed evaluation after synchronizing the GPU. Multi-stage solvers can perform more evaluations than the configured step count. Adaptive sampling and text decoding report counts without an estimated end. The isolated worker uses the same progress callback over its private socket. Cancellation is cooperative. A kernel, model load or decode already in progress may need to finish before the next checkpoint. Cancelled jobs discard private output. A completed render enters `finalizing` before its result is published, closing the cancellation window.
 

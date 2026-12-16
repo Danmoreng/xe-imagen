@@ -87,4 +87,4 @@ Add options to the same command as needed.
 - `--gallery-models "$ROOT/models/search" --gallery-device b70` uses the search build. Put `embeddinggemma-2-BF16.gguf` and `mmproj-embeddinggemma-2-BF16.gguf` in that directory. Image indexing can use B70 Vulkan between Speed jobs. CPU indexing is the fallback. Search queries run on CPU.
 - `--verified-cache "$HOME/.cache/xe-imagen/verified"` reuses successful checks on unchanged files. Use a private, trusted local filesystem.
 
-See the [project README](https://github.com/Danmoreng/xe-imagen#readme) for recipes, structured layouts, advanced options and the HTTP API.
+See the [XE Imagen guide](https://github.com/Danmoreng/xe-imagen/blob/main/docs/GUIDE.md) for recipes, structured layouts, advanced options and the HTTP API.
