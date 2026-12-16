@@ -1,0 +1,41 @@
+{
+  "staged": {
+    "preflight_ms": 86.1357,
+    "width": 1280,
+    "height": 1920,
+    "seed": 952881,
+    "through_png_s": 14.7718,
+    "dit_load_ms": 742.086,
+    "encoder_ms": 433.009,
+    "denoise_ms": 13013.8,
+    "decode_ms": 467.571,
+    "noise_sha256": "95a6ebfcd27e0dea2065645394d2accb660beeac4ac9d454a3cb71d6ef5e058b",
+    "rgb_sha256": "38f4c4a1104fd057379ca5fd60b794794dc369a1ec6b877a4659777072164c19"
+  },
+  "shared_1": {
+    "preflight_ms": 86.376,
+    "width": 1280,
+    "height": 1920,
+    "seed": 952881,
+    "through_png_s": 17.4786,
+    "dit_load_ms": 3781.7,
+    "encoder_ms": 442.612,
+    "denoise_ms": 12664.6,
+    "decode_ms": 470.739,
+    "noise_sha256": "95a6ebfcd27e0dea2065645394d2accb660beeac4ac9d454a3cb71d6ef5e058b",
+    "rgb_sha256": "38f4c4a1104fd057379ca5fd60b794794dc369a1ec6b877a4659777072164c19"
+  },
+  "shared_2": {
+    "preflight_ms": 85.9141,
+    "width": 1280,
+    "height": 1920,
+    "seed": 952881,
+    "through_png_s": 17.4726,
+    "dit_load_ms": 3777.45,
+    "encoder_ms": 444.211,
+    "denoise_ms": 12657.5,
+    "decode_ms": 470.764,
+    "noise_sha256": "95a6ebfcd27e0dea2065645394d2accb660beeac4ac9d454a3cb71d6ef5e058b",
+    "rgb_sha256": "38f4c4a1104fd057379ca5fd60b794794dc369a1ec6b877a4659777072164c19"
+  }
+}

@@ -37,16 +37,24 @@ Both images are original **Quality** PNGs from the [Anima benchmark](docs/ANIMA.
 
 ## Performance on the B70
 
-### Latest native timings · 15 December 2026
+### Warm paired benchmark
+
+![B70 median seconds to PNG and interquartile ranges](benchmarks/paired-b70.svg)
+
+[Reproduce the measurements](benchmarks/PAIRED.md). Timing version 2 includes preflight, tokenization and reading references. Do not add the legacy setup fields to the reported total.
+
+### Historical native timings · 15 December 2026
 
 Mean seconds per image through PNG output with the model already loaded. **Compare within each row.** The suites use different prompts, resolutions and step counts.
 
-| Model | Workload | Previous Speed | Current Speed | Time saved |
-| --- | --- | ---: | ---: | ---: |
-| Ideogram 4.6 Dev | 3 scenes · 12 steps | 11.896 s | **11.772 s** | 1.05% |
-| FLUX.3 Image Klein | 3 scenes · 16 steps | 8.228 s | **7.990 s** | 2.88% |
+| Model | Workload | Previous Speed | Updated Speed |
+| --- | --- | ---: | ---: |
+| Ideogram 4.6 Dev | 3 scenes · 12 steps | 11.896 s | 11.772 s |
+| FLUX.3 Image Klein | 3 scenes · 16 steps | 8.228 s | 7.990 s |
 
-Each run rendered the radio at 1152 × 768, the mountaineer at 768 × 1152 and Venice at 1920 × 1280 after one warm-up image. The new Speed kernels produced **byte-identical PNGs** in two runs per build. A separate FLUX.3 edit with a full 1280 × 1920 reference took **17.476 s** including model loading, down from 17.854 s (2.12%). [Test details](benchmarks/SHARED-SPEED.md) · [Timings and hashes](benchmarks/shared-speed-b70.json)
+Each run rendered the radio, mountaineer and Venice after one warm-up image. The small differences in these [two-run measurements](benchmarks/shared-speed-b70.json) need more repetitions to establish a speedup.
+
+**Why did editing take 17.476 s in one report and 14.85 s in another?** The [shared Speed report](benchmarks/SHARED-SPEED.md) averaged two Fullcoat runs. The [staged QK report](benchmarks/STAGED-QK.md) averaged Fullcoat, Snow and Portrait and included preflight. Compare Fullcoat alone at 1280 × 1920, seed 952881. Both produced identical RGB. The staged run took 14.772 s plus 0.086 s preflight. The later runs averaged 17.476 s before preflight. Model loading rose from 0.742 to 3.780 s while denoising fell from 13.014 to 12.661 s. The historical reports do not establish which pages were resident. [Phase data and controlled replay](benchmarks/PAIRED.md#historical-edit).
 
 ### Anima Turbo vs. ComfyUI
 

@@ -1,0 +1,1853 @@
+[
+  {
+    "run": "default",
+    "model": "anima",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "6017c216373c5336e5f22ea7988a14a7f9fd03a0ba5de7d800af7dafd29932fc",
+    "job": {
+      "name": "observatory",
+      "model": "anima",
+      "prompt": "An old observatory in a meadow, blue hour, white wildflowers, gold stars. A fox sits on a low stone wall looking up at the telescope. Screen print, indigo and gold, ink texture, layered silhouettes.",
+      "width": 1152,
+      "height": 768,
+      "seed": 76253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen_3_06b_base.safetensors",
+        "size": 1192135096,
+        "res": 0
+      },
+      {
+        "file": "anima-turbo-v1.2b.safetensors",
+        "size": 4182230656,
+        "res": 0
+      },
+      {
+        "file": "qwen_image_vae.safetensors",
+        "size": 253806246,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "seed": 76252,
+        "warmup": true,
+        "through_png_s": 18.051,
+        "cached": [],
+        "png": "benchmark_00001_.png",
+        "sha256": "00e500e7783ffd66bfb6fb91e71517d77f43d256047f393e8e9708e67657862b"
+      },
+      {
+        "seed": 76253,
+        "warmup": false,
+        "through_png_s": 2.744,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00002_.png",
+        "sha256": "20964b8748617766d3c6a4ea7e0429260d18080ad319db5a29282517fa69f0b5"
+      },
+      {
+        "seed": 76254,
+        "warmup": false,
+        "through_png_s": 2.748,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00003_.png",
+        "sha256": "983fcd394717db1c1205f0331ff987e3585454507d4f2dbc04f3953fb4c31559"
+      },
+      {
+        "seed": 76255,
+        "warmup": false,
+        "through_png_s": 2.806,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00004_.png",
+        "sha256": "79b560f50d9eb78300de1612dd72bfcb7d474056958224d00732bf8a45b8778d"
+      },
+      {
+        "seed": 76256,
+        "warmup": false,
+        "through_png_s": 2.786,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00005_.png",
+        "sha256": "889ee1e0adea23c90cd8e4c91b7e556119a4b26bda92e2612470db6ebdc8c190"
+      },
+      {
+        "seed": 76257,
+        "warmup": false,
+        "through_png_s": 2.801,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00006_.png",
+        "sha256": "18ce0711f3e46422084c1a86d69c2a0026d1e7519584e415ae6ae132561d5e80"
+      }
+    ],
+    "flags": [
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "18188",
+      "--disable-auto-launch",
+      "--disable-all-custom-nodes",
+      "--disable-metadata",
+      "--offline",
+      "--base-directory",
+      "$RUN",
+      "--extra-model-paths-config",
+      "$CONFIG"
+    ],
+    "comfy_commit": "35415aed11de69d5aee991790e29648e3dabfacd",
+    "graph_sha256": "b68ae7e1c2029232759492610de9aae78cbf0154eab002481f0a9195b5fe380c",
+    "device": [
+      "xpu:0 Intel(R) Arc(TM) Pro B70 Graphics"
+    ],
+    "torch": "2.15.0+xpu",
+    "stats": {
+      "n": 5,
+      "min": 2.744,
+      "p25": 2.748,
+      "median": 2.786,
+      "p75": 2.801,
+      "max": 2.806,
+      "iqr": 0.052999999999999936
+    }
+  },
+  {
+    "run": "quality",
+    "model": "anima",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "6017c216373c5336e5f22ea7988a14a7f9fd03a0ba5de7d800af7dafd29932fc",
+    "job": {
+      "name": "observatory",
+      "model": "anima",
+      "prompt": "An old observatory in a meadow, blue hour, white wildflowers, gold stars. A fox sits on a low stone wall looking up at the telescope. Screen print, indigo and gold, ink texture, layered silhouettes.",
+      "width": 1152,
+      "height": 768,
+      "seed": 76253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen_3_06b_base.safetensors",
+        "size": 1192135096,
+        "res": 0
+      },
+      {
+        "file": "anima-turbo-v1.2b.safetensors",
+        "size": 4182230656,
+        "res": 0
+      },
+      {
+        "file": "qwen_image_vae.safetensors",
+        "size": 253806246,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "warmup": true,
+        "seed": 76252,
+        "through_png_s": 6.078,
+        "through_decode_s": 6.01641,
+        "tokenize_ms": 14.0344,
+        "load_ms": 3579.89,
+        "encode_ms": 10.5556,
+        "denoise_ms": 2250.66,
+        "decode_ms": 100.178,
+        "png_write_ms": 61.5827,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "9aa6ac68c6673c5b0604b77bf86359c878a1735ccbc464d7a03abb0072c3666b",
+        "rgb_sha256": "d6136724d80d0ddf880ca33b308b23fa6b5e06d9fe49065dbabf175d06bbcbdb",
+        "png": "0-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76253,
+        "through_png_s": 2.44788,
+        "through_decode_s": 2.37914,
+        "tokenize_ms": 0.05221,
+        "load_ms": 0,
+        "encode_ms": 0.00085,
+        "denoise_ms": 2274.33,
+        "decode_ms": 100.403,
+        "png_write_ms": 68.7462,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "bd4e459b4408f7779597d617d2dd25465c8b242540db3a936e263b3d85ecb61c",
+        "rgb_sha256": "a3517136f85ece324c4f9b06a6a33df1fe1b92628a77756246cb512a065ffa02",
+        "png": "1-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76254,
+        "through_png_s": 2.45046,
+        "through_decode_s": 2.38442,
+        "tokenize_ms": 0.03677,
+        "load_ms": 0,
+        "encode_ms": 0.00083,
+        "denoise_ms": 2280.19,
+        "decode_ms": 99.8382,
+        "png_write_ms": 66.0469,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "9808604b51bf3a712220d68414642a8e280ef4016f896cb4feef64231c253c30",
+        "rgb_sha256": "1f0fa13c9d82704ffed48e3d86811e6ec4f25fbacbf94ca72e73f4f1390da20c",
+        "png": "2-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76255,
+        "through_png_s": 2.4565,
+        "through_decode_s": 2.37914,
+        "tokenize_ms": 0.03386,
+        "load_ms": 0,
+        "encode_ms": 0.00096,
+        "denoise_ms": 2274.92,
+        "decode_ms": 99.8129,
+        "png_write_ms": 77.363,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "2c1ea3e46a0f0ee7a101ddaa6a2c95cf5c43178d6684c6c465ba00a332f683c0",
+        "rgb_sha256": "ad130efa9930a8540d7b3e1d7ce4db629827bdb20d9cef7672f1c9c766d90c32",
+        "png": "3-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76256,
+        "through_png_s": 2.43706,
+        "through_decode_s": 2.37945,
+        "tokenize_ms": 0.03327,
+        "load_ms": 0,
+        "encode_ms": 0.00093,
+        "denoise_ms": 2275.55,
+        "decode_ms": 99.5342,
+        "png_write_ms": 57.6048,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "615e19e1c0f6160a9f9b50fc097be4a6bdb102a101d136ca5077e3463b8310ee",
+        "rgb_sha256": "463631c835fc251fd6198dccbf9320f515d0fa423c1b903b042933a2cdb7efb2",
+        "png": "4-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76257,
+        "through_png_s": 2.43591,
+        "through_decode_s": 2.37448,
+        "tokenize_ms": 0.03312,
+        "load_ms": 0,
+        "encode_ms": 0.00085,
+        "denoise_ms": 2270.38,
+        "decode_ms": 99.7393,
+        "png_write_ms": 61.4235,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "ffb00debd25c96ee72f86440432e2b7b34414c372e4d86e46e6d725b7f5dfe57",
+        "rgb_sha256": "eaf5030d5079ec8a7947d57f02c4cf2f0038d3b5056f5935ed501d017c2f1cd9",
+        "png": "5-observatory.png"
+      }
+    ],
+    "binary_sha256": "3e3dcbe2cf520d71d40ee7fdc760cf59a706143b0a693299d73ad13bc33bb16b",
+    "stats": {
+      "n": 5,
+      "min": 2.43591,
+      "p25": 2.43706,
+      "median": 2.44788,
+      "p75": 2.45046,
+      "max": 2.4565,
+      "iqr": 0.0134000000000003
+    }
+  },
+  {
+    "run": "speed",
+    "model": "anima",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "6017c216373c5336e5f22ea7988a14a7f9fd03a0ba5de7d800af7dafd29932fc",
+    "job": {
+      "name": "observatory",
+      "model": "anima",
+      "prompt": "An old observatory in a meadow, blue hour, white wildflowers, gold stars. A fox sits on a low stone wall looking up at the telescope. Screen print, indigo and gold, ink texture, layered silhouettes.",
+      "width": 1152,
+      "height": 768,
+      "seed": 76253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen_3_06b_base.safetensors",
+        "size": 1192135096,
+        "res": 0
+      },
+      {
+        "file": "anima-turbo-v1.2b.safetensors",
+        "size": 4182230656,
+        "res": 0
+      },
+      {
+        "file": "qwen_image_vae.safetensors",
+        "size": 253806246,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "warmup": true,
+        "seed": 76252,
+        "through_png_s": 5.81866,
+        "through_decode_s": 5.75642,
+        "tokenize_ms": 13.4114,
+        "load_ms": 3597.15,
+        "encode_ms": 10.4169,
+        "denoise_ms": 1972.96,
+        "decode_ms": 97.406,
+        "png_write_ms": 62.2341,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "9aa6ac68c6673c5b0604b77bf86359c878a1735ccbc464d7a03abb0072c3666b",
+        "rgb_sha256": "9dd645e474cced0bbf68ebe02af099b4f2128bd87a9dfc9c73524d3e2006a111",
+        "png": "0-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76253,
+        "through_png_s": 2.16326,
+        "through_decode_s": 2.09347,
+        "tokenize_ms": 0.05372,
+        "load_ms": 0,
+        "encode_ms": 0.00075,
+        "denoise_ms": 1991.17,
+        "decode_ms": 97.9054,
+        "png_write_ms": 69.7872,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "bd4e459b4408f7779597d617d2dd25465c8b242540db3a936e263b3d85ecb61c",
+        "rgb_sha256": "769f5e8e63af97586fd79ddae90e5b5b1e70f5e117a47b2e67260ac6f256c533",
+        "png": "1-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76254,
+        "through_png_s": 2.15727,
+        "through_decode_s": 2.09082,
+        "tokenize_ms": 0.03731,
+        "load_ms": 0,
+        "encode_ms": 0.00116,
+        "denoise_ms": 1989.09,
+        "decode_ms": 97.3648,
+        "png_write_ms": 66.4491,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "9808604b51bf3a712220d68414642a8e280ef4016f896cb4feef64231c253c30",
+        "rgb_sha256": "4b44094499902b1be162a09a0c5e81f0019ff3f30f2b135c1cec25ead5458aaf",
+        "png": "2-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76255,
+        "through_png_s": 2.1709,
+        "through_decode_s": 2.09305,
+        "tokenize_ms": 0.03526,
+        "load_ms": 0,
+        "encode_ms": 0.00107,
+        "denoise_ms": 1990.94,
+        "decode_ms": 97.7435,
+        "png_write_ms": 77.8394,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "2c1ea3e46a0f0ee7a101ddaa6a2c95cf5c43178d6684c6c465ba00a332f683c0",
+        "rgb_sha256": "3a373e82614c8b1caaa08b425925429feff6da3fba278899a21bb2c8d6c8a2c1",
+        "png": "3-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76256,
+        "through_png_s": 2.15246,
+        "through_decode_s": 2.09465,
+        "tokenize_ms": 0.03484,
+        "load_ms": 0,
+        "encode_ms": 0.00067,
+        "denoise_ms": 1992.64,
+        "decode_ms": 97.6441,
+        "png_write_ms": 57.8065,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "615e19e1c0f6160a9f9b50fc097be4a6bdb102a101d136ca5077e3463b8310ee",
+        "rgb_sha256": "a055873db2208eb2821613ea99584d3ca45f3739324f7e0cab29ea1384454646",
+        "png": "4-observatory.png"
+      },
+      {
+        "warmup": false,
+        "seed": 76257,
+        "through_png_s": 2.15863,
+        "through_decode_s": 2.09724,
+        "tokenize_ms": 0.0344,
+        "load_ms": 0,
+        "encode_ms": 0.00099,
+        "denoise_ms": 1995.04,
+        "decode_ms": 97.8328,
+        "png_write_ms": 61.3946,
+        "peak_device_bytes": 10187037830,
+        "noise_sha256": "ffb00debd25c96ee72f86440432e2b7b34414c372e4d86e46e6d725b7f5dfe57",
+        "rgb_sha256": "ccd356ba60aee195b1e6f6d65493f65ee3dfcf3faa11b47a52b903e49c043195",
+        "png": "5-observatory.png"
+      }
+    ],
+    "binary_sha256": "3e3dcbe2cf520d71d40ee7fdc760cf59a706143b0a693299d73ad13bc33bb16b",
+    "stats": {
+      "n": 5,
+      "min": 2.15246,
+      "p25": 2.15727,
+      "median": 2.15863,
+      "p75": 2.16326,
+      "max": 2.1709,
+      "iqr": 0.005990000000000162
+    }
+  },
+  {
+    "run": "deterministic",
+    "model": "anima",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "6017c216373c5336e5f22ea7988a14a7f9fd03a0ba5de7d800af7dafd29932fc",
+    "job": {
+      "name": "observatory",
+      "model": "anima",
+      "prompt": "An old observatory in a meadow, blue hour, white wildflowers, gold stars. A fox sits on a low stone wall looking up at the telescope. Screen print, indigo and gold, ink texture, layered silhouettes.",
+      "width": 1152,
+      "height": 768,
+      "seed": 76253,
+      "steps": 12,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen_3_06b_base.safetensors",
+        "size": 1192135096,
+        "res": 0
+      },
+      {
+        "file": "anima-turbo-v1.2b.safetensors",
+        "size": 4182230656,
+        "res": 0
+      },
+      {
+        "file": "qwen_image_vae.safetensors",
+        "size": 253806246,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "seed": 76252,
+        "warmup": true,
+        "through_png_s": 18.206,
+        "cached": [],
+        "png": "benchmark_00001_.png",
+        "sha256": "bab21a96f183a9f3925e820283269289e9ac1f42ff34ea229e0517efb23608f0"
+      },
+      {
+        "seed": 76253,
+        "warmup": false,
+        "through_png_s": 2.773,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00002_.png",
+        "sha256": "a8928d5634528f3717b2e42ac507beac2cf57b4d68bc0e9d3fc67a0fddc21cb4"
+      },
+      {
+        "seed": 76254,
+        "warmup": false,
+        "through_png_s": 2.819,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00003_.png",
+        "sha256": "a86436764703c99e02b52e610f21001a49b679e04fd573c1d9bf04bfe6b8489c"
+      },
+      {
+        "seed": 76255,
+        "warmup": false,
+        "through_png_s": 2.807,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00004_.png",
+        "sha256": "95a7f6e29e83aa650c6bbe4226687d285e088d155df8172587635b1424c17beb"
+      },
+      {
+        "seed": 76256,
+        "warmup": false,
+        "through_png_s": 2.774,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00005_.png",
+        "sha256": "88671b61953b87a553f8625e5529f7f5811382ac441ba1b80f2d5730395ab120"
+      },
+      {
+        "seed": 76257,
+        "warmup": false,
+        "through_png_s": 2.814,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00006_.png",
+        "sha256": "98550585dd23a631b9798501d5979db473c0982c43b45f09385e5d366b3107a7"
+      }
+    ],
+    "flags": [
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "18188",
+      "--disable-auto-launch",
+      "--disable-all-custom-nodes",
+      "--disable-metadata",
+      "--offline",
+      "--base-directory",
+      "$RUN",
+      "--extra-model-paths-config",
+      "$CONFIG",
+      "--deterministic"
+    ],
+    "comfy_commit": "35415aed11de69d5aee991790e29648e3dabfacd",
+    "graph_sha256": "b68ae7e1c2029232759492610de9aae78cbf0154eab002481f0a9195b5fe380c",
+    "device": [
+      "xpu:0 Intel(R) Arc(TM) Pro B70 Graphics"
+    ],
+    "torch": "2.15.0+xpu",
+    "stats": {
+      "n": 5,
+      "min": 2.773,
+      "p25": 2.774,
+      "median": 2.807,
+      "p75": 2.814,
+      "max": 2.819,
+      "iqr": 0.040000000000000036
+    }
+  },
+  {
+    "run": "default",
+    "model": "flux3",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "021489f54a72d5f0f9608bf909578f434262d4c0dad928434ddea0cc039ec87b",
+    "job": {
+      "name": "radio",
+      "model": "flux3",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 16,
+      "scheduler": "simple",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_4b_int8_convrot.safetensors",
+        "size": 4858559240,
+        "res": 0
+      },
+      {
+        "file": "flux3-image-klein-int8-convrot.safetensors",
+        "size": 5827874779,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "seed": 140702,
+        "warmup": true,
+        "through_png_s": 32.84,
+        "cached": [],
+        "png": "benchmark_00001_.png",
+        "sha256": "f6e0e5309a6307b2bb4a0020c546f83e22601a8792bd1e0c13c6e55bc967089d"
+      },
+      {
+        "seed": 140703,
+        "warmup": false,
+        "through_png_s": 13.47,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00002_.png",
+        "sha256": "a5b56c07b7b9be1fc0152c0dcbae8dad5e79df4a993a79b9d98d2ab8d1efb75b"
+      },
+      {
+        "seed": 140704,
+        "warmup": false,
+        "through_png_s": 13.57,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00003_.png",
+        "sha256": "63a162671c83662b1d32dc68035d48cc98efbb4a6247557c5ba7601011f390ce"
+      },
+      {
+        "seed": 140705,
+        "warmup": false,
+        "through_png_s": 13.602,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00004_.png",
+        "sha256": "662c8f96a129f767bab738d26626048ab6c2de161bc7c6b8e2fc413e7b43d59a"
+      },
+      {
+        "seed": 140706,
+        "warmup": false,
+        "through_png_s": 13.619,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00005_.png",
+        "sha256": "d5cc9fbed37c854cac6a16ca13bdd88e5c42c4fcd94cc48bfe1e4bda9409b7de"
+      },
+      {
+        "seed": 140707,
+        "warmup": false,
+        "through_png_s": 13.6,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00006_.png",
+        "sha256": "c8888d461c729f56b82b22dd8d8af06be8616504f290ee59779ef590ef34b14f"
+      }
+    ],
+    "flags": [
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "18188",
+      "--disable-auto-launch",
+      "--disable-all-custom-nodes",
+      "--disable-metadata",
+      "--offline",
+      "--base-directory",
+      "$RUN",
+      "--extra-model-paths-config",
+      "$CONFIG"
+    ],
+    "comfy_commit": "35415aed11de69d5aee991790e29648e3dabfacd",
+    "graph_sha256": "142a135c0550cdc28c68ab7d50d48318c0c0be35ead8271ff63004ba0ec23c61",
+    "device": [
+      "xpu:0 Intel(R) Arc(TM) Pro B70 Graphics"
+    ],
+    "torch": "2.15.0+xpu",
+    "stats": {
+      "n": 5,
+      "min": 13.47,
+      "p25": 13.57,
+      "median": 13.6,
+      "p75": 13.602,
+      "max": 13.619,
+      "iqr": 0.03200000000000003
+    }
+  },
+  {
+    "run": "quality",
+    "model": "flux3",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "021489f54a72d5f0f9608bf909578f434262d4c0dad928434ddea0cc039ec87b",
+    "job": {
+      "name": "radio",
+      "model": "flux3",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 16,
+      "scheduler": "simple",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_4b_int8_convrot.safetensors",
+        "size": 4858559240,
+        "res": 0
+      },
+      {
+        "file": "flux3-image-klein-int8-convrot.safetensors",
+        "size": 5827874779,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "warmup": true,
+        "seed": 140702,
+        "through_png_s": 11.6822,
+        "through_decode_s": 11.5947,
+        "tokenize_ms": 0.162721,
+        "load_ms": 4589.87,
+        "encode_ms": 237.666,
+        "denoise_ms": 6493.42,
+        "decode_ms": 201.843,
+        "png_write_ms": 87.5336,
+        "peak_device_bytes": 28125523526,
+        "noise_sha256": "3ec97568ff3d26459bbe24e50d2c991ec6085887ffdf378c40895c3b13008543",
+        "rgb_sha256": "bb93b513cc16786841434cc56e41ff21d18753174f9faaee7bd5c65fed49d732",
+        "png": "0-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140703,
+        "through_png_s": 6.78823,
+        "through_decode_s": 6.71071,
+        "tokenize_ms": 0.10525,
+        "load_ms": 0,
+        "encode_ms": 3.22197,
+        "denoise_ms": 6541.83,
+        "decode_ms": 156.608,
+        "png_write_ms": 77.5201,
+        "peak_device_bytes": 28125523526,
+        "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+        "rgb_sha256": "9879becc5ed58ff0c04bab123f1408292abcad0afc660166dbf32431593aaffa",
+        "png": "1-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140704,
+        "through_png_s": 6.78852,
+        "through_decode_s": 6.70217,
+        "tokenize_ms": 0.07816,
+        "load_ms": 0,
+        "encode_ms": 3.24361,
+        "denoise_ms": 6533.74,
+        "decode_ms": 156.223,
+        "png_write_ms": 86.344,
+        "peak_device_bytes": 28125523526,
+        "noise_sha256": "634c3c7db39925a203561f0e6c577d749af7645ffa53d6bb34df67ed71ca516f",
+        "rgb_sha256": "e3be024e007fc020dbdbe84ed1482c0c93b6a8bb8ca2ebb054fed2af8f62815c",
+        "png": "2-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140705,
+        "through_png_s": 6.81015,
+        "through_decode_s": 6.72413,
+        "tokenize_ms": 0.09663,
+        "load_ms": 0,
+        "encode_ms": 3.27205,
+        "denoise_ms": 6554.99,
+        "decode_ms": 156.866,
+        "png_write_ms": 86.0238,
+        "peak_device_bytes": 28125523526,
+        "noise_sha256": "8bc0268a34c8cf86df1f9fb4fbd24fb69357b8d0e4f719736081d9bf28a41617",
+        "rgb_sha256": "75375b8b6f4e58365ad626ece22dc1a13766438e2f191053ba74964158854d6d",
+        "png": "3-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140706,
+        "through_png_s": 6.82335,
+        "through_decode_s": 6.73761,
+        "tokenize_ms": 0.08743,
+        "load_ms": 0,
+        "encode_ms": 3.22603,
+        "denoise_ms": 6568.1,
+        "decode_ms": 157.304,
+        "png_write_ms": 85.7444,
+        "peak_device_bytes": 28125523526,
+        "noise_sha256": "1b485f183fe38b86d226a39ddb270390e7603aac086b7dfb6135fec4b0a10962",
+        "rgb_sha256": "51fa458e940ede6ce421e40a263e9d7c59f56cddd9b9abfd2a65c2e6342aeed7",
+        "png": "4-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140707,
+        "through_png_s": 6.79152,
+        "through_decode_s": 6.70786,
+        "tokenize_ms": 0.07895,
+        "load_ms": 0,
+        "encode_ms": 3.27731,
+        "denoise_ms": 6538.43,
+        "decode_ms": 157.18,
+        "png_write_ms": 83.6628,
+        "peak_device_bytes": 28125523526,
+        "noise_sha256": "1075ea217442d982167f7dabdee760849db731547a205f77f2814cafc7e17b00",
+        "rgb_sha256": "afeb85b634a1c17301e6ddb6f222266723fbd03976a3786a16bb02c87c67ff2b",
+        "png": "5-radio.png"
+      }
+    ],
+    "binary_sha256": "3e3dcbe2cf520d71d40ee7fdc760cf59a706143b0a693299d73ad13bc33bb16b",
+    "stats": {
+      "n": 5,
+      "min": 6.78823,
+      "p25": 6.78852,
+      "median": 6.79152,
+      "p75": 6.81015,
+      "max": 6.82335,
+      "iqr": 0.021630000000000038
+    }
+  },
+  {
+    "run": "speed",
+    "model": "flux3",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "021489f54a72d5f0f9608bf909578f434262d4c0dad928434ddea0cc039ec87b",
+    "job": {
+      "name": "radio",
+      "model": "flux3",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 16,
+      "scheduler": "simple",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_4b_int8_convrot.safetensors",
+        "size": 4858559240,
+        "res": 0
+      },
+      {
+        "file": "flux3-image-klein-int8-convrot.safetensors",
+        "size": 5827874779,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "warmup": true,
+        "seed": 140702,
+        "through_png_s": 9.43011,
+        "through_decode_s": 9.34342,
+        "tokenize_ms": 0.157459,
+        "load_ms": 4649.49,
+        "encode_ms": 143.364,
+        "denoise_ms": 4278.69,
+        "decode_ms": 202.259,
+        "png_write_ms": 86.6882,
+        "peak_device_bytes": 22855949894,
+        "noise_sha256": "3ec97568ff3d26459bbe24e50d2c991ec6085887ffdf378c40895c3b13008543",
+        "rgb_sha256": "2277a9fb1132dc2a330624c4271f6e17ccf0a1ef3de654dd3c79e09dcbdb8d9e",
+        "png": "0-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140703,
+        "through_png_s": 4.58097,
+        "through_decode_s": 4.50342,
+        "tokenize_ms": 0.103699,
+        "load_ms": 0,
+        "encode_ms": 3.2515,
+        "denoise_ms": 4334.79,
+        "decode_ms": 156.335,
+        "png_write_ms": 77.5473,
+        "peak_device_bytes": 22855949894,
+        "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+        "rgb_sha256": "574db9f525a5179d1ae80d8111ad54809e643635712d2ef8924b2ab3d56dd274",
+        "png": "1-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140704,
+        "through_png_s": 4.61961,
+        "through_decode_s": 4.53334,
+        "tokenize_ms": 0.077609,
+        "load_ms": 0,
+        "encode_ms": 3.29419,
+        "denoise_ms": 4364.07,
+        "decode_ms": 157.014,
+        "png_write_ms": 86.2704,
+        "peak_device_bytes": 22855949894,
+        "noise_sha256": "634c3c7db39925a203561f0e6c577d749af7645ffa53d6bb34df67ed71ca516f",
+        "rgb_sha256": "2be04ec50bf53611ae5ede3104bd364dec44a80edf9431315757b08b6a6db2db",
+        "png": "2-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140705,
+        "through_png_s": 4.59791,
+        "through_decode_s": 4.51201,
+        "tokenize_ms": 0.07052,
+        "load_ms": 0,
+        "encode_ms": 3.26284,
+        "denoise_ms": 4343.24,
+        "decode_ms": 156.54,
+        "png_write_ms": 85.9051,
+        "peak_device_bytes": 22855949894,
+        "noise_sha256": "8bc0268a34c8cf86df1f9fb4fbd24fb69357b8d0e4f719736081d9bf28a41617",
+        "rgb_sha256": "2b573bacf8c7a67d4070139f1ade0ffb940edeb23c320be3c8c46ad3fb74f0c8",
+        "png": "3-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140706,
+        "through_png_s": 4.60255,
+        "through_decode_s": 4.5166,
+        "tokenize_ms": 0.073979,
+        "load_ms": 0,
+        "encode_ms": 3.22925,
+        "denoise_ms": 4347.74,
+        "decode_ms": 156.672,
+        "png_write_ms": 85.947,
+        "peak_device_bytes": 22855949894,
+        "noise_sha256": "1b485f183fe38b86d226a39ddb270390e7603aac086b7dfb6135fec4b0a10962",
+        "rgb_sha256": "e11769583556c4ecba084ec8218b0eafb99d6195df7a1a4ca08763e7a18b54b7",
+        "png": "4-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140707,
+        "through_png_s": 4.6096,
+        "through_decode_s": 4.52634,
+        "tokenize_ms": 0.087799,
+        "load_ms": 0,
+        "encode_ms": 3.28046,
+        "denoise_ms": 4357.28,
+        "decode_ms": 156.819,
+        "png_write_ms": 83.2588,
+        "peak_device_bytes": 22855949894,
+        "noise_sha256": "1075ea217442d982167f7dabdee760849db731547a205f77f2814cafc7e17b00",
+        "rgb_sha256": "3cd9bb3cf035232453eb29a50ebfd8d3b741920882f0250208dce52a0786e818",
+        "png": "5-radio.png"
+      }
+    ],
+    "binary_sha256": "3e3dcbe2cf520d71d40ee7fdc760cf59a706143b0a693299d73ad13bc33bb16b",
+    "stats": {
+      "n": 5,
+      "min": 4.58097,
+      "p25": 4.59791,
+      "median": 4.60255,
+      "p75": 4.6096,
+      "max": 4.61961,
+      "iqr": 0.011690000000000644
+    }
+  },
+  {
+    "run": "deterministic",
+    "model": "flux3",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "021489f54a72d5f0f9608bf909578f434262d4c0dad928434ddea0cc039ec87b",
+    "job": {
+      "name": "radio",
+      "model": "flux3",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 16,
+      "scheduler": "simple",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_4b_int8_convrot.safetensors",
+        "size": 4858559240,
+        "res": 0
+      },
+      {
+        "file": "flux3-image-klein-int8-convrot.safetensors",
+        "size": 5827874779,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "seed": 140702,
+        "warmup": true,
+        "through_png_s": 31.949,
+        "cached": [],
+        "png": "benchmark_00001_.png",
+        "sha256": "bf9a8aa7b02bc9a8f6525cf903d02f504c0aea640efde7238b4ff7adb1f8b941"
+      },
+      {
+        "seed": 140703,
+        "warmup": false,
+        "through_png_s": 14.036,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00002_.png",
+        "sha256": "cf1342a62ee2db0b0232f11d7cdc8d7895cc4b60ca85a458b86e5e5ae348bb0d"
+      },
+      {
+        "seed": 140704,
+        "warmup": false,
+        "through_png_s": 14.095,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00003_.png",
+        "sha256": "e8299d022ca05b4c597260cd28c54ee5a34be4398f29222e8cd6730d6ae92f4a"
+      },
+      {
+        "seed": 140705,
+        "warmup": false,
+        "through_png_s": 14.123,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00004_.png",
+        "sha256": "72e1b821a7237876fe9558a26ad8a5e59e7b1c316058ac55b4e5493de4b3d9fc"
+      },
+      {
+        "seed": 140706,
+        "warmup": false,
+        "through_png_s": 14.093,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00005_.png",
+        "sha256": "c4d94ba046ca7dc79d68baa3cbd0b91ad23f9bb63aed23b8a0fc8e0dde21ca49"
+      },
+      {
+        "seed": 140707,
+        "warmup": false,
+        "through_png_s": 14.15,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00006_.png",
+        "sha256": "7f60c23bb6c106b52e08d49325c3a48ee07e60e55b734cc9b805160925a96879"
+      }
+    ],
+    "flags": [
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "18188",
+      "--disable-auto-launch",
+      "--disable-all-custom-nodes",
+      "--disable-metadata",
+      "--offline",
+      "--base-directory",
+      "$RUN",
+      "--extra-model-paths-config",
+      "$CONFIG",
+      "--deterministic"
+    ],
+    "comfy_commit": "35415aed11de69d5aee991790e29648e3dabfacd",
+    "graph_sha256": "142a135c0550cdc28c68ab7d50d48318c0c0be35ead8271ff63004ba0ec23c61",
+    "device": [
+      "xpu:0 Intel(R) Arc(TM) Pro B70 Graphics"
+    ],
+    "torch": "2.15.0+xpu",
+    "stats": {
+      "n": 5,
+      "min": 14.036,
+      "p25": 14.093,
+      "median": 14.095,
+      "p75": 14.123,
+      "max": 14.15,
+      "iqr": 0.02999999999999936
+    }
+  },
+  {
+    "run": "default",
+    "model": "ideogram",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+    "job": {
+      "name": "radio",
+      "model": "ideogram",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_8b_int8_convrot.safetensors",
+        "size": 9350798360,
+        "res": 0
+      },
+      {
+        "file": "ideogram_4.6_int8_convrot.safetensors",
+        "size": 9588217306,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "seed": 140702,
+        "warmup": true,
+        "through_png_s": 47.686,
+        "cached": [],
+        "png": "benchmark_00001_.png",
+        "sha256": "5b388d6cd8e60d99b3872d735aa3d4bdf5acc55d6dd8752068fc31272518262e"
+      },
+      {
+        "seed": 140703,
+        "warmup": false,
+        "through_png_s": 19.698,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00002_.png",
+        "sha256": "5a82eec3ceb8718f27acedb166f9deaa60a5cf86578e1ada5a5de33ff86ba409"
+      },
+      {
+        "seed": 140704,
+        "warmup": false,
+        "through_png_s": 19.821,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00003_.png",
+        "sha256": "1318950c5b67a302088079c4433c5433a986fe3f8503202b3cb15035abb9b6b0"
+      },
+      {
+        "seed": 140705,
+        "warmup": false,
+        "through_png_s": 19.891,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00004_.png",
+        "sha256": "03ae2033a040ed3d867ad897accbe653e8cd5b0b637b6a77c41b2d07bc1ea82e"
+      },
+      {
+        "seed": 140706,
+        "warmup": false,
+        "through_png_s": 19.889,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00005_.png",
+        "sha256": "76e3aa38cd48f460663d803e9d391a4ebc1bb30051dd57a557e860da6270c22f"
+      },
+      {
+        "seed": 140707,
+        "warmup": false,
+        "through_png_s": 19.852,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00006_.png",
+        "sha256": "339fe510776060e3aa5755f28f32815b4230297025e945c389d1be7361861411"
+      }
+    ],
+    "flags": [
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "18188",
+      "--disable-auto-launch",
+      "--disable-all-custom-nodes",
+      "--disable-metadata",
+      "--offline",
+      "--base-directory",
+      "$RUN",
+      "--extra-model-paths-config",
+      "$CONFIG"
+    ],
+    "comfy_commit": "35415aed11de69d5aee991790e29648e3dabfacd",
+    "graph_sha256": "a72adab5148363b5c892505e493b6efb2cc459ce2aeea6293257eaadf4464b49",
+    "device": [
+      "xpu:0 Intel(R) Arc(TM) Pro B70 Graphics"
+    ],
+    "torch": "2.15.0+xpu",
+    "stats": {
+      "n": 5,
+      "min": 19.698,
+      "p25": 19.821,
+      "median": 19.852,
+      "p75": 19.889,
+      "max": 19.891,
+      "iqr": 0.06799999999999784
+    }
+  },
+  {
+    "run": "quality",
+    "model": "ideogram",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+    "job": {
+      "name": "radio",
+      "model": "ideogram",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_8b_int8_convrot.safetensors",
+        "size": 9350798360,
+        "res": 0
+      },
+      {
+        "file": "ideogram_4.6_int8_convrot.safetensors",
+        "size": 9588217306,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "warmup": true,
+        "seed": 140702,
+        "through_png_s": 17.88150273,
+        "through_decode_s": 17.79145878,
+        "tokenize_ms": 0.155299,
+        "load_ms": 6543.334989,
+        "encode_ms": 932.111466,
+        "denoise_ms": 9884.799684,
+        "decode_ms": 366.677288,
+        "png_write_ms": 90.043743,
+        "peak_device_bytes": 26178576454,
+        "noise_sha256": "3ec97568ff3d26459bbe24e50d2c991ec6085887ffdf378c40895c3b13008543",
+        "rgb_sha256": "de4b9fdefcf2563c87440097d835f7f780c2999a23d44f6b25ced82733b1eb44",
+        "png": "0-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140703,
+        "through_png_s": 10.15852927,
+        "through_decode_s": 10.0761652,
+        "tokenize_ms": 0.109149,
+        "load_ms": 0.00014,
+        "encode_ms": 0.00638,
+        "denoise_ms": 9908.454347,
+        "decode_ms": 159.053067,
+        "png_write_ms": 82.363786,
+        "peak_device_bytes": 26178576454,
+        "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+        "rgb_sha256": "4f5eec6f1c6dc04c914f8e6e591753bf788f0f4811c3ab607c013aedfc2125d4",
+        "png": "1-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140704,
+        "through_png_s": 10.29175363,
+        "through_decode_s": 10.1942798,
+        "tokenize_ms": 0.079269,
+        "load_ms": 0.0002,
+        "encode_ms": 0.00778,
+        "denoise_ms": 10025.80116,
+        "decode_ms": 159.840022,
+        "png_write_ms": 97.473421,
+        "peak_device_bytes": 26178576454,
+        "noise_sha256": "634c3c7db39925a203561f0e6c577d749af7645ffa53d6bb34df67ed71ca516f",
+        "rgb_sha256": "eab5167085f194f9d29d989614e3ee66c4c834acedbe9c5bb288aab0b5696486",
+        "png": "2-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140705,
+        "through_png_s": 10.28345832,
+        "through_decode_s": 10.1857909,
+        "tokenize_ms": 0.071539,
+        "load_ms": 0.00018,
+        "encode_ms": 0.00682,
+        "denoise_ms": 10017.03561,
+        "decode_ms": 160.136841,
+        "png_write_ms": 97.667193,
+        "peak_device_bytes": 26178576454,
+        "noise_sha256": "8bc0268a34c8cf86df1f9fb4fbd24fb69357b8d0e4f719736081d9bf28a41617",
+        "rgb_sha256": "86047c1e17b0c2856af86c8b257391795c1b1ba23347cfba9869c4534ce6a5ed",
+        "png": "3-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140706,
+        "through_png_s": 10.34417352,
+        "through_decode_s": 10.24808736,
+        "tokenize_ms": 0.07503,
+        "load_ms": 0.0002,
+        "encode_ms": 0.00646,
+        "denoise_ms": 10078.99352,
+        "decode_ms": 160.469992,
+        "png_write_ms": 96.085888,
+        "peak_device_bytes": 26178576454,
+        "noise_sha256": "1b485f183fe38b86d226a39ddb270390e7603aac086b7dfb6135fec4b0a10962",
+        "rgb_sha256": "3d04560f56219367dbfcdc8fbc20d944b47a895dcec0dd5de7b90c9b004f8cc9",
+        "png": "4-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140707,
+        "through_png_s": 10.3456564,
+        "through_decode_s": 10.25275842,
+        "tokenize_ms": 0.070459,
+        "load_ms": 0.00018,
+        "encode_ms": 0.00749,
+        "denoise_ms": 10083.93154,
+        "decode_ms": 160.200944,
+        "png_write_ms": 92.897744,
+        "peak_device_bytes": 26178576454,
+        "noise_sha256": "1075ea217442d982167f7dabdee760849db731547a205f77f2814cafc7e17b00",
+        "rgb_sha256": "d6dc96cbd0467f87a752d32f9589afc280c37e3d0816f0cea2c6180ce2cba5cc",
+        "png": "5-radio.png"
+      }
+    ],
+    "binary_sha256": "3e3dcbe2cf520d71d40ee7fdc760cf59a706143b0a693299d73ad13bc33bb16b",
+    "stats": {
+      "n": 5,
+      "min": 10.15852927,
+      "p25": 10.28345832,
+      "median": 10.29175363,
+      "p75": 10.34417352,
+      "max": 10.3456564,
+      "iqr": 0.060715200000000635
+    }
+  },
+  {
+    "run": "speed",
+    "model": "ideogram",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+    "job": {
+      "name": "radio",
+      "model": "ideogram",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_8b_int8_convrot.safetensors",
+        "size": 9350798360,
+        "res": 0
+      },
+      {
+        "file": "ideogram_4.6_int8_convrot.safetensors",
+        "size": 9588217306,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "warmup": true,
+        "seed": 140702,
+        "through_png_s": 13.77152298,
+        "through_decode_s": 13.68123465,
+        "tokenize_ms": 0.162169,
+        "load_ms": 6499.276569,
+        "encode_ms": 733.05159,
+        "denoise_ms": 6016.322639,
+        "decode_ms": 367.518268,
+        "png_write_ms": 90.288121,
+        "peak_device_bytes": 17589372486,
+        "noise_sha256": "3ec97568ff3d26459bbe24e50d2c991ec6085887ffdf378c40895c3b13008543",
+        "rgb_sha256": "d808c70d87c74dbe29d93f7b412201db7befe87711db6b99826e12e75a133633",
+        "png": "0-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140703,
+        "through_png_s": 6.31432576,
+        "through_decode_s": 6.23177135,
+        "tokenize_ms": 0.105569,
+        "load_ms": 0.00016,
+        "encode_ms": 0.00783,
+        "denoise_ms": 6065.951296,
+        "decode_ms": 157.154003,
+        "png_write_ms": 82.55413,
+        "peak_device_bytes": 17589372486,
+        "noise_sha256": "9a3ed596c9b129ad762e382c458970e391579bc32e0bc3b001d37ef29ed1c3c6",
+        "rgb_sha256": "e451878b7275a521ed1715123eae2818146f0498c57748d509faad9a56e092c1",
+        "png": "1-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140704,
+        "through_png_s": 6.379108594,
+        "through_decode_s": 6.281518869,
+        "tokenize_ms": 0.07675,
+        "load_ms": 0.00011,
+        "encode_ms": 0.00713,
+        "denoise_ms": 6115.422294,
+        "decode_ms": 157.477233,
+        "png_write_ms": 97.589515,
+        "peak_device_bytes": 17589372486,
+        "noise_sha256": "634c3c7db39925a203561f0e6c577d749af7645ffa53d6bb34df67ed71ca516f",
+        "rgb_sha256": "86e3833e798fc44de4c8abe7aed25587fbd973a864f68987610893912cba8c61",
+        "png": "2-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140705,
+        "through_png_s": 6.405851719,
+        "through_decode_s": 6.308334066,
+        "tokenize_ms": 0.066619,
+        "load_ms": 0.0002,
+        "encode_ms": 0.00716,
+        "denoise_ms": 6141.900503,
+        "decode_ms": 157.811412,
+        "png_write_ms": 97.517413,
+        "peak_device_bytes": 17589372486,
+        "noise_sha256": "8bc0268a34c8cf86df1f9fb4fbd24fb69357b8d0e4f719736081d9bf28a41617",
+        "rgb_sha256": "cc842d29fc0966d1f05d558006a9cb6eb11eb68760b45f6d83e0fd866b967b58",
+        "png": "3-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140706,
+        "through_png_s": 6.423661162,
+        "through_decode_s": 6.327301145,
+        "tokenize_ms": 0.07127,
+        "load_ms": 0.0002,
+        "encode_ms": 0.00645,
+        "denoise_ms": 6160.530161,
+        "decode_ms": 158.15483,
+        "png_write_ms": 96.359537,
+        "peak_device_bytes": 17589372486,
+        "noise_sha256": "1b485f183fe38b86d226a39ddb270390e7603aac086b7dfb6135fec4b0a10962",
+        "rgb_sha256": "19754ce5f93e1f41d14189628bb082a4e7fd7ff5522322489385bb7f3e22ae65",
+        "png": "4-radio.png"
+      },
+      {
+        "warmup": false,
+        "seed": 140707,
+        "through_png_s": 6.406688861,
+        "through_decode_s": 6.313560066,
+        "tokenize_ms": 0.087499,
+        "load_ms": 0.00076,
+        "encode_ms": 0.00735,
+        "denoise_ms": 6147.019758,
+        "decode_ms": 157.904975,
+        "png_write_ms": 93.128585,
+        "peak_device_bytes": 17589372486,
+        "noise_sha256": "1075ea217442d982167f7dabdee760849db731547a205f77f2814cafc7e17b00",
+        "rgb_sha256": "d137b9ce662b9925a57321cf7da230226fd5062a0a9c8ae2e83049b19cb26ea7",
+        "png": "5-radio.png"
+      }
+    ],
+    "binary_sha256": "3e3dcbe2cf520d71d40ee7fdc760cf59a706143b0a693299d73ad13bc33bb16b",
+    "stats": {
+      "n": 5,
+      "min": 6.31432576,
+      "p25": 6.379108594,
+      "median": 6.405851719,
+      "p75": 6.406688861,
+      "max": 6.423661162,
+      "iqr": 0.02758026700000027
+    }
+  },
+  {
+    "run": "deterministic",
+    "model": "ideogram",
+    "date": "2026-12-16",
+    "commit": "cd5e8d69fc96dd6809c5bc2d97e20e22c9b4baa7",
+    "harness_sha256": "d71aa7c846803863b4f2684fa01f0985fff684a7dc39621c119857706bebc54c",
+    "manifest_sha256": "cd1c0a7a90e1b70fc7919b97487732255e4086020098ec0e2fdcacb907af4432",
+    "job": {
+      "name": "radio",
+      "model": "ideogram",
+      "prompt": "A meticulously art-directed 3D product rendering of a single compact retro-futuristic portable radio on a powder blue seamless studio sweep. The radio is a low rounded rectangular block of persimmon orange matte enamel. The left two-thirds of the face is filled by a large circular perforated speaker grille with perfectly concentric rings of tiny holes. On the right a curved smoked-glass frequency display glows warm amber and reads exactly “FM 87.5” in cream monospaced digits. Beneath the display are two silver knurled aluminum knobs. A short telescopic chrome antenna tilts to the right, and a braided cream wrist strap coils loosely on the tabletop. A small teal ceramic sphere sits to the left of the radio. Three-quarter view from slightly above, product centered with generous breathing room. Physically based materials, fine enamel microtexture, broad softbox highlights, delicate natural contact shadows, subtle reflections, clean industrial design, no logos.",
+      "seed": 140703,
+      "width": 1152,
+      "height": 768,
+      "steps": 12,
+      "scheduler": "ideogram4",
+      "sampler": "euler",
+      "cfg": 1
+    },
+    "page_cache": "cold",
+    "files": [
+      {
+        "file": "qwen3vl_8b_int8_convrot.safetensors",
+        "size": 9350798360,
+        "res": 0
+      },
+      {
+        "file": "ideogram_4.6_int8_convrot.safetensors",
+        "size": 9588217306,
+        "res": 0
+      },
+      {
+        "file": "flux2-vae.safetensors",
+        "size": 336211292,
+        "res": 0
+      }
+    ],
+    "samples": [
+      {
+        "seed": 140702,
+        "warmup": true,
+        "through_png_s": 48.513,
+        "cached": [],
+        "png": "benchmark_00001_.png",
+        "sha256": "9186d4279aae0bae0b3fbccc60b9ceb36a0c2fbe72f9835495d903301db88526"
+      },
+      {
+        "seed": 140703,
+        "warmup": false,
+        "through_png_s": 20.379,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00002_.png",
+        "sha256": "4eaa40c6828ba96bf3d6f6efcfe0bc5f732ad2cefac6c87b28c459b7dfd6f356"
+      },
+      {
+        "seed": 140704,
+        "warmup": false,
+        "through_png_s": 20.474,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00003_.png",
+        "sha256": "a7e5bcddf536f7cb4d06c8015913823c6e5f7ecd521dd3d10d5efac727d1bf00"
+      },
+      {
+        "seed": 140705,
+        "warmup": false,
+        "through_png_s": 20.491,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00004_.png",
+        "sha256": "8d4a167efb24c62bd9bca2a11c1c2a489de6a7a7ec43b2da81952ddaae6b655a"
+      },
+      {
+        "seed": 140706,
+        "warmup": false,
+        "through_png_s": 20.528,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00005_.png",
+        "sha256": "1faacbf251a5af5193b92a48f9e2fa1c86106b35ab924325eb80901c779498d1"
+      },
+      {
+        "seed": 140707,
+        "warmup": false,
+        "through_png_s": 20.491,
+        "cached": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "7",
+          "8",
+          "10"
+        ],
+        "png": "benchmark_00006_.png",
+        "sha256": "c0d08b62af5f4e43665838fc8bda823dc1e52c4c6fddbc8c5df3371267485f9d"
+      }
+    ],
+    "flags": [
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "18188",
+      "--disable-auto-launch",
+      "--disable-all-custom-nodes",
+      "--disable-metadata",
+      "--offline",
+      "--base-directory",
+      "$RUN",
+      "--extra-model-paths-config",
+      "$CONFIG",
+      "--deterministic"
+    ],
+    "comfy_commit": "35415aed11de69d5aee991790e29648e3dabfacd",
+    "graph_sha256": "a72adab5148363b5c892505e493b6efb2cc459ce2aeea6293257eaadf4464b49",
+    "device": [
+      "xpu:0 Intel(R) Arc(TM) Pro B70 Graphics"
+    ],
+    "torch": "2.15.0+xpu",
+    "stats": {
+      "n": 5,
+      "min": 20.379,
+      "p25": 20.474,
+      "median": 20.491,
+      "p75": 20.491,
+      "max": 20.528,
+      "iqr": 0.01699999999999946
+    }
+  }
+]

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="510" viewBox="0 0 960 510">
+<rect width="100%" height="100%" fill="#f7f9fc"/>
+<g font-family="sans-serif" fill="#192e45">
+<text x="26" y="34" font-weight="bold" font-size="21">Arc Pro B70 · warm seconds to PNG</text>
+<text x="26" y="60" font-size="14">Median and interquartile range · 5 measured images per bar · lower is faster</text>
+<text x="26" y="100" font-size="15">anima · ComfyUI</text>
+<rect x="202" y="85" width="65.82977225881052" height="20" fill="#59758e"/>
+<path d="M266.93187873912825 89v12m0 -6H268.1842039113167m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="100" font-size="14">2.786 s [2.748, 2.801]</text>
+<text x="26" y="141" font-size="15">anima · quality</text>
+<rect x="202" y="126" width="57.840410235785036" height="20" fill="#6051bd"/>
+<path d="M259.58474687044395 130v12m0 -6H259.9013724800161m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="141" font-size="14">2.448 s [2.437, 2.450]</text>
+<text x="26" y="182" font-size="15">anima · speed</text>
+<rect x="202" y="167" width="51.00578653662461" height="20" fill="#137d69"/>
+<path d="M252.97365140013073 171v12m0 -6H253.11518777336485m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="182" font-size="14">2.159 s [2.157, 2.163]</text>
+<text x="26" y="235" font-size="15">flux3 · ComfyUI</text>
+<rect x="202" y="220" width="321.35136493891713" height="20" fill="#59758e"/>
+<path d="M522.6425016339049 224v12m0 -6H523.3986224925845m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="235" font-size="14">13.600 s [13.570, 13.602]</text>
+<text x="26" y="276" font-size="15">flux3 · quality</text>
+<rect x="202" y="261" width="160.47531044190842" height="20" fill="#6051bd"/>
+<path d="M362.4044241114072 265v12m0 -6H362.9155145543211m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="276" font-size="14">6.792 s [6.789, 6.810]</text>
+<text x="26" y="317" font-size="15">flux3 · speed</text>
+<rect x="202" y="302" width="108.75262681614801" height="20" fill="#137d69"/>
+<path d="M310.6429892916394 306v12m0 -6H310.9192096928259m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="317" font-size="14">4.603 s [4.598, 4.610]</text>
+<text x="26" y="370" font-size="15">ideogram · ComfyUI</text>
+<rect x="202" y="355" width="469.07847770348405" height="20" fill="#59758e"/>
+<path d="M670.345985621638 359v12m0 -6H671.9527424463325m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="370" font-size="14">19.852 s [19.821, 19.889]</text>
+<text x="26" y="411" font-size="15">ideogram · quality</text>
+<rect x="202" y="396" width="243.18154975114376" height="20" fill="#6051bd"/>
+<path d="M444.985541722387 400v12m0 -6H446.4201676336031m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="411" font-size="14">10.292 s [10.283, 10.344]</text>
+<text x="26" y="452" font-size="15">ideogram · speed</text>
+<rect x="202" y="437" width="151.3624406983058" height="20" fill="#137d69"/>
+<path d="M352.7305333658438 441v12m0 -6H353.38222133980196m0 -6v12" fill="none" stroke="#14202c" stroke-width="2"/>
+<text x="690" y="452" font-size="14">6.406 s [6.379, 6.407]</text>
+<text x="26" y="488" font-size="13">2026-12-16 · cd5e8d69fc96 · 1152 × 768 · ComfyUI default · PNG level 4</text></g></svg>
