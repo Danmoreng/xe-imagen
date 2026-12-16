@@ -21,7 +21,7 @@ struct GpuContext {
     SafetensorsStore::H2DStream stream{l0_};
     explicit GpuContext(const std::string& dir);
     ze_module_handle_t module(const std::string& stem);
-    ze_module_handle_t image;
+    ze_kernel_handle_t kernel(const std::string& name);
     ze_kernel_handle_t mm, wide, swiglu;
     ze_kernel_handle_t packed_gemm = nullptr, packed_tall = nullptr, packed_swiglu = nullptr;
     bool use_wide, packed, encoder_panels;

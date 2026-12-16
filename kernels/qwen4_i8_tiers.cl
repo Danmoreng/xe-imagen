@@ -13,6 +13,7 @@
 // 256 columns. Eight workgroup columns share an L2 swizzle panel.
 // Read each K64 activation tile once, prefetch one tile ahead and keep
 // the two K32 weight blocks in registers. K is a multiple of 64.
+#include "common_bf16.clh"
 #include "read_w8a8.clh"
 
 static inline __attribute__((always_inline)) void w8a8_project(
@@ -71,16 +72,6 @@ static inline __attribute__((always_inline)) void w8a8_project(
     // 32 rows x k64: elements 0..31 are the k32 step KB, elements 32..63 the step KB + 1 (one row per element).
     #define W8_LDX(KB, ROW) \
         xe_read_w8a8(Xi8, K, M, (int2)((KB) * 16, (ROW)))
-    #define W8_MM(XB, RB, B0, B1, C, D) { \
-        const short8 _a = as_short8(__builtin_shufflevector(XB, XB, 8 * (RB), 8 * (RB) + 1, 8 * (RB) + 2, \
-                                    8 * (RB) + 3, 8 * (RB) + 4, 8 * (RB) + 5, 8 * (RB) + 6, 8 * (RB) + 7)); \
-        C = intel_sub_group_i8_i8_matrix_mad_k32(_a, B0, C); \
-        D = intel_sub_group_i8_i8_matrix_mad_k32(_a, B1, D); }
-    // One k32 step of one 32-row chunk: 8-row blocks RB0..RB0+3 of XB (RB0 = 0: step KB, RB0 = 4: step KB + 1).
-    #define W8_GRP(XB, RB0, B0, B1, A0, A1, A2, A3, E0, E1, E2, E3) \
-        W8_MM(XB, (RB0) + 0, B0, B1, A0, E0); W8_MM(XB, (RB0) + 1, B0, B1, A1, E1); \
-        W8_MM(XB, (RB0) + 2, B0, B1, A2, E2); W8_MM(XB, (RB0) + 3, B0, B1, A3, E3);
-
     int8 ba0 = W8_LDB(wt0, 0), ba1 = W8_LDB(wt1, 0);
     for (int kb = 0; kb < kb_tot; kb += 2) {
         if (kb + 2 < kb_tot) {

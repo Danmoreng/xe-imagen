@@ -70,7 +70,7 @@ void anima_project_heads(IdeogramDevice& gpu, const std::string& dir) {
     rt.launch(rt.get_kernel(module,"an_positions"),max_rows,1,1,64,1,1,rope,32,10000.f);
     for (bool quantized : {false,true}) {
         if (quantized)
-            rt.launch(rt.get_kernel(gpu.image,"id46_qkv_pack16"),8,128,1,128,1,1,raw,packed,width);
+            rt.launch(gpu.kernel("id46_qkv_pack16"),8,128,1,128,1,1,raw,packed,width);
         else
             rt.launch(rt.get_kernel(module,"an_pack"),8,128,1,256,1,1,raw,packed,width,width);
         for (int n : {257,1024,1063}) {
@@ -136,7 +136,7 @@ void anima_attention(IdeogramDevice& gpu, const std::string& dir) {
         if (gpu.packed_gemm) {
             check_activation(gpu, gpu.h, rows * cols, [&](uint16_t* out, const uint16_t* lut) {
                 if (lut)
-                    rt.launch(rt.get_kernel(gpu.image, "id46_packed_gelu"), cols/512, (rows+127)/128, 1, 512, 1, 1,
+                    rt.launch(gpu.kernel("id46_packed_gelu"), cols/512, (rows+127)/128, 1, 512, 1, 1,
                               gpu.a, gpu.qkv, out, rows, cols, width, lut);
                 else
                     rt.launch(gpu.packed_gemm, cols/512, (rows+127)/128, 1, 512, 1, 1,
@@ -428,7 +428,7 @@ void flux_paired_mask(IdeogramDevice& gpu) {
     rt.h2d(gpu.h,packed.data(),packed.size()*4);
     rt.h2d(gpu.qkv,qkv.data(),qkv.size()*2);
     for (bool edit : {false,true}) {
-        auto k = rt.get_kernel(gpu.image,edit ? "flux3_attention_i8" : "flux3_attention_i8_dense");
+        auto k = gpu.kernel(edit ? "flux3_attention_i8" : "flux3_attention_i8_dense");
         rt.launch(k,1,1,1,512,1,1,gpu.qkv,gpu.a,n,gpu.h);
         rt.d2h(result.data(),gpu.a,result.size()*2);
         rt.sync();
@@ -443,7 +443,7 @@ void flux_paired_mask(IdeogramDevice& gpu) {
     }
 }
 
-void numeric_edges(IdeogramDevice& gpu, const std::string& dir) {
+void numeric_edges(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
     auto rejects = [](auto call) {
         try { call(); } catch (const std::invalid_argument&) { return; }
@@ -465,7 +465,7 @@ void numeric_edges(IdeogramDevice& gpu, const std::string& dir) {
         std::vector<uint16_t> result(bits.size());
         L0Runtime::DmaUnwindGuard drain(rt);
         rt.h2d(gpu.a,bits.data(),bits.size()*4);
-        rt.launch(rt.get_kernel(gpu.image,"id46_magic_cast"),bits.size()/256,1,1,256,1,1,gpu.a,gpu.h,0);
+        rt.launch(gpu.kernel("id46_magic_cast"),bits.size()/256,1,1,256,1,1,gpu.a,gpu.h,0);
         rt.d2h(result.data(),gpu.h,result.size()*2);
         rt.sync();
         for (size_t i=0; i<bits.size(); ++i)
@@ -473,7 +473,7 @@ void numeric_edges(IdeogramDevice& gpu, const std::string& dir) {
     }
 
     auto* out = reinterpret_cast<float*>(gpu.h);
-    const auto merge = rt.get_kernel(gpu.image,"id46_magic_merge");
+    const auto merge = gpu.kernel("id46_magic_merge");
     std::vector<float> partial(32*144), result(32*128, 1.f);
     for (int head=0; head<32; ++head) partial[head*144+128] = -INFINITY;
     L0Runtime::DmaUnwindGuard drain(rt);
@@ -484,7 +484,7 @@ void numeric_edges(IdeogramDevice& gpu, const std::string& dir) {
     require(std::ranges::all_of(result, [](float x) { return x==0.f; }), "Empty attention split");
     std::fill(result.begin(),result.end(),1.f);
     rt.h2d(out,result.data(),result.size()*4);
-    rt.launch(rt.get_kernel(gpu.image,"id46_euler"),16,1,1,256,1,1,out,gpu.a,0.f,0.f,int(result.size()));
+    rt.launch(gpu.kernel("id46_euler"),16,1,1,256,1,1,out,gpu.a,0.f,0.f,int(result.size()));
     rt.d2h(result.data(),out,result.size()*4);
     rt.sync();
     require(std::ranges::all_of(result, [](float x) { return x==1.f; }), "Zero sigma Euler");
@@ -513,8 +513,8 @@ void numeric_edges(IdeogramDevice& gpu, const std::string& dir) {
 // Dyadic values make the expected arithmetic exact without a CPU exp.
 void vae_normalization(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
-    auto spatial = rt.get_kernel(gpu.image,"id46_spatial");
-    auto norm = rt.get_kernel(gpu.image,"id46_group_norm8");
+    auto spatial = gpu.kernel("id46_spatial");
+    auto norm = gpu.kernel("id46_group_norm8");
     constexpr int n = 269;
     for (int channels : {128,256,512}) {
         std::vector<uint16_t> x(n*channels), y(n*channels+32,0xcafe), expected(y), gain(channels), bias(channels);
@@ -565,7 +565,7 @@ void vae_normalization(IdeogramDevice& gpu) {
         x.back() = f32_to_bf16_rn(4128.f);
         rt.h2d(gpu.a,x.data(),x.size()*2);
         rt.launch(spatial,channels/64,2,1,64,1,1,gpu.a,gpu.qkv,channels,n);
-        rt.launch(rt.get_kernel(gpu.image,"id46_statistics"),32,1,1,256,1,1,gpu.qkv,st,2,channels,n);
+        rt.launch(gpu.kernel("id46_statistics"),32,1,1,256,1,1,gpu.qkv,st,2,channels,n);
         rt.d2h(stats.data(),st,stats.size()*4);
         rt.sync();
         const double population = n * (channels/32);
@@ -580,8 +580,8 @@ void vae_normalization(IdeogramDevice& gpu) {
 // GEMM and separate bias. Include zero padding, odd tails and residuals.
 void vae_convolution(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
-    auto columns = rt.get_kernel(gpu.image,"id46_columns");
-    auto bias = rt.get_kernel(gpu.image,"id46_bias");
+    auto columns = gpu.kernel("id46_columns");
+    auto bias = gpu.kernel("id46_bias");
     std::mt19937 rng(1109);
     auto check = [&](const char* entry, int width, int height, int in, int out, int mode, bool add) {
         const int n = width*height, k = in*9;
@@ -605,7 +605,7 @@ void vae_convolution(IdeogramDevice& gpu) {
         rt.d2h(ref.data(),dst,ref.size()*2);
         rt.h2d(dst,y.data(),y.size()*2);
         int strip = out==3 ? 1024 : 256;
-        rt.launch(rt.get_kernel(gpu.image,entry),out==3 ? 1 : (out+127)/128,(width+strip-1)/strip,height,
+        rt.launch(gpu.kernel(entry),out==3 ? 1 : (out+127)/128,(width+strip-1)/strip,height,
                   256,1,1,gpu.a,weights,dst,offsets,add ? residual : nullptr,width,height,in,out);
         rt.d2h(y.data(),dst,y.size()*2);
         rt.sync();
@@ -628,8 +628,8 @@ void flux_reference(IdeogramDevice& gpu) {
     constexpr int rows = split + nr + nt, pitch = (rows + 15) & ~15;
     constexpr int live = split + nt, kv_bytes = nr * (3*d + 24*4);
     auto& rt = gpu.l0_;
-    auto pack = rt.get_kernel(gpu.image,"flux3_pack_cached");
-    auto attention = rt.get_kernel(gpu.image,"flux3_attention_i8");
+    auto pack = gpu.kernel("flux3_pack_cached");
+    auto attention = gpu.kernel("flux3_attention_i8");
     auto* cache = gpu.a;
     auto* gain = cache + kv_bytes/2 + 32;
     auto* rope = reinterpret_cast<float*>(gain+128);
@@ -699,13 +699,13 @@ void flux_update(IdeogramDevice& gpu) {
     for (bool update : {false,true}) {
         rt.h2d(gpu.h,x.data(),size*2);
         if (update)
-            rt.launch(rt.get_kernel(gpu.image,"flux3_add"),size/256,1,1,256,1,1,gpu.h,attn,mlp,mi,mt,17,mr,29);
-        rt.launch(rt.get_kernel(gpu.image,"flux3_norm"),n,1,1,256,1,1,gpu.h,mi,mt,gpu.a,17,mr,29);
-        projection::quantize_h256x3(rt, rt.get_kernel(gpu.image,"h256_quant3"), gpu.a, codes, scales, n, d);
+            rt.launch(gpu.kernel("flux3_add"),size/256,1,1,256,1,1,gpu.h,attn,mlp,mi,mt,17,mr,29);
+        rt.launch(gpu.kernel("flux3_norm"),n,1,1,256,1,1,gpu.h,mi,mt,gpu.a,17,mr,29);
+        projection::quantize_h256x3(rt, gpu.kernel("h256_quant3"), gpu.a, codes, scales, n, d);
         read(original);
         rt.h2d(gpu.h,x.data(),size*2);
         rt.h2d(gpu.h+size,guard.data(),guard.size()*2);
-        rt.launch(rt.get_kernel(gpu.image,"flux3_update_quant"),n,1,1,256,1,1,
+        rt.launch(gpu.kernel("flux3_update_quant"),n,1,1,256,1,1,
                   gpu.h,update ? attn : nullptr,update ? mlp : nullptr,mi,mt,codes,scales,17,mr,29);
         rt.d2h(after.data(),gpu.h+size,after.size()*2);
         read(fused);
@@ -716,7 +716,7 @@ void flux_update(IdeogramDevice& gpu) {
 
 void cache_probe(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
-    const auto kernel = rt.get_kernel(gpu.image,"id46_cache_probe");
+    const auto kernel = gpu.kernel("id46_cache_probe");
     // Exclude the prefix and exercise non-aligned patch counts. Exact
     // powers of two allow a bit-for-bit check of the reductions.
     constexpr int prefix = 3, patches = 517, rows = 256, panels = 1024;
@@ -750,7 +750,7 @@ void cache_probe(IdeogramDevice& gpu) {
 
 void middle_residual(IdeogramDevice& gpu) {
     auto& rt = gpu.l0_;
-    const auto kernel = rt.get_kernel(gpu.image,"id46_middle_residual");
+    const auto kernel = gpu.kernel("id46_middle_residual");
     constexpr int n = 17*hidden;
     std::vector<uint16_t> first(n), last(n), fresh(n), stored(n), preserved(n), result(n);
     for (int i = 0; i < n; ++i) {
@@ -784,9 +784,9 @@ void magic_decode(IdeogramDevice& gpu, std::mt19937& rng) {
     auto* h = reinterpret_cast<float*>(gpu.h);
     auto* t = reinterpret_cast<float*>(gpu.qkv);
     auto sample = [&]() { return (int(rng()%2049)-1024)*(1.0f/1024); };
-    const auto full = l0_.get_kernel(gpu.image,"id46_enc_attention");
-    const auto split = l0_.get_kernel(gpu.image,"id46_magic_split");
-    const auto merge = l0_.get_kernel(gpu.image,"id46_magic_merge");
+    const auto full = gpu.kernel("id46_enc_attention");
+    const auto split = gpu.kernel("id46_magic_split");
+    const auto merge = gpu.kernel("id46_magic_merge");
     for (int count : {65,127,128,513,2051}) {
         std::vector<float> q(4096), k(count*1024), v(k.size()), ref(4096), got(4096);
         for (auto& f : q) f = sample()*4;
@@ -806,9 +806,9 @@ void magic_decode(IdeogramDevice& gpu, std::mt19937& rng) {
         for (int i=0; i<4096; ++i)
             require(std::abs(ref[i]-got[i]) < 1e-5f,"Magic Prompt split attention mismatch");
     }
-    const auto pack = l0_.get_kernel(gpu.image,"id46_magic_pack8");
-    const auto unpack = l0_.get_kernel(gpu.image,"id46_magic_unpack8");
-    const auto gemv = l0_.get_kernel(gpu.image,"id46_magic_linear8");
+    const auto pack = gpu.kernel("id46_magic_pack8");
+    const auto unpack = gpu.kernel("id46_magic_unpack8");
+    const auto gemv = gpu.kernel("id46_magic_linear8");
     for (int k : {4096,12288}) {
         constexpr int n = 64;
         std::vector<uint16_t> w(n*k), restored(n*k);
@@ -860,13 +860,13 @@ void magic_decode(IdeogramDevice& gpu, std::mt19937& rng) {
         l0_.h2d(gpu.a,w.data(),w.size()*2);
         l0_.h2d(t,x.data(),x.size()*4);
         l0_.launch(pack,n*k/1024,1,1,128,1,1,gpu.a,gpu.h,factors);
-        const auto bf = l0_.get_kernel(gpu.image,"id46_magic_linear");
+        const auto bf = gpu.kernel("id46_magic_linear");
         const int residual = k==12288;
         for (int rows : {2,3,4,8}) for (bool quantized : {false,true}) {
             if (quantized && rows==8) continue;
             const auto name = rows==8 ? "id46_draft_b8" :
                 (quantized ? "id46_verify_i" : "id46_verify_b")+std::to_string(rows);
-            const auto many = l0_.get_kernel(gpu.image,name);
+            const auto many = gpu.kernel(name);
             l0_.h2d(baseline,initial.data(),initial.size()*4);
             l0_.h2d(verified,initial.data(),initial.size()*4);
             for (int i=0; i<rows; ++i) {
@@ -910,7 +910,7 @@ void magic_decode(IdeogramDevice& gpu, std::mt19937& rng) {
         require(got==ref,"incorrect speculative attention mask");
     }
 
-    const auto best = l0_.get_kernel(gpu.image,"id46_magic_best");
+    const auto best = gpu.kernel("id46_magic_best");
     std::vector<float> logits(2*151936,-5.f);
     logits[9]=logits[4096+2]=7.f;
     logits.back()=NAN;
@@ -931,11 +931,11 @@ void magic_xmx(IdeogramDevice& gpu, std::mt19937& rng) {
     auto* a=gpu.a;
     auto* h=reinterpret_cast<float*>(gpu.h);
     auto* t=reinterpret_cast<float*>(gpu.qkv);
-    const auto pack=l.get_kernel(gpu.image,"id46_xmx_pack");
-    const auto unpack=l.get_kernel(gpu.image,"id46_xmx_unpack");
-    const auto act=l.get_kernel(gpu.image,"id46_xmx_act");
-    const auto bf=l.get_kernel(gpu.image,"id46_xmx_bf");
-    const auto w8=l.get_kernel(gpu.image,"id46_xmx_w8");
+    const auto pack=gpu.kernel("id46_xmx_pack");
+    const auto unpack=gpu.kernel("id46_xmx_unpack");
+    const auto act=gpu.kernel("id46_xmx_act");
+    const auto bf=gpu.kernel("id46_xmx_bf");
+    const auto w8=gpu.kernel("id46_xmx_w8");
     auto sample=[&](int i) {
         const int group=i/128;
         if (group%13==0) return 0.f;
@@ -985,8 +985,8 @@ void magic_xmx(IdeogramDevice& gpu, std::mt19937& rng) {
 
     // Test the causal tail across a tile boundary. A large value in the
     // last position must not affect earlier queries, even at empty splits.
-    const auto attn=l.get_kernel(gpu.image,"id46_xmx_attention");
-    const auto merge=l.get_kernel(gpu.image,"id46_magic_merge");
+    const auto attn=gpu.kernel("id46_xmx_attention");
+    const auto merge=gpu.kernel("id46_magic_merge");
     for (int past : {0,15,129,509,1022}) {
         const int rows=8, count=past+rows;
         std::vector<uint16_t> q(rows*4096), k(count*1024), v(k.size());
@@ -1035,8 +1035,8 @@ void magic_xmx(IdeogramDevice& gpu, std::mt19937& rng) {
 // importer followed by both GEMMs, so independent layout bugs cannot cancel.
 void check_projection(IdeogramDevice& gpu, int n, int k, int rows, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
-    const auto project = l0_.get_kernel(gpu.image, "id46_packed_gemm");
+    const auto convert = gpu.kernel("id46_convrot");
+    const auto project = gpu.kernel("id46_packed_gemm");
     const size_t count = size_t(n)*k, outputs = size_t(rows)*n;
     constexpr size_t arena = size_t(5400)*hidden;
     require(n%512 == 0 && k%256 == 0 && count <= arena &&
@@ -1078,7 +1078,7 @@ void check_projection(IdeogramDevice& gpu, int n, int k, int rows, std::mt19937&
     l0_.d2h(packed.data(), z, outputs*2);
     l0_.sync();
     require(packed == ref, "packed GEMM mismatch");
-    const auto tall = l0_.get_kernel(gpu.image, "id46_packed_tall");
+    const auto tall = gpu.kernel("id46_packed_tall");
     for (auto& v : packed) v = ~v;
     l0_.h2d(z, packed.data(), outputs*2);
     l0_.launch(tall,n/256,(rows+255)/256,1,512,1,1,gpu.qkv,gpu.h,z,rows,n,k);
@@ -1089,8 +1089,8 @@ void check_projection(IdeogramDevice& gpu, int n, int k, int rows, std::mt19937&
 
 void rotation(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto original = l0_.get_kernel(gpu.image, "id46_qk_rope");
-    const auto blocked = l0_.get_kernel(gpu.image, "id46_qk_rope_block");
+    const auto original = gpu.kernel("id46_qk_rope");
+    const auto blocked = gpu.kernel("id46_qk_rope_block");
     constexpr int rows = 131, n = rows*3*hidden;
     static_assert(n <= 5400*hidden && n+512+rows*512 <= 3*5400*hidden);
     std::vector<uint16_t> input(n + 512), ref(n), output(n);
@@ -1118,10 +1118,10 @@ void rotation(IdeogramDevice& gpu, std::mt19937& rng) {
     L0Runtime::DmaUnwindGuard packing_guard(l0_);
     for (int staged : {0,1}) {
         l0_.h2d(gpu.a,ref.data(),n*2);
-        l0_.launch(l0_.get_kernel(gpu.image,"id46_pack_qk"),pitch/16,18,1,256,1,1,gpu.a,gpu.h,rows,staged);
+        l0_.launch(gpu.kernel("id46_pack_qk"),pitch/16,18,1,256,1,1,gpu.a,gpu.h,rows,staged);
         l0_.d2h(expected.data(),gpu.h,bytes);
         l0_.h2d(gpu.a,input.data(),n*2);
-        l0_.launch(l0_.get_kernel(gpu.image,"id46_rotate_pack_qk"),pitch*36,1,1,16,1,1,gpu.a,q,k,cs,gpu.h,rows,staged);
+        l0_.launch(gpu.kernel("id46_rotate_pack_qk"),pitch*36,1,1,16,1,1,gpu.a,q,k,cs,gpu.h,rows,staged);
         l0_.d2h(actual.data(),gpu.h,bytes);
         l0_.d2h(output.data(),gpu.a,n*2);
         l0_.sync();
@@ -1132,7 +1132,7 @@ void rotation(IdeogramDevice& gpu, std::mt19937& rng) {
 
 void attention(IdeogramDevice& gpu, int rows, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto shared = l0_.get_kernel(gpu.image, "id46_attention_slm");
+    const auto shared = gpu.kernel("id46_attention_slm");
     require(rows > 0 && rows <= 5400, "attention fixture exceeds device arena");
     const size_t count = size_t(rows)*hidden;
     std::vector<uint16_t> input(3*count), ref(count), output(count);
@@ -1145,7 +1145,7 @@ void attention(IdeogramDevice& gpu, int rows, std::mt19937& rng) {
     l0_.d2h(output.data(), gpu.h, count*2);
     l0_.sync();
     require(output == ref, "shared attention mismatch");
-    const auto fast = l0_.get_kernel(gpu.image, "id46_attention_speed");
+    const auto fast = gpu.kernel("id46_attention_speed");
     l0_.launch(fast,(rows+255)/256,18,1,512,1,1,gpu.qkv,gpu.h,rows);
     l0_.d2h(output.data(), gpu.h, count*2);
     l0_.sync();
@@ -1153,8 +1153,8 @@ void attention(IdeogramDevice& gpu, int rows, std::mt19937& rng) {
     // Also cover partial groups and both sides of the 16-key tile boundary
     // for the long-context kernel, independent of the production crossover.
     if (rows==1 || rows==127 || rows==128 || rows==129 || rows==4096 || rows==5149) {
-        const auto pack = l0_.get_kernel(gpu.image,"id46_pack_qk");
-        const auto i8 = l0_.get_kernel(gpu.image,"id46_attention_i8");
+        const auto pack = gpu.kernel("id46_pack_qk");
+        const auto i8 = gpu.kernel("id46_attention_i8");
         const size_t bytes = size_t((rows+15)&~15)*18*130*4;
         std::vector<int8_t> packed(bytes);
         auto* scratch = l0_.alloc_device(bytes);
@@ -1194,10 +1194,10 @@ void attention(IdeogramDevice& gpu, int rows, std::mt19937& rng) {
         const size_t vbytes = size_t(hidden)*(vp+4*(1+(rows+255)/256));
         std::vector<int8_t> v(vbytes);
         auto* panel = l0_.alloc_device(vbytes);
-        l0_.launch(l0_.get_kernel(gpu.image,"id46_v_peaks"),(rows+255)/256,18,1,256,1,1,gpu.qkv,panel,rows);
-        l0_.launch(l0_.get_kernel(gpu.image,"id46_v_scales"),1,18,1,256,1,1,panel,rows);
-        l0_.launch(l0_.get_kernel(gpu.image,"id46_pack_v"),vp/32,18,1,256,1,1,gpu.qkv,panel,rows);
-        l0_.launch(l0_.get_kernel(gpu.image,"id46_attention_qkv"),(rows+127)/128,18,1,256,1,1,
+        l0_.launch(gpu.kernel("id46_v_peaks"),(rows+255)/256,18,1,256,1,1,gpu.qkv,panel,rows);
+        l0_.launch(gpu.kernel("id46_v_scales"),1,18,1,256,1,1,panel,rows);
+        l0_.launch(gpu.kernel("id46_pack_v"),vp/32,18,1,256,1,1,gpu.qkv,panel,rows);
+        l0_.launch(gpu.kernel("id46_attention_qkv"),(rows+127)/128,18,1,256,1,1,
                    scratch,panel,gpu.qkv,rows);
         l0_.d2h(v.data(),panel,vbytes);
         l0_.d2h(output.data(),gpu.qkv,count*2);
@@ -1248,7 +1248,7 @@ void attention_accumulator(IdeogramDevice& gpu) {
     rt.h2d(gpu.qkv,zeros.data(),zeros.size()*4);
     rt.h2d(v,panel.data(),panel.size()*4);
     rt.h2d(v+offset,scales.data(),scales.size()*4);
-    rt.launch(rt.get_kernel(gpu.image,"id46_attention_qkv"),1,1,1,256,1,1,gpu.qkv,v,gpu.a,int(n));
+    rt.launch(gpu.kernel("id46_attention_qkv"),1,1,1,256,1,1,gpu.qkv,v,gpu.a,int(n));
     rt.d2h(output.data(),gpu.a,output.size()*2);
     rt.sync();
     rt.free_device(v,bytes);
@@ -1280,7 +1280,7 @@ void silu_values(IdeogramDevice& gpu) {
 // row-major Qwen GEMMs so a flaw in the shared packed helper cannot cancel.
 void packed_swiglu(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto fused = l0_.get_kernel(gpu.image, "id46_packed_swiglu");
+    const auto fused = gpu.kernel("id46_packed_swiglu");
     constexpr int n = 2560, k = hidden, max_rows = 129;
     static_assert(2*n*k <= 5400*hidden && max_rows*(k+3*n) <= 3*5400*hidden);
     std::vector<uint16_t> input(max_rows*k), gate(n*k), up(n*k), ref(max_rows*n), output(max_rows*n);
@@ -1316,9 +1316,9 @@ void packed_swiglu(IdeogramDevice& gpu, std::mt19937& rng) {
 
 void norm_bridge(IdeogramDevice& gpu, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto bridge = l0_.get_kernel(gpu.image, "id46_norm_bridge");
-    const auto joined = l0_.get_kernel(gpu.image, "id46_norm_quant");
-    const auto quant = l0_.get_kernel(gpu.image, "h256_quant3");
+    const auto bridge = gpu.kernel("id46_norm_bridge");
+    const auto joined = gpu.kernel("id46_norm_quant");
+    const auto quant = gpu.kernel("h256_quant3");
     constexpr int rows = 131, count = rows*hidden;
     static_assert(4*count + 7*hidden <= 3*5400*hidden);
     std::vector<uint16_t> input(2*count+7*hidden), ref(2*count), output(2*count);
@@ -1370,8 +1370,8 @@ void norm_bridge(IdeogramDevice& gpu, std::mt19937& rng) {
 
 void encoder_panel(IdeogramDevice& gpu, int k, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto tiled = l0_.get_kernel(gpu.image, "id46_enc_linear_tiled");
-    const auto panel = l0_.get_kernel(gpu.image, "id46_enc_linear_panel");
+    const auto tiled = gpu.kernel("id46_enc_linear_tiled");
+    const auto panel = gpu.kernel("id46_enc_linear_panel");
     constexpr int n = 768, max_rows = 386;
     require((k == 4096 || k == 12288) && max_rows*k*2 <= 5400*hidden &&
             n*k+n*4 <= 6*5400*hidden && 4*(max_rows+3)*n <= 5400*hidden,
@@ -1408,8 +1408,8 @@ void encoder_panel(IdeogramDevice& gpu, int k, std::mt19937& rng) {
 template<int k>
 void check_w8a8(IdeogramDevice& gpu, const char* dir, std::mt19937& rng) {
     auto& l0_ = gpu.l0_;
-    const auto quant = l0_.get_kernel(gpu.image, "h256_quant3");
-    const auto pack = l0_.get_kernel(gpu.image, "id46_qkv_pack16");
+    const auto quant = gpu.kernel("h256_quant3");
+    const auto pack = gpu.kernel("id46_qkv_pack16");
     const auto tiers = l0_.load_module(dir, "qwen4_i8_tiers");
     const auto prefill = l0_.get_kernel(tiers, "qwen4_i8_row_w8a8_prefill");
     constexpr int samples = 1+k/256, n = 512;
@@ -1482,7 +1482,7 @@ void check_w8a8(IdeogramDevice& gpu, const char* dir, std::mt19937& rng) {
     if constexpr (k == hidden) {
         // Compare both 128-column halves of the combined projection to
         // standalone gate, up and SiLU. Include zero input and a row tail.
-        const auto gu = l0_.get_kernel(gpu.image, "id46_gu_w8");
+        const auto gu = gpu.kernel("id46_gu_w8");
         auto* combined = gpu.qkv + rows*n;
         l0_.launch(gu,n/2/128,(rows+127)/128,1,256,1,1,a8,sx,packed,sw,packed+n*k/4,sw+n,combined,rows,n/2,k,gpu.silu_table());
         auto* single = combined + rows*n/2;
@@ -1553,7 +1553,7 @@ int main(int argc, char** argv) try {
         rejects([&] { projection::packed_bf16(gpu.l0_, nullptr, nullptr, nullptr, nullptr, nullptr,
                                               rows, cols, k, 128); });
     rejects([&] { gpu.gemm(gpu.a, gpu.h, gpu.qkv, 64, 64, 31); });
-    const auto quant = gpu.l0_.get_kernel(gpu.image, "h256_quant3");
+    const auto quant = gpu.kernel("h256_quant3");
     for (int k : {0, 32, 64, 96, 128, 767, 769, 17 * 768}) {
         try {
             projection::quantize_h256x3(gpu.l0_, quant, gpu.a, gpu.h, gpu.qkv, 1, k);
@@ -1564,7 +1564,7 @@ int main(int argc, char** argv) try {
     anima_project_heads(gpu,argv[1]);
     anima_attention(gpu,argv[1]);
     std::cout << "PASS Anima BF16 RoPE, grouped causal, adapter, cross and image attention\n";
-    numeric_edges(gpu,argv[1]);
+    numeric_edges(gpu);
     vae_normalization(gpu);
     vae_convolution(gpu);
     std::cout << "PASS 3 VAE normalization widths and 5 direct VAE convolutions against explicit BF16 projections\n";

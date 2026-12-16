@@ -502,25 +502,25 @@ struct ImageState final : ResidentModel {
         gpu.v_peaks = gpu.v_scales = gpu.pack_v = gpu.attention_qkv = nullptr;
         if (next == 1) { mode = next; return; }
         if (!tiers) tiers = gpu.module("qwen4_i8_tiers");
-        gpu.qkv_quant = rt.get_kernel(gpu.image,"h256_quant3");
+        gpu.qkv_quant = gpu.kernel("h256_quant3");
         gpu.qkv_prefill = rt.get_kernel(tiers,"qwen4_i8_row_w8a8_prefill");
         if (next == 2) {
-            gpu.gu_w8 = rt.get_kernel(gpu.image,"id46_gu_w8");
+            gpu.gu_w8 = gpu.kernel("id46_gu_w8");
             if (gpu.norm_bridge && !env_flag("XE_IMAGEGEN_NO_QUANT_FUSION"))
-                gpu.norm_quant = rt.get_kernel(gpu.image,"id46_norm_quant");
+                gpu.norm_quant = gpu.kernel("id46_norm_quant");
             if (gpu.shared_attention && !env_flag("XE_IMAGEGEN_NO_FAST_ATTN"))
-                gpu.speed_attention = rt.get_kernel(gpu.image,"id46_attention_speed");
+                gpu.speed_attention = gpu.kernel("id46_attention_speed");
             if (gpu.speed_attention && !env_flag("XE_IMAGEGEN_NO_I8_ATTN")) {
                 if (gpu.block_rope && !env_flag("XE_IMAGEGEN_NO_ROPE_PACK"))
-                    gpu.rotate_pack_qk = rt.get_kernel(gpu.image,"id46_rotate_pack_qk");
+                    gpu.rotate_pack_qk = gpu.kernel("id46_rotate_pack_qk");
                 else
-                    gpu.pack_qk = rt.get_kernel(gpu.image,"id46_pack_qk");
-                gpu.attention_i8 = rt.get_kernel(gpu.image,"id46_attention_i8");
+                    gpu.pack_qk = gpu.kernel("id46_pack_qk");
+                gpu.attention_i8 = gpu.kernel("id46_attention_i8");
                 if (env_flag("XE_IMAGEGEN_I8_V")) {
-                    gpu.v_peaks = rt.get_kernel(gpu.image,"id46_v_peaks");
-                    gpu.v_scales = rt.get_kernel(gpu.image,"id46_v_scales");
-                    gpu.pack_v = rt.get_kernel(gpu.image,"id46_pack_v");
-                    gpu.attention_qkv = rt.get_kernel(gpu.image,"id46_attention_qkv");
+                    gpu.v_peaks = gpu.kernel("id46_v_peaks");
+                    gpu.v_scales = gpu.kernel("id46_v_scales");
+                    gpu.pack_v = gpu.kernel("id46_pack_v");
+                    gpu.attention_qkv = gpu.kernel("id46_attention_qkv");
                 }
             }
         }

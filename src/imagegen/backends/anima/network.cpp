@@ -83,11 +83,11 @@ Network::Network(const std::filesystem::path& base, const JsonVal& doc, const st
     // Reuse a frame as the upload destination until all block weights
     // are packed. The in-order stream completes each read before reuse.
     if (gpu.packed_gemm) {
-        quant = rt.get_kernel(gpu.image, "flux3_quant");
+        quant = gpu.kernel("flux3_quant");
         const auto tiers = gpu.module("qwen4_i8_tiers");
         prefill = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_prefill");
         expand_int8 = rt.get_kernel(tiers, "qwen4_i8_row_w8a8_gelu");
-        expand_bf16 = rt.get_kernel(gpu.image, "id46_packed_gelu");
+        expand_bf16 = gpu.kernel("id46_packed_gelu");
     }
     if (dit.tensors().contains("model.diffusion_model.x_embedder.proj.1.weight"))
         dit_prefix = "model.diffusion_model.";
@@ -156,7 +156,7 @@ void Network::configure(size_t pixels, bool fast) {
 void Network::prepare_int8() {
     // Keep the verified mapping. Packed BF16 matrices need their original
     // row order for quantization, while heads are already row-major.
-    const auto pack = rt.get_kernel(gpu.image, "id46_qkv_pack16");
+    const auto pack = gpu.kernel("id46_qkv_pack16");
     struct Pending { Parameter* param; Word* weights; float* scale; };
     std::vector<Pending> pending;
     std::vector<DeviceBuffer> storage;

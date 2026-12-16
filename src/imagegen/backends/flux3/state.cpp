@@ -81,7 +81,7 @@ FluxState::FluxState(const std::filesystem::path &root, const JsonVal &doc, cons
     open(vae, "vae");
     open(encoder, "encoder");
     L0Runtime::DmaUnwindGuard guard(rt);
-    auto kernel = [&](const char *n) { return rt.get_kernel(gpu.image, n); };
+    auto kernel = [&](const char *n) { return gpu.kernel(n); };
     euler = kernel("flux3_euler");
     quant = kernel("h256_quant3");
     conv = kernel("id46_convrot");

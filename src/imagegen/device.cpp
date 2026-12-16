@@ -14,36 +14,48 @@ ze_module_handle_t GpuContext::module(const std::string& stem) {
     return handle;
 }
 
+ze_kernel_handle_t GpuContext::kernel(const std::string& name) {
+    // The offline build validates this same table against the compiled
+    // entry points on each target. Only load a module on first use.
+    static const std::map<std::string,std::string> stems{
+#define XE_KERNEL(stem, entry) {#entry, #stem},
+#include "../../kernels/entries.def"
+#undef XE_KERNEL
+    };
+    auto it = stems.find(name);
+    if (it == stems.end()) throw std::invalid_argument("Unknown image kernel " + name);
+    return l0_.get_kernel(module(it->second),name);
+}
+
 GpuContext::GpuContext(const std::string& dir) : directory(dir) {
     if (l0_.allow_kernel_spills_ || !l0_.support_.supported())
         throw std::runtime_error("need a Battlemage device with the spill gate enabled");
     auto ops = module("qwen4_ops");
-    image = module("ideogram46");
     mm = l0_.get_kernel(ops, "qwen4_bf16_gemm_xmx_fast");
-    swiglu = l0_.get_kernel(image, "id46_swiglu");
+    swiglu = kernel("id46_swiglu");
 
     wide = l0_.get_kernel(ops, "qwen4_bf16_gemm_xmx_v2");
     use_wide = !env_flag("XE_NO_BF16_V2");
     encoder_panels = !env_flag("XE_IMAGEGEN_NO_ENC_PANEL");
     packed = use_wide && !env_flag("XE_IMAGEGEN_ROW_MAJOR");
     if (packed) {
-        packed_gemm = l0_.get_kernel(image, "id46_packed_gemm");
-        packed_tall = l0_.get_kernel(image, "id46_packed_tall");
+        packed_gemm = kernel("id46_packed_gemm");
+        packed_tall = kernel("id46_packed_tall");
         if (!env_flag("XE_IMAGEGEN_NO_FUSED_FFN"))
-            packed_swiglu = l0_.get_kernel(image, "id46_packed_swiglu");
+            packed_swiglu = kernel("id46_packed_swiglu");
     }
 }
 
 IdeogramDevice::IdeogramDevice(int n, const std::string& dir) : GpuContext(dir) {
-    norm = l0_.get_kernel(image, "id46_norm");
+    norm = kernel("id46_norm");
     if (!env_flag("XE_IMAGEGEN_NO_FUSED_NORM"))
-        norm_bridge = l0_.get_kernel(image, "id46_norm_bridge");
+        norm_bridge = kernel("id46_norm_bridge");
     block_rope = !env_flag("XE_IMAGEGEN_NO_BLOCK_ROPE");
-    rotate = block_rope ? l0_.get_kernel(image, "id46_qk_rope_block")
-                        : l0_.get_kernel(image, "id46_qk_rope");
-    attention = l0_.get_kernel(image, "id46_attention");
+    rotate = block_rope ? kernel("id46_qk_rope_block")
+                        : kernel("id46_qk_rope");
+    attention = kernel("id46_attention");
     if (!env_flag("XE_IMAGEGEN_NO_SLM"))
-        shared_attention = l0_.get_kernel(image, "id46_attention_slm");
+        shared_attention = kernel("id46_attention_slm");
     resize_rows(n);
 }
 
@@ -72,7 +84,7 @@ void RowArena::resize(L0Runtime& l0_, int n, int row_width) {
 // device to preserve the original exp, division and BF16 rounding.
 const uint16_t* GpuContext::silu_table() {
     if (!silu_values) {
-        auto init = l0_.get_kernel(image, "id46_gu_table");
+        auto init = kernel("id46_gu_table");
         DeviceBuffer owned(l0_, silu_table_bytes);
         auto* table = owned.get<uint16_t>();
         l0_.launch(init, 256, 1, 1, 256, 1, 1, table);
@@ -84,7 +96,7 @@ const uint16_t* GpuContext::silu_table() {
 
 void GpuContext::vae_attention(uint16_t* q, uint16_t* k, uint16_t* vt, uint16_t* output,
                            uint16_t* tile, int count, int width, int stride, int batch) {
-    auto softmax = l0_.get_kernel(image, "xe_vae_softmax");
+    auto softmax = kernel("xe_vae_softmax");
     const auto scale = static_cast<float>(1.0 / std::sqrt(double(width)));
     for (int i = 0; i < count; i += batch) {
         const int rows = std::min(count-i, batch);

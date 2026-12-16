@@ -47,12 +47,12 @@ Decoder::Decoder(GpuContext& device, const SafetensorsStore& vae, int max_pixels
     : gpu(device), l0_(device.l0_), source(vae) {
     if (max_pixels < 256*256 || max_pixels > VaeTiles::full_pixels)
         throw std::invalid_argument("invalid VAE workspace dimensions");
-    columns = l0_.get_kernel(gpu.image, "id46_columns");
-    spatial = l0_.get_kernel(gpu.image, "id46_spatial");
-    statistics = l0_.get_kernel(gpu.image, "id46_statistics");
-    normalize = l0_.get_kernel(gpu.image, "id46_group_norm8");
-    bias = l0_.get_kernel(gpu.image, "id46_bias");
-    transpose = l0_.get_kernel(gpu.image, "id46_transpose_v");
+    columns = gpu.kernel("id46_columns");
+    spatial = gpu.kernel("id46_spatial");
+    statistics = gpu.kernel("id46_statistics");
+    normalize = gpu.kernel("id46_group_norm8");
+    bias = gpu.kernel("id46_bias");
+    transpose = gpu.kernel("id46_transpose_v");
     resize(max_pixels);
     tile_storage = DeviceBuffer(l0_, tile_elements*2);
     stats_storage = DeviceBuffer(l0_, 32*2*sizeof(float));
@@ -104,7 +104,7 @@ void Decoder::conv(const std::string& name, Word* x, Word* y, Grid grid, int in,
         const auto* entry = rgb ? "id46_rgb_xmx" : mode > 0 ? "id46_expand_xmx" :
                             mode < 0 ? "id46_reduce_xmx" : "id46_conv3_xmx";
         const int strip = rgb ? 1024 : 256;
-        l0_.launch(l0_.get_kernel(gpu.image,entry), rgb ? 1 : out/128, (grid.w+strip-1)/strip,
+        l0_.launch(gpu.kernel(entry), rgb ? 1 : out/128, (grid.w+strip-1)/strip,
                    grid.h, 256,1,1, x,w,y,offset,residual,grid.w,grid.h,in,out);
         return;
     }

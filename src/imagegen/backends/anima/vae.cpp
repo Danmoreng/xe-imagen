@@ -67,7 +67,7 @@ std::vector<Word> Network::decode(int w, int h, std::span<const float> z) {
         if (edge == 3 && (out % 32 == 0 || out == 3)) {
             const auto* name = out == 3 ? "id46_rgb_xmx" : up ? "id46_expand_xmx" : "id46_conv3_xmx";
             const int strip = out == 3 ? 1024 : 256;
-            rt.launch(rt.get_kernel(gpu.image, name), out == 3 ? 1 : (out + 127) / 128, (width + strip - 1) / strip, height,
+            rt.launch(gpu.kernel(name), out == 3 ? 1 : (out + 127) / 128, (width + strip - 1) / strip, height,
                       256, 1, 1, src, matrix, dst, offset, skip, width, height, in, out);
             return;
         }
@@ -77,12 +77,12 @@ std::vector<Word> Network::decode(int w, int h, std::span<const float> z) {
             const int k = in * 9;
             for (int start = 0; start < rows; start += 16384) {
                 int count = std::min(16384, rows - start);
-                rt.launch(rt.get_kernel(gpu.image, "id46_columns"), (count * k / 8 + 255) / 256, 1, 1, 256, 1, 1, src,
+                rt.launch(gpu.kernel("id46_columns"), (count * k / 8 + 255) / 256, 1, 1, 256, 1, 1, src,
                           scratch, start, width, height, in, int(up), count);
                 gpu.gemm(scratch, matrix, dst + start * out, count, out, k);
             }
         }
-        rt.launch(rt.get_kernel(gpu.image, "id46_bias"), (rows * out + 255) / 256, 1, 1, 256, 1, 1, dst, offset,
+        rt.launch(gpu.kernel("id46_bias"), (rows * out + 255) / 256, 1, 1, 256, 1, 1, dst, offset,
                   skip ? skip : dst, out, int(skip != nullptr), rows * out);
     };
     auto normalize = [&](const std::string& path, Word* src, int dim, bool silu = true) {

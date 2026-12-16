@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { targets } from "../kernels/modules.mjs"
 // Generate an immutable resource table. The linker stores the original bytes
 // in .rodata. No unpacking, filesystem lookup or web root is needed at runtime.
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -21,7 +22,7 @@ for (const asset of readdirSync('web/dist/assets').sort()) {
 }
 for (const [,url] of readFileSync('web/dist/index.html','utf8').matchAll(/(?:src|href)="(\/[^"]+)"/g))
   if (!files.has(url)) throw Error('Missing asset ' + url)
-for (const stem of ['anima','ideogram46','qwen4_i8_tiers','qwen4_ops','qwen4_vision'])
+for (const stem of Object.keys(targets))
   for (const suffix of ['_bmg_g21.bin','_bmg_g31.bin','.spv'])
     files.set('@embedded/' + stem + suffix, 'kernels/' + stem + suffix)
 let source = '#include "assets.hpp"\n', entries = ''

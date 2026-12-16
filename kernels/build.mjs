@@ -3,7 +3,7 @@
 import { readFileSync, copyFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
-const targets = { anima: 29, ideogram46: 95, qwen4_vision: 7, qwen4_ops: 2, qwen4_i8_tiers: 2 }
+import { targets, entries } from "./modules.mjs"
 const selected = (process.env.ONLY_STEMS || '').split(',').map(s => s.trim()).filter(Boolean)
 for (const name of selected) if (!Object.hasOwn(targets, name)) throw Error('Unknown module ' + name)
 
@@ -49,6 +49,7 @@ for (const [stem, expected] of Object.entries(targets)) {
         throw Error('Register check failed for ' + key)
       kernels.add(key)
     }
+    for (const [key,module] of entries) if (module === stem && !kernels.has(key)) throw Error("Missing kernel " + key)
     if (kernels.size !== expected) throw Error(name + ' kernel count ' + kernels.size + ' expected ' + expected)
     copyFileSync('build/' + name + '.bin', name + '.bin')
     if (device === 'bmg_g21') copyFileSync('build/' + name + '.spv', stem + '.spv')

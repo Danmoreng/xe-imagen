@@ -63,30 +63,30 @@ struct Language {
         : gpu(device), l0_(gpu.l0_), encoder(source), split_kv(options.mode!="reference"),
           compact(options.compact_weights()),
           xmx(options.precision()!="legacy"), int8_activations(options.precision()=="w8a8") {
-        xattention = l0_.get_kernel(gpu.image,"id46_xmx_attention");
-        xpack = l0_.get_kernel(gpu.image,"id46_xmx_pack");
-        xunpack = l0_.get_kernel(gpu.image,"id46_xmx_unpack");
-        xact = l0_.get_kernel(gpu.image,"id46_xmx_act");
-        xw8 = l0_.get_kernel(gpu.image,"id46_xmx_w8");
-        xbf = l0_.get_kernel(gpu.image,"id46_xmx_bf");
-        best = l0_.get_kernel(gpu.image,"id46_magic_best");
-        split = l0_.get_kernel(gpu.image,"id46_magic_split");
-        merge_kv = l0_.get_kernel(gpu.image,"id46_magic_merge");
-        cvt = l0_.get_kernel(gpu.image,"id46_convrot");
-        cast = l0_.get_kernel(gpu.image,"id46_magic_cast");
-        add = l0_.get_kernel(gpu.image,"id46_magic_add");
-        gemv = l0_.get_kernel(gpu.image,"id46_magic_linear");
+        xattention = gpu.kernel("id46_xmx_attention");
+        xpack = gpu.kernel("id46_xmx_pack");
+        xunpack = gpu.kernel("id46_xmx_unpack");
+        xact = gpu.kernel("id46_xmx_act");
+        xw8 = gpu.kernel("id46_xmx_w8");
+        xbf = gpu.kernel("id46_xmx_bf");
+        best = gpu.kernel("id46_magic_best");
+        split = gpu.kernel("id46_magic_split");
+        merge_kv = gpu.kernel("id46_magic_merge");
+        cvt = gpu.kernel("id46_convrot");
+        cast = gpu.kernel("id46_magic_cast");
+        add = gpu.kernel("id46_magic_add");
+        gemv = gpu.kernel("id46_magic_linear");
         batch[1] = gemv;
-        batch[draft_block] = l0_.get_kernel(gpu.image,"id46_draft_b8");
+        batch[draft_block] = gpu.kernel("id46_draft_b8");
         for (int i=2; i<=4; ++i) {
-            batch[i] = l0_.get_kernel(gpu.image,"id46_verify_b"+std::to_string(i));
-            batch8[i] = l0_.get_kernel(gpu.image,"id46_verify_i"+std::to_string(i));
+            batch[i] = gpu.kernel("id46_verify_b"+std::to_string(i));
+            batch8[i] = gpu.kernel("id46_verify_i"+std::to_string(i));
         }
-        rms = l0_.get_kernel(gpu.image,xmx?"id46_xmx_rms":"id46_enc_rms");
-        rope = l0_.get_kernel(gpu.image,"id46_enc_rope");
-        attention = l0_.get_kernel(gpu.image,"id46_enc_attention");
-        swiglu = l0_.get_kernel(gpu.image,"id46_enc_swiglu");
-        auto transpose = l0_.get_kernel(gpu.image,"id46_magic_transpose");
+        rms = gpu.kernel(xmx?"id46_xmx_rms":"id46_enc_rms");
+        rope = gpu.kernel("id46_enc_rope");
+        attention = gpu.kernel("id46_enc_attention");
+        swiglu = gpu.kernel("id46_enc_swiglu");
+        auto transpose = gpu.kernel("id46_magic_transpose");
         auto vision = gpu.module("qwen4_vision");
         auto merge = l0_.get_kernel(vision,"vis_gemm_bf16_bias");
 
@@ -94,9 +94,9 @@ struct Language {
         // language head is converted in bounded panels below maxMemAllocSize.
         constexpr int panel = inner*width;
         if (compact) {
-            pack8 = l0_.get_kernel(gpu.image,"id46_magic_pack8");
-            unpack8 = l0_.get_kernel(gpu.image,"id46_magic_unpack8");
-            gemv8 = l0_.get_kernel(gpu.image,"id46_magic_linear8");
+            pack8 = gpu.kernel("id46_magic_pack8");
+            unpack8 = gpu.kernel("id46_magic_unpack8");
+            gemv8 = gpu.kernel("id46_magic_linear8");
             batch8[1] = gemv8;
             staging = static_cast<uint16_t*>(l0_.alloc_device(2ULL*panel));
         }
@@ -182,7 +182,7 @@ struct Language {
     // Qwen3-VL-8B VelaDraft DFlash. The target's input
     // embeddings and vocabulary head are shared, its KV pages are not.
     void load_draft(const SafetensorsStore& source) {
-        tap = l0_.get_kernel(gpu.image,"id46_draft_tap");
+        tap = gpu.kernel("id46_draft_tap");
         taps = static_cast<float*>(l0_.alloc_device(4ULL*chunk*inner));
         auto load = [&](const std::string& name, Shape shape) {
             const auto t = tensor(source,name+".weight","BF16",shape);

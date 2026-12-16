@@ -33,11 +33,11 @@ Condition condition(IdeogramDevice& gpu, const SafetensorsStore& source,
     for (float v : encoded) check(std::isfinite(v), "nonfinite Qwen conditioning");
 
     auto& l0_ = gpu.l0_;
-    auto time_kernel = l0_.get_kernel(gpu.image, "id46_time");
-    auto normalize = l0_.get_kernel(gpu.image, "id46_caption_norm");
-    auto project = l0_.get_kernel(gpu.image, "id46_cond_project");
-    auto roles = l0_.get_kernel(gpu.image, "id46_caption_roles");
-    auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
+    auto time_kernel = gpu.kernel("id46_time");
+    auto normalize = gpu.kernel("id46_caption_norm");
+    auto project = gpu.kernel("id46_cond_project");
+    auto roles = gpu.kernel("id46_caption_roles");
+    auto convert = gpu.kernel("id46_convrot");
 
     const int ref_rows = int(reference.size()/512);
     check(reference.size()%512 == 0 && ref_rows <= 20480, "invalid reference token shape");

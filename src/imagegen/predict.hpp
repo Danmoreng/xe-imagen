@@ -18,8 +18,8 @@ struct Resident {
     Resident(IdeogramDevice& gpu, const SafetensorsStore& source, const BlockFixture* fixture,
              PackedCache* cache = nullptr) {
         auto& l0_ = gpu.l0_;
-        auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
-        auto pack = gpu.qkv_prefill ? l0_.get_kernel(gpu.image, "id46_qkv_pack16") : nullptr;
+        auto convert = gpu.kernel("id46_convrot");
+        auto pack = gpu.qkv_prefill ? gpu.kernel("id46_qkv_pack16") : nullptr;
         // The largest matrix is fused QKV. Reuse staging across layers.
         constexpr size_t codes_size = size_t(3)*hidden*hidden, scales_size = size_t(3)*hidden*sizeof(float);
         DeviceBuffer code_buffer(l0_, codes_size), scale_buffer(l0_, scales_size);
@@ -122,7 +122,7 @@ struct AdaptiveReuse {
 
     void sample(IdeogramDevice& gpu, int prefix, int count, int phase) {
         auto& rt = gpu.l0_;
-        rt.launch(rt.get_kernel(gpu.image,"id46_cache_probe"),patches,1,1,256,1,1,
+        rt.launch(gpu.kernel("id46_cache_probe"),patches,1,1,256,1,1,
                   gpu.h+size_t(prefix)*hidden,scratch,scratch+scratch_floats,count,phase);
     }
 
@@ -159,11 +159,10 @@ struct Predict {
     const Resident& weights;
     ze_kernel_handle_t embed, finish, velocity, euler;
     Predict(IdeogramDevice& device, const Resident& w) : gpu(device), weights(w) {
-        auto& l0_ = gpu.l0_;
-        embed = l0_.get_kernel(gpu.image, "id46_embed");
-        finish = l0_.get_kernel(gpu.image, "id46_final_norm");
-        velocity = l0_.get_kernel(gpu.image, "id46_velocity");
-        euler = l0_.get_kernel(gpu.image, "id46_euler");
+        embed = gpu.kernel("id46_embed");
+        finish = gpu.kernel("id46_final_norm");
+        velocity = gpu.kernel("id46_velocity");
+        euler = gpu.kernel("id46_euler");
     }
     enum class Middle { full, capture, reuse };
     size_t blocks_run = 0, hits = 0;
@@ -200,7 +199,7 @@ struct Predict {
             for (int j = 1; j < layers-1; ++j) block(j, true, true);
         if (middle != Middle::full) {
             static_assert(hidden % 256 == 0);
-            auto residual = l0_.get_kernel(gpu.image, "id46_middle_residual");
+            auto residual = gpu.kernel("id46_middle_residual");
             l0_.launch(residual, count/256,1,1, 256,1,1, gpu.h, cache, int(reuse));
             if (reuse) ++hits;
         }

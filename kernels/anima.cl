@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 xe-serve contributors
 // BF16 transformer operations for the Anima image model and text towers.
-#pragma OPENCL FP_CONTRACT OFF
-#define SG16 __attribute__((intel_reqd_sub_group_size(16)))
-inline float fp(ushort b) { return as_float(((uint)b) << 16); }
-inline ushort bf(float f) {
-    return intel_convert_bfloat16_as_ushort(f);
-}
+#include "common_bf16.clh"
 inline float rnd(float f) { return fp(bf(f)); }
 inline float silu(float v) { return v / (1.f + exp(-v)); }
 

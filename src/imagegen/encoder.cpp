@@ -76,9 +76,9 @@ static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, co
             throw std::invalid_argument("invalid or padded Qwen3-VL token");
 
     auto& l0_ = gpu.l0_;
-    const auto convert = l0_.get_kernel(gpu.image, "id46_convrot");
-    const auto init = l0_.get_kernel(gpu.image, "id46_enc_init");
-    const auto rotate = l0_.get_kernel(gpu.image, "id46_enc_rotate");
+    const auto convert = gpu.kernel("id46_convrot");
+    const auto init = gpu.kernel("id46_enc_init");
+    const auto rotate = gpu.kernel("id46_enc_rotate");
     // The FP32 tiled path shares each activation across several output
     // channels. The split-BF16 XMX path changes the reduction and is only
     // used in Speed for long prompts or by explicit request. All three read the
@@ -90,25 +90,25 @@ static std::vector<float> encode_text(GpuContext& gpu, const RowArena& arena, co
     ze_kernel_handle_t linear;
     int tile_n, tile_m;
     if (mode == "tiled") {
-        linear = panel ? l0_.get_kernel(gpu.image, "id46_enc_linear_panel")
-                       : l0_.get_kernel(gpu.image, "id46_enc_linear_tiled");
+        linear = panel ? gpu.kernel("id46_enc_linear_panel")
+                       : gpu.kernel("id46_enc_linear_tiled");
         tile_n = panel ? 256 : 32;
         tile_m = 4;
     } else if (mode == "xmx") {
-        linear = l0_.get_kernel(gpu.image, "id46_enc_linear_xmx");
+        linear = gpu.kernel("id46_enc_linear_xmx");
         tile_n = 128;
         tile_m = 32;
     } else if (mode == "reference") {
-        linear = l0_.get_kernel(gpu.image, "id46_enc_linear");
+        linear = gpu.kernel("id46_enc_linear");
         tile_n = 1;
         tile_m = 32;
     } else {
         throw std::invalid_argument("encoder_mode must be reference, tiled or xmx");
     }
-    const auto rms = l0_.get_kernel(gpu.image, Tower::rms);
-    const auto rope = l0_.get_kernel(gpu.image, "id46_enc_rope");
-    const auto attention = l0_.get_kernel(gpu.image, "id46_enc_attention");
-    const auto swiglu = l0_.get_kernel(gpu.image, "id46_enc_swiglu");
+    const auto rms = gpu.kernel(Tower::rms);
+    const auto rope = gpu.kernel("id46_enc_rope");
+    const auto attention = gpu.kernel("id46_enc_attention");
+    const auto swiglu = gpu.kernel("id46_enc_swiglu");
 
     // The denoiser's three arenas are idle. Stream one matrix at a time
     // through qkv unless the full language tower fits in cache. Keep the FP32 residual in h and the activations in a.

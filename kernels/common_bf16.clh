@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 xe-serve contributors
+#ifndef XE_COMMON_BF16
+#define XE_COMMON_BF16
+#pragma OPENCL FP_CONTRACT OFF
+#define SG16 __attribute__((intel_reqd_sub_group_size(16)))
+inline float fp(ushort b) { return as_float(((uint)b) << 16); }
+inline float expand_bf(ushort b) { return fp(b); }
+// Native RN-even conversion preserves NaNs, including signaling payloads
+// whose high mantissa bits would otherwise look like infinity.
+inline ushort bf(float f) { return intel_convert_bfloat16_as_ushort(f); }
+inline float round_bf(float f) { return fp(bf(f)); }
+
+// FWHT-256, with the normalization folded into the row scale.
+inline float h256_lane_peak(ushort16 bits, float* a) {
+    float b[16];
+    #pragma unroll
+    for (int j = 0; j < 16; ++j) {
+        float x = expand_bf(bits[j]), y = sub_group_shuffle_xor(x, 1);
+        x = (x + y) + sub_group_shuffle_xor(x - y, 2);
+        y = sub_group_shuffle_xor(x, 4);
+        a[j] = (x + y) + sub_group_shuffle_xor(x - y, 8);
+    }
+    #pragma unroll
+    for (int j = 0; j < 16; ++j)
+        b[j] = (a[j] + a[j ^ 1]) + (a[j ^ 2] - a[j ^ 3]);
+    float m = 0.0f;
+    #pragma unroll
+    for (int j = 0; j < 16; ++j) {
+        a[j] = (b[j] + b[j ^ 4]) + (b[j ^ 8] - b[j ^ 12]);
+        m = fmax(m, fabs(a[j]));
+    }
+    return m;
+}
+
+inline float id46_h256_tile(ushort16 bits, float* a) {
+    return sub_group_reduce_max(h256_lane_peak(bits, a));
+}
+
+inline float id46_h256(global const ushort* src, int base, float* a) {
+    const ushort16 bits = (ushort16)(intel_sub_group_block_read_us8(src + base),
+                                     intel_sub_group_block_read_us8(src + base + 128));
+    return id46_h256_tile(bits, a);
+}
+
+inline void id46_store_codes(global uchar* dst, int base, float* a, float inv) {
+    char16 codes;
+    #pragma unroll
+    for (int j = 0; j < 16; ++j) codes[j] = convert_char_sat_rte(inv * a[j]);
+    intel_sub_group_block_write_uc8(dst + base, as_uchar8(codes.lo));
+    intel_sub_group_block_write_uc8(dst + base + 128, as_uchar8(codes.hi));
+}
+
+// Pairs of adjacent BF16 panels share a local uint array. Each SG16
+// reads a 16-by-16 panel in the lane order used by the H256 transform.
+inline ushort16 h256_read_panel(local const uint* tile, int panel) {
+    const int off = (panel / 2) * 256;
+    const uint16 packed = (uint16)(intel_sub_group_block_read8(tile + off),
+                                   intel_sub_group_block_read8(tile + off + 128));
+    return convert_ushort16(packed >> ((panel & 1) * 16));
+}
+
+inline float h256_row_inverse(float peak, local float* maxima, global float* scales) {
+    const int lane = get_sub_group_local_id();
+    peak = sub_group_reduce_max(peak);
+    if (!lane) maxima[get_sub_group_id()] = peak;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    peak = sub_group_reduce_max(maxima[min(lane, (int)get_num_sub_groups() - 1)]);
+    if (!get_local_id(0)) scales[get_group_id(0)] = peak / (127.f * 16.f);
+    return peak > 0.f ? 127.f / peak : 0.f;
+}
+
+#define W8_MM(XB, RB, B0, B1, C, D) { \
+    const short8 _a = as_short8(__builtin_shufflevector(XB, XB, 8 * (RB), 8 * (RB) + 1, 8 * (RB) + 2, \
+                                8 * (RB) + 3, 8 * (RB) + 4, 8 * (RB) + 5, 8 * (RB) + 6, 8 * (RB) + 7)); \
+    C = intel_sub_group_i8_i8_matrix_mad_k32(_a, B0, C); \
+    D = intel_sub_group_i8_i8_matrix_mad_k32(_a, B1, D); }
+// One k32 step of one 32-row chunk: 8-row blocks RB0..RB0+3 of XB (RB0 = 0: step KB, RB0 = 4: step KB + 1).
+#define W8_GRP(XB, RB0, B0, B1, A0, A1, A2, A3, E0, E1, E2, E3) \
+    W8_MM(XB, (RB0) + 0, B0, B1, A0, E0); W8_MM(XB, (RB0) + 1, B0, B1, A1, E1); \
+    W8_MM(XB, (RB0) + 2, B0, B1, A2, E2); W8_MM(XB, (RB0) + 3, B0, B1, A3, E3);
+#endif

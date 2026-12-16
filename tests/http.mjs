@@ -48,7 +48,7 @@ try {
   assert(assets.length>=2)
   for(const [,url] of assets) assert((await call(url,200)).length>100)
   assert.match(await call('/licenses/vue.txt',200),/MIT/)
-  for(const path of ['/assets/missing.js','/manifest.json','/@embedded/ideogram46.spv','/v1/images/abc.png'])
+  for(const path of ['/assets/missing.js','/manifest.json','/@embedded/ideogram_dit.spv','/v1/images/abc.png'])
     await call(path,404)
   const options = JSON.parse(await call('/v1/options',200))
   assert.equal(options.magic_prompt,false)
