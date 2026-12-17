@@ -43,14 +43,17 @@ void Engine::blocks(float *x, int n, int grid) {
         auto weight = [&](const char *name, int d) {
             return &model.get(prefix + name + ".weight", {uint64_t(d)});
         };
+        auto matrix = [&](const char *name, int in, int channels) -> const Tensor & {
+            return model.get(prefix + name + ".weight", {uint64_t(in), uint64_t(channels)}, true);
+        };
         auto mm = [&](float *dst, const float *src, const char *name, int in, int channels) {
-            op->linear(dst, src,
-                       model.get(prefix + name + ".weight", {uint64_t(in), uint64_t(channels)}, true), n);
+            op->linear(dst, src, matrix(name, in, channels), n);
         };
         op->norm(z, x, n, width, weight(image ? "ln1" : "attn_norm", width));
-        mm(q, z, "attn_q", width, heads * dim);
-        mm(k, z, "attn_k", width, width);
-        mm(v, z, "attn_v", width, width);
+        op->project(z, n,
+                    {{q, matrix("attn_q", width, heads * dim)},
+                     {k, matrix("attn_k", width, width)},
+                     {v, matrix("attn_v", width, width)}});
         op->norm(q, q, n * heads, dim, weight("attn_q_norm", dim));
         op->norm(k, k, n * (width / dim), dim, weight("attn_k_norm", dim));
         op->norm(v, v, n * (width / dim), dim);
@@ -60,8 +63,8 @@ void Engine::blocks(float *x, int n, int grid) {
         mm(out, ctx, image ? "attn_out" : "attn_output", heads * dim, width);
         op->norm(x, out, n, width, weight(image ? "attn_post_norm" : "post_attention_norm", width), x);
         op->norm(z, x, n, width, weight(image ? "ln2" : "ffn_norm", width));
-        mm(gate, z, "ffn_gate", width, width * 4);
-        mm(up, z, "ffn_up", width, width * 4);
+        op->project(z, n,
+                    {{gate, matrix("ffn_gate", width, width * 4)}, {up, matrix("ffn_up", width, width * 4)}});
         op->gate(gate, up, n, width * 4, width * 4);
         mm(out, gate, "ffn_down", width * 4, width);
         op->norm(x, out, n, width, weight(image ? "ffn_post_norm" : "post_ffw_norm", width), x);

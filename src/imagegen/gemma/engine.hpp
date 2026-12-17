@@ -23,6 +23,15 @@ struct Backend {
     virtual void upload(float *, std::span<const float>) = 0;
     virtual void download(std::span<float>, const float *) = 0;
     virtual void linear(float *dst, const float *x, const Tensor &w, int rows) = 0;
+    struct Output {
+        float *dst;
+        const Tensor &weight;
+    };
+    // These projections share one immutable input. Backends may round it once.
+    virtual void project(const float *x, int rows, std::initializer_list<Output> outputs) {
+        for (auto &out : outputs)
+            linear(out.dst, x, out.weight, rows);
+    }
     virtual void norm(float *dst, const float *x, int rows, int width, const Tensor *gain = nullptr,
                       const float *residual = nullptr, float scale = 1, float pre = 1) = 0;
     virtual void rotate(float *x, int rows, int heads, int dim, int grid) = 0;
@@ -33,7 +42,10 @@ struct Backend {
                          int rows) = 0;
     virtual void pool(float *dst, const float *x, int cols, int rows) = 0;
 };
-std::unique_ptr<Backend> cpu(bool simd = true);
+// Limit dispatch in parity tests without enabling unsupported instructions.
+enum class CpuIsa { portable, avx2, avx512, automatic };
+std::unique_ptr<Backend> cpu(CpuIsa ceiling = CpuIsa::automatic);
+int cpu_threads();
 std::unique_ptr<Backend> gpu();
 class Engine {
     Model text;

@@ -87,6 +87,8 @@ target_link_libraries(xe-imagen PRIVATE ze_loader Threads::Threads PNG::PNG ICU:
 # SHA-NI acceleration for multi-GiB checkpoints; portable implementation otherwise.
 find_package(OpenSSL QUIET COMPONENTS Crypto)
 find_package(OpenMP REQUIRED COMPONENTS CXX)
+# Use FMA only where requested explicitly. Keep serial patch projection rounding.
+set_property(SOURCE src/imagegen/gemma/cpu.cpp APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
 set(GEMMA_CPU src/imagegen/gemma/model.cpp src/imagegen/gemma/engine.cpp
     src/imagegen/gemma/cpu.cpp src/imagegen/gemma/image.cpp)
 target_sources(xe-imagen PRIVATE ${GEMMA_CPU} src/imagegen/gemma/gpu.cpp)

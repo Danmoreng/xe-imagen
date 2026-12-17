@@ -13,6 +13,7 @@ Bytes resize_axis(const Bytes &src, int in, int out, int lines, bool vertical) {
         return src;
     Bytes result(size_t(out) * lines * 3);
     const double ratio = double(in) / out, filter = std::max(1., ratio);
+#pragma omp parallel for num_threads(cpu_threads()) if (out * lines > 65536)
     for (int i = 0; i < out; i++) {
         double center = (i + 0.5) * ratio;
         int begin = std::max(0, int(center - 2 * filter + .5)),
@@ -79,6 +80,7 @@ Image preprocess(const std::filesystem::path &file) {
     int nw = std::min(48 * a, int(std::ceil(w * scale))), nh = std::min(48 * b, int(std::ceil(h * scale)));
     auto pixels = resize_axis(resize_axis(rgb, w, nw, h, false), h, nh, nw, true);
     Image image{3 * a, 3 * b, std::vector<float>(a * b * 9 * 768)};
+#pragma omp parallel for num_threads(cpu_threads())
     for (int y = 0; y < 48 * b; y++)
         for (int x = 0; x < 48 * a; x++) {
             int u = x - (48 * a - nw) / 2, v = y - (48 * b - nh) / 2;

@@ -43,6 +43,8 @@ The test set included 28 gallery queries (12 held out), two longer worker-only q
 
 All gallery comparisons retained at least 9 of 10 hits. On the synthetic and render set a first-place swap occurred at a reference gap below 0.000059. Top-ten membership changes involved scores within 0.000146. The index was retained unchanged. A 1,120-byte repetition sent directly to the worker reached an absolute score change of 0.00286, above the gallery target. It exceeds the HTTP admission limit. Revisit this case before increasing the limit.
 
+The following measurements describe the initial native release. See the [subsequent CPU benchmark](../benchmarks/GEMMA-CPU.md) for paired timings against both the shipped and host-tuned llama.cpp workers.
+
 Warm short queries took roughly 23–33 ms on CPU and 3–4 ms on B70. Four existing images took 7.3–9.2 s each on native CPU, 3.1–3.3 s on the CPU reference and 0.72–0.78 s on B70. These are local observations with some concurrent tests, including fallback indexing. CPU vision throughput remains an optimization opportunity. With cached verification the first short query took 81 ms on CPU and 197 ms on B70. A sampled four-image GPU run peaked 1,097,781,248 bytes above baseline and returned to baseline within one second of exit. Worker RSS reached 775 MB. The worker closed in 62 ms. Repeated renders retained generation weights. Forcing a 256 MiB worker cap produced two successful CPU indexes and zero failures.
 
 ### Regression checks
