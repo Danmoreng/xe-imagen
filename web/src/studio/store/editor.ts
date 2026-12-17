@@ -42,6 +42,13 @@ export const useEditorStore = defineStore('editor', () => {
   const showResult = ref(false)
   const adjusting = ref(false)
   const maskOverride = ref<boolean>()
+  // A backdrop is a visual aid. It never changes input order or assigns a FLUX crop.
+  const backdropId = ref('')
+  const backdropIndex = computed({
+    get: () => Math.max(0, draft.referenceIds.indexOf(backdropId.value)),
+    set: (index: number) => { backdropId.value = draft.referenceIds[index] ?? '' },
+  })
+  const hideBackdrop = ref(false)
   const sourceId = ref('')
   const sourceIndex = computed({
     get: () => draft.referenceIds.indexOf(sourceId.value),
@@ -80,6 +87,8 @@ export const useEditorStore = defineStore('editor', () => {
     })
   }
   watch(() => draft.referenceIds.slice(), ids => {
+    if (!ids.includes(backdropId.value)) backdropId.value = ''
+    hideBackdrop.value = false
     committed.value = prunePictures(committed.value, ids)
   })
   watch([() => draft.structured, originalJSON], ([, raw], [, wasRaw]) => {
@@ -234,6 +243,7 @@ export const useEditorStore = defineStore('editor', () => {
   return {
     beginField, reorder, duplicate, remove, sourceId, sourceIndex, adjusting, maskOverride,
     selected, region, tool, grid, snap, batch, showResult, canvas, prompt, rawCaption,
+    backdropIndex, hideBackdrop,
     committed, canUndo, canRedo, textUndo: text.undo, textRedo: text.redo,
     undo: scene.undo, redo: scene.redo, commitPrompt, movePrompt, resetPrompt,
     snapshot, record, begin, finish, change, moveLayout, checkpoint,

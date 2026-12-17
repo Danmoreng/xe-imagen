@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { transform, pixels, drawBox, resolutionScale } from '../src/studio/geometry.js'
+import { nearestSize, referenceBox, transform, pixels, drawBox, resolutionScale } from '../src/studio/geometry.js'
 import { readLayout, encodeLayout, sizeCheck } from '../src/studio/schema.js'
 import { captionLayout } from '../src/studio/composition.js'
 
@@ -133,4 +133,32 @@ test('suggested boxes stay distinct for conflicting hints and follow paired plac
   for (const [i, [t, l, b, r]] of grid.entries())
     for (const [y, x, endY, endX] of grid.slice(i + 1))
       assert(b <= y || endY <= t || r <= x || endX <= l)
+})
+
+test('reference boxes account for centered letterboxing and ignore invalid detections', () => {
+  const square = { width: 1024, height: 1024 }
+  const wide = { width: 2048, height: 1024 }
+  assert.deepEqual(referenceBox([100, 200, 900, 600], wide, square), [300, 200, 700, 600])
+  assert.deepEqual(referenceBox([100, 200, 900, 600], square, wide), [100, 350, 900, 550])
+  for (const box of [[0, 0, 1000, 1000], [20, 0, 20, 5], [-1, 0, 7, 9], [0, 0, 1]]) {
+    assert.equal(referenceBox(box, wide, square), null)
+  }
+})
+
+test('Match size returns the closest valid dimensions under grid, ratio, area and model limits', () => {
+  for (const [w, h, limit, width, height] of [
+    [1001, 753, 8192, 1008, 752],
+    [1920, 1080, 8192, 1920, 1088],
+    [736, 1136, 4096, 736, 1136],
+    [10, 11, 4096, 256, 256],
+    [5000, 800, 4096, 4096, 800],
+    [5000, 800, 8192, 4992, 832],
+    [5000, 3500, 8192, 4944, 3392],
+    [8192, 8192, 8192, 4096, 4096],
+  ]) {
+    assert.deepEqual(nearestSize(w, h, limit), { width, height })
+    assert.deepEqual(nearestSize(h, w, limit), { width: height, height: width })
+    sizeCheck(width, height)
+    assert.ok(resolutionScale(width, height, limit))
+  }
 })

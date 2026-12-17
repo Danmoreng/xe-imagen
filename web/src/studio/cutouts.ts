@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ImageItem, Layout, Region } from './desk'
+import { bindPictures } from './pictureLabels'
+import type { Draft } from './store/draft'
 import { captionLayout } from './composition.js'
 import { readLayout } from './schema.js'
 
@@ -28,6 +30,28 @@ export function targetsFor(scene: Layout) {
     const name = r.type === 'text' && r.text ? 'Text ' + JSON.stringify(r.text) : r.desc || 'object'
     return Array.from(name.replaceAll('<|', '').replace(/\s+/g, ' ')).slice(0, 120).join('')
   })
+}
+
+// Keep target indices separate from scene indices. New objects, explicit
+// source crops and objects from another reference must retain their geometry.
+export function referenceTargets(scene: Layout, imageId: string, context: Draft) {
+  const targets: string[] = []
+  const indices: number[] = []
+  for (const [i, region] of scene.elements.entries()) {
+    if (region.crop || region.remove) continue
+    const desc = (region.type === 'text' && region.text ? 'Text ' + JSON.stringify(region.text) : region.desc)
+      .replace(/^(Change|Keep) · /, '').trim()
+    if (!desc || /^(add|insert|introduce|create|place a new)\b/i.test(desc)) continue
+    const bound = bindPictures(desc, context)
+    const mentions = [...bound.matchAll(/\uE000([^\uE001]+)\uE001/g)]
+    if (mentions.length && !mentions.some(m => m[1] === imageId)) continue
+    const name = bound.replace(/\uE000[^\uE001]+\uE001/g, '').replaceAll('<|', '').replace(/\s+/g, ' ').trim()
+    if (!name) continue
+    targets.push(Array.from(name).slice(0, 120).join(''))
+    indices.push(i)
+    if (targets.length === 32) break
+  }
+  return { targets, indices }
 }
 
 export function applyDetections(image: ImageItem, regions: Detection[]) {

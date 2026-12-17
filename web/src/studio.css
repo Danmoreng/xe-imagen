@@ -1098,3 +1098,22 @@ body {
   #canvas-tools .ed-toolbar { gap:2px; }
   .desk-result-toolbar .desk-toolbar-actions { gap:2px; }
 }
+
+.paper img.layout-reference { object-fit: contain; background: #101214; }
+.paper:has(.layout-reference) .box {
+  outline: 1.5px solid #fff;
+  box-shadow: 0 0 0 3px #0007, inset 0 0 0 1px #0006;
+}
+.paper:has(.layout-reference) .box.chosen {
+  outline: 2px solid #37ead2;
+  background: #11baa817;
+}
+.studio-root .backdrop-select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.desk-expansion-dialog .match-reference { display: flex; align-items: center; gap: 8px; }
+.desk-expansion-dialog .match-reference input { width: auto; accent-color: var(--teal); }

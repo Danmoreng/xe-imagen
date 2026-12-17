@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { draft, defaults, modelDefaults, activeModel, images, canEdit, cacheSupported,
   flux, hasStart, editingLayout, layout, selectedReferences } from './desk'
+import { nearestSize } from './geometry.js'
 import { moved } from './layoutEdit'
 import { updatePictures } from './store/draft'
 import Resolution from './Resolution.vue'
@@ -11,6 +12,10 @@ import { storeToRefs } from 'pinia'
 import { useEditorStore } from './store/editor'
 
 const { canvas, batch } = storeToRefs(useEditorStore())
+const matchedSize = computed(() => {
+  const image = selectedReferences.value[0]
+  return image && nearestSize(image.width, image.height, activeModel.value.max_side)
+})
 const sizes = [
   ['1:1', 1024, 1024],
   ['3:4', 768, 1024],
@@ -65,13 +70,9 @@ function reset() {
       <button
         type="button"
         class="desk-text-button"
-        v-if="selectedReferences[0]"
-        @click="
-          Object.assign(canvas, {
-            width: selectedReferences[0].width,
-            height: selectedReferences[0].height,
-          })
-        "
+        v-if="matchedSize"
+        :title="`Match Picture 1 at ${matchedSize.width} × ${matchedSize.height}`"
+        @click="Object.assign(canvas, matchedSize)"
       >
         Match size
       </button>

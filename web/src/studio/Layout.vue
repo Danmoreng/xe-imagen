@@ -23,6 +23,7 @@ import {
   type Layout,
   type Region,
 } from './desk'
+import { matchReference } from './store/queue'
 import { updatePictures } from './store/draft'
 import { bindLayout, renderLayout, sourceNumber } from './pictureLabels'
 import { useEditorStore } from './store/editor'
@@ -42,7 +43,7 @@ import ObjectInspector from './ObjectInspector.vue'
 
 const emit = defineEmits<{ apply: []; reveal: [] }>()
 const session = useEditorStore()
-const { selected, region, tool, grid, snap, undo, redo, sourceIndex, adjusting, maskOverride } = storeToRefs(session)
+const { selected, region, tool, grid, snap, undo, redo, sourceIndex, backdropIndex, hideBackdrop, adjusting, maskOverride } = storeToRefs(session)
 const { snapshot: past, record: remember, finish, change, moveLayout, duplicate, remove } = session
 const guideOpacity = ref(70)
 const paper = ref<HTMLElement>(),
@@ -75,6 +76,9 @@ const source = computed(() => {
 // reference here never reorders the images in the model request.
 const donor = computed(() => flux.value && !draft.init && sourceIndex.value >= 0
   ? selectedReferences.value[sourceIndex.value] : undefined)
+const reference = computed(() => !source.value && !donor.value && !guide.value
+  ? selectedReferences.value[backdropIndex.value] : undefined)
+const backdrop = computed(() => !hideBackdrop.value && reference.value)
 const hasMoves = computed(() => doc.value.elements.some(moved))
 const showMask = computed(() => !flux.value && hasMoves.value && (maskOverride.value ?? !preferDetails(doc.value)))
 const sourceImage = ref<HTMLImageElement>()
@@ -403,7 +407,7 @@ onUnmounted(() => {
   observer.disconnect()
   window.removeEventListener('keydown', key)
 })
-watch([doc, guide], fit, { deep: true, flush: 'post' })
+watch([doc, guide, backdrop], fit, { deep: true, flush: 'post' })
 async function load(e: Event, isGuide = false) {
   const el = e.target as HTMLInputElement,
     f = el.files?.[0]
@@ -494,6 +498,15 @@ defineExpose({json, importCaption, draw})
         <Icon name="redo" />
       </button>
       <ActionMenu label="Layout">
+        <template v-if="reference">
+          <button :aria-pressed="!hideBackdrop" @click="hideBackdrop = !hideBackdrop">Show reference</button>
+          <select v-if="draft.referenceIds.length > 1" v-model.number="backdropIndex"
+            class="backdrop-select" aria-label="Preview reference" @change="hideBackdrop = false">
+            <option v-for="(r, i) in selectedReferences" :key="draft.referenceIds[i]" :disabled="!r" :value="i">Reference {{ i + 1 }}</option>
+          </select>
+          <button v-if="options.grounding && doc.elements.length"
+            @click="hideBackdrop = false; matchReference(reference)">Match boxes to reference</button>
+        </template>
         <button :aria-pressed="grid" @click="grid = !grid">Grid</button>
         <button :aria-pressed="snap" title="Snap to a 25-unit grid" @click="snap = !snap">
           Snap
@@ -635,7 +648,9 @@ defineExpose({json, importCaption, draw})
               aria-label="Composite preview"
             />
           </template>
-          <img v-else-if="current?.hasLayout && !guide && !donor" :src="media(current)" alt="Rendered image" />
+          <img v-else-if="backdrop" class="layout-reference" :src="referenceMedia(backdrop)"
+            alt="Layout reference" draggable="false" />
+          <img v-else-if="!reference && current?.hasLayout && !guide && !donor" :src="media(current)" alt="Rendered image" />
           <img v-else-if="guide && !donor" :src="guide" alt="" :style="{ opacity: guideOpacity / 100 }" />
           <div
             v-for="(r, i) in doc.elements"
@@ -654,7 +669,7 @@ defineExpose({json, importCaption, draw})
               class="box-content"
               :style="{ color: r.color_palette[0] || doc.color_palette[1] || '#151515' }"
             >
-              <template v-if="!guide && !source && !donor && !current?.hasLayout">
+              <template v-if="!guide && !source && !donor && !backdrop && (reference || !current?.hasLayout)">
                 <span v-if="r.type === 'text'" class="letters">{{ r.text || 'Text' }}</span>
                 <Train v-else-if="r.desc === poster.elements[2].desc" />
                 <div

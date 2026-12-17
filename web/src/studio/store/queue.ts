@@ -58,9 +58,10 @@ import {
 import { editInputs, moved, preferDetails } from '../layoutEdit'
 import { ref, computed, toRaw, watch } from 'vue'
 import { type Additions, type LinkRequest, linkInput, applyLink } from '../relationships'
-import { type Detection, targetsFor, imageScene } from '../cutouts'
+import { type Detection, targetsFor, referenceTargets, imageScene } from '../cutouts'
 import { useEditorStore } from './editor'
 import { bindLayout, bindPictures, renderRecipe, renderPictures } from '../pictureLabels'
+import { nearestSize, referenceBox, resolutionScale } from '../geometry.js'
 import { sizeCheck } from '../schema.js'
 
 interface DecodePass {
@@ -117,17 +118,30 @@ export const useQueueStore = defineStore('queue', () => {
       : 1
     const pngs: string[] = []
     let total = 0
-    for (const r of inputs) {
+    for (const [index, r] of inputs.entries()) {
       let blob = await pixels(referenceMedia(r))
-      if (scale < 1) {
+      // Native reference encoding center-crops down to the grid before validation.
+      // An init image is resized to the requested output by the engine instead.
+      const invalidCrop = !(recipe.init && index === 0) &&
+        !resolutionScale(Math.floor(r.width / 16) * 16, Math.floor(r.height / 16) * 16)
+      if (scale < 1 || invalidCrop) {
         const bitmap = await createImageBitmap(blob)
         const c = document.createElement('canvas')
-        const fit = Math.max(scale, 256 / Math.min(bitmap.width, bitmap.height))
-        const w = Math.floor(bitmap.width * fit / 16) * 16
-        const h = Math.floor(bitmap.height * fit / 16) * 16
-        c.width = Math.min(w, 6 * h)
-        c.height = Math.min(h, 6 * w)
-        c.getContext('2d')!.drawImage(bitmap, 0, 0, c.width, c.height)
+        if (invalidCrop) {
+          const size = nearestSize(bitmap.width * scale, bitmap.height * scale, 8192, 2048 ** 2)
+          c.width = size.width
+          c.height = size.height
+          const factor = Math.min(c.width / bitmap.width, c.height / bitmap.height)
+          const dw = bitmap.width * factor, dh = bitmap.height * factor
+          c.getContext('2d')!.drawImage(bitmap, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh)
+        } else {
+          const fit = Math.max(scale, 256 / Math.min(bitmap.width, bitmap.height))
+          const w = Math.floor(bitmap.width * fit / 16) * 16
+          const h = Math.floor(bitmap.height * fit / 16) * 16
+          c.width = Math.min(w, 6 * h)
+          c.height = Math.min(h, 6 * w)
+          c.getContext('2d')!.drawImage(bitmap, 0, 0, c.width, c.height)
+        }
         bitmap.close()
         blob = await new Promise<Blob>((resolve, reject) =>
           c.toBlob((b) => (b ? resolve(b) : reject(new Error('Reference conversion failed.'))))
@@ -188,7 +202,7 @@ export const useQueueStore = defineStore('queue', () => {
   } | null>(null)
   // Bookmarks only restore the originating tab's selection and pending tools.
   // Gallery registration is independent of every browser.
-  type Bookmark = { sourceId?: string; id: string; recipe: Recipe; magic: boolean; created: number }
+  type Bookmark = { match?: (regions: Detection[]) => string; sourceId?: string; id: string; recipe: Recipe; magic: boolean; created: number }
   const tracked = new Map<string, Bookmark>()
   const keyPrefix = 'imagen.job.'
   const enhancingId = ref('')
@@ -286,6 +300,57 @@ export const useQueueStore = defineStore('queue', () => {
   )
   const detected = ref<{ image: ImageItem; regions: Detection[] } | null>(null)
   const locating = ref(false)
+
+  // Keep the completion callback local to this tab. A delayed result must
+  // never replace a newer scene, a user's drag, or a different reference.
+  async function matchReference(image: ReferenceImage) {
+    if (locating.value || groundId.value || !options.value.grounding) return
+    const editor = useEditorStore(pinia)
+    const scene = layout.value
+    const signature = () => JSON.stringify([
+      layout.value, draft.structured, draft.model, draft.mode, draft.referenceIds, draft.init,
+      editor.backdropIndex, editor.hideBackdrop, editor.sourceId,
+    ])
+    const before = signature()
+    const { targets, indices } = referenceTargets(scene, image.id, draft)
+    if (!targets.length) {
+      status.value = 'No existing objects to match'
+      return
+    }
+    locating.value = true
+    error.value = ''
+    try {
+      const reference_png = await b64(await pixels(referenceMedia(image)))
+      if (before !== signature()) return
+      const job = await api('/v1/ground', { targets, reference_png })
+      groundId.value = job.id
+      tracked.set(job.id, {
+        id: job.id, recipe: structuredClone(toRaw(draft)), magic: false, created: Date.now(),
+        match(regions) {
+          if (layout.value !== scene || before !== signature()) return 'Layout changed · kept your edits'
+          const found = new Map<number, number[]>()
+          for (const { index, bbox } of regions) {
+            if (index === undefined || !Number.isInteger(index) || indices[index] === undefined) continue
+            const box = referenceBox(bbox, image, scene)
+            if (box) found.set(indices[index], box)
+          }
+          if (!found.size) return 'No matches · kept the original boxes'
+          if ([...found].every(([i, box]) => box.every((v, j) => scene.elements[i].bbox[j] === v)))
+            return 'Matched boxes already in place'
+          editor.change(() => {
+            for (const [i, box] of found) scene.elements[i].bbox = box
+            if (layoutSource.value) layoutSource.value.suggested = scene.elements.length - found.size
+          })
+          return 'Matched ' + found.size + ' of ' + scene.elements.length + ' boxes · Undo to revert'
+        },
+      })
+    } catch (e) {
+      error.value = 'Could not match the reference. Your layout is unchanged. ' + String(e)
+    } finally {
+      locating.value = false
+      void refreshQueue()
+    }
+  }
 
   async function locate(image: ImageItem) {
     if (locating.value || groundId.value || submitting.value) return
@@ -405,7 +470,9 @@ export const useQueueStore = defineStore('queue', () => {
             }
           }
         }
-        status.value = 'Ready · ' + duration(job.elapsed_s) + ' total'
+        status.value = item.match && id === groundId.value
+          ? item.match(job.regions ?? [])
+          : 'Ready · ' + duration(job.elapsed_s) + ' total'
       } else if (job.state === 'cancelled') {
         status.value = 'Cancelled'
       } else {
@@ -625,7 +692,7 @@ export const useQueueStore = defineStore('queue', () => {
   return {
     deleteReference, controlGpu, expansion, enhancing, submitting, running, waitingForGpu,
     queue, recent, capacity, activeCount, busy, cancelling, progressText, enhancement, relating,
-    relationJob, relate, groundId, groundJob, detected, locating, locate,
+    relationJob, relate, groundId, groundJob, detected, locating, locate, matchReference,
     editOriginal, stopPolling, cancelJob, expand, generate, setup, enhancingId
   }
 })
@@ -637,6 +704,6 @@ export const {
   relationJob, groundId, groundJob, detected, locating
 } = storeToRefs(store)
 export const {
-  deleteReference, controlGpu, relate, locate, editOriginal, stopPolling, cancelJob, expand,
+  deleteReference, controlGpu, relate, locate, matchReference, editOriginal, stopPolling, cancelJob, expand,
   generate, setup
 } = store

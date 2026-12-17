@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // SPDX-License-Identifier: Apache-2.0
+import { useEditorStore } from './store/editor'
 import { isJson } from './caption'
 import { captionLayout } from './composition.js'
 import { computed, ref, watch, nextTick } from 'vue'
 import {
   canLayout,
+  options,
   expansion,
   enhancing,
   enhancement,
@@ -14,11 +16,16 @@ import {
   cancelJob,
   cancelling,
 } from './desk'
-const emit = defineEmits<{ keep: [text: string]; apply: [value: string, design: boolean] }>()
+const emit = defineEmits<{ keep: [text: string]; apply: [value: string, design: boolean, align: boolean] }>()
+const editor = useEditorStore()
+const align = ref(true)
 const dialog = ref<HTMLDialogElement>(),
   candidate = ref('')
 watch([expansion, enhancing], async ([result, pending], [previous]) => {
-  if (result && result !== previous) candidate.value = result.caption
+  if (result && result !== previous) {
+    candidate.value = result.caption
+    align.value = true
+  }
   await nextTick()
   if (result || pending) {
     if (!dialog.value?.open) dialog.value?.showModal()
@@ -43,10 +50,12 @@ const preview = computed(() => {
     return null
   }
 })
+const canAlign = computed(() => !!(options.value.grounding && draft.referenceIds.length &&
+  preview.value?.scene.elements.length && canLayout.value))
 function apply(design = false) {
   const value = candidate.value.trim()
   if (!value) return
-  emit('apply', value, design)
+  emit('apply', value, design, design && canAlign.value && align.value)
 }
 </script>
 <template>
@@ -78,6 +87,9 @@ function apply(design = false) {
           >{{ preview.scene.elements.length }} objects · {{ preview.suggested }} suggested
           positions</strong
         >
+        <label v-if="canAlign" class="match-reference">
+          <input type="checkbox" v-model="align" /> Match boxes to the reference image{{ draft.referenceIds.length > 1 ? ' ' + (editor.backdropIndex + 1) : '' }}
+        </label>
         <p v-if="draft.structured">
           Applying the layout replaces the scene. Using only the description keeps your current objects.
         </p>

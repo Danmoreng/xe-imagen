@@ -98,8 +98,15 @@ Start with a text prompt in **Generate**. Drag the handle below the prompt to re
 
 - **Parameters** lets you choose Quality or Speed, a sampler, a scheduler and an unsigned 64-bit seed. Set **Batch** to submit several images at once. Each image increments the seed, wrapping at 64 bits.
 - **Resolution** scales both dimensions together. Anima accepts multiples of 16 from 256 to 1920 pixels per side, with a maximum aspect ratio of 6:1. For Ideogram and FLUX.3, the same controls set the size of the result and the layout. These two models support up to 16,777,216 pixels (4096 × 4096 square) and use overlapping VAE tiles above 4,194,304 pixels. Choose another ratio or enter dimensions manually if only one size fits.
+- **Match size** uses the nearest valid width and height for Picture 1 on the active model’s 16-pixel grid. It respects side, area and aspect limits without forcing a preset. The stored picture stays unchanged. If a reference is too small or too narrow to encode, Studio fits it into a valid padded request copy.
 - **Picture references** appear as thumbnails in your prompt. Type **@** or click a thumbnail to insert a picture. Click a picture in the prompt to replace it. Reordering pictures keeps each mention linked to the same image. Studio uses the model's reference syntax when sending the request.
 - **Enhance** (the sparkle icon) lets you review the result before changing your draft. **Apply layout** imports objects, text, style and boxes. For captions without coordinates, Studio suggests positions using placement hints and a grid. **Use description only** updates the prompt and keeps existing objects. **Use original JSON** retains the unmodified caption or edit instructions in a separate JSON editor. Paste a layout into the prompt to review it, or use **JSON** below the generation parameters.
+
+#### Place boxes over a reference
+
+Choose or upload a picture to see it in the preview and behind the layout boxes. For multiple inputs, use the reference selector in the preview or the **Layout** menu. This changes only the backdrop and the picture used for matching. **Layout → Show reference** hides or reveals it. Studio fits the image without stretching it or changing output dimensions.
+
+With **Enhance → Apply layout**, leave **Match boxes to the reference image** checked to run an extra local Qwen3-VL detection pass. Studio looks for up to 32 targets in the selected picture. Unmatched boxes keep their positions. Check the result, drag the boxes or use **Undo** to revert the match. You can run **Layout → Match boxes to reference** again. Editing the layout while detection runs discards its result. Matching adjusts placement only and leaves pixel crops and masks alone.
 
 #### Edit a layout
 

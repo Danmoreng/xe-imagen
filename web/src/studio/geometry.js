@@ -22,6 +22,26 @@ export function pixels(box, width, height) {
   return [x * width, y * height, (r - x) * width, (b - y) * height].map((n) => Math.round(n / 1000))
 }
 
+// For each possible width the valid heights form one contiguous interval.
+// Choose the closest pair in pixels, even at the aspect and area boundaries.
+export function nearestSize(width, height, limit = 8192, maxPixels = 4096 ** 2) {
+  const maxSide = Math.min(8192, limit)
+  let best = { width: 256, height: 256 }
+  let distance = Infinity
+  for (let w = 256; w <= maxSide; w += 16) {
+    const low = Math.max(256, Math.ceil(w / 6 / 16) * 16)
+    const high = Math.floor(Math.min(maxSide, 6 * w, maxPixels / w) / 16) * 16
+    if (low > high) continue
+    const h = clamp(Math.round(height / 16) * 16, low, high)
+    const d = (w - width) ** 2 + (h - height) ** 2
+    if (d < distance || (d === distance && w * h > best.width * best.height)) {
+      best = { width: w, height: h }
+      distance = d
+    }
+  }
+  return best
+}
+
 // Valid sizes on the engine's 16-pixel grid, with exactly the original ratio.
 export function resolutionScale(width, height, limit = 8192) {
   if (
@@ -38,4 +58,17 @@ export function resolutionScale(width, height, limit = 8192) {
   const min = Math.ceil(256 / Math.min(x, y))
   const max = Math.floor(Math.min(limit / Math.max(x, y), Math.sqrt(4096 ** 2 / (x * y))))
   return { x, y, min, max, value: a / 16, ratio: x / 16 + ':' + y / 16 }
+}
+
+// Grounding returns [top, left, bottom, right] in reference coordinates.
+// Reproduce object-fit: contain, including the centered margins on the paper.
+export function referenceBox(box, image, canvas) {
+  if (!Array.isArray(box) || box.length !== 4 ||
+      !box.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)) return null
+  if (box.join() === "0,0,1000,1000") return null
+  const aspect = (image.width / image.height) / (canvas.width / canvas.height)
+  if (!Number.isFinite(aspect) || aspect <= 0) return null
+  const scale = [Math.min(1, 1 / aspect), Math.min(1, aspect)]
+  const [t, l, b, r] = box.map((v, i) => Math.round(500 + (v - 500) * scale[i % 2]))
+  return t < b && l < r ? [t, l, b, r] : null
 }

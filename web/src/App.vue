@@ -16,7 +16,8 @@ import { bindPictures, renderPictures } from './studio/pictureLabels'
 import { storeToRefs } from 'pinia'
 import { useEditorStore } from './studio/store/editor'
 import { originalJSON, parked } from './studio/store/draft'
-import { isCaption } from './studio/store/gallery'
+import { isCaption, selectedReferences, referenceMedia } from './studio/store/gallery'
+import { matchReference } from './studio/store/queue'
 import { captionLayout } from './studio/composition.js'
 import {
   setup,
@@ -74,8 +75,13 @@ const routes = [
 ] as const
 const tab = ref(route() === '/gallery' ? '/gallery' : '/')
 const session = useEditorStore()
-const { prompt, canvas, showResult, batch, rawCaption } = storeToRefs(session)
+const { prompt, canvas, showResult, batch, rawCaption, backdropIndex, hideBackdrop } = storeToRefs(session)
 const { commitPrompt, pauseScene, resetHistory } = session
+const backdrop = computed(() => selectedReferences.value[backdropIndex.value])
+const previewReference = computed(() => !draft.structured && (!showResult.value || !current.value) && backdrop.value)
+watch([() => draft.referenceIds.join(','), () => draft.mode, () => draft.init], () => {
+  if (draft.referenceIds.length) showResult.value = false
+})
 const canvasVisible = computed(() => canLayout.value && draft.structured && (!showResult.value || !current.value))
 watch(() => current.value?.id, id => { showResult.value = !!id && !layoutSource.value?.imageId })
 watch(() => draft.structured, () => { showResult.value = false })
@@ -165,13 +171,17 @@ function openJobLayout(image: ImageItem) {
   go('/layout')
 }
 const index = computed(() => images.value.findIndex((i) => i.id === current.value?.id))
-function applyCaption(value: string, design = false) {
+function applyCaption(value: string, design = false, align = false) {
   if (!expansion.value) return
   commitPrompt()
   try {
     if (isJson(value)) {
-      if (design) importScene(value)
-      else {
+      if (design) {
+        importScene(value)
+        session.sourceIndex = -1
+        hideBackdrop.value = false
+        if (align && backdrop.value) void matchReference(backdrop.value)
+      } else {
         const description = (parseScene(value).layout as typeof layout.value).high_level_description
         if (!description) throw new Error('No description found. Apply the layout instead.')
         prompt.value = bindPictures(description, draft)
@@ -230,7 +240,7 @@ watch(detected, (result) => {
 function designPrompt() {
   const image = current.value
   if (
-    !draft.structured && !parked.value &&
+    !draft.structured && !parked.value && !draft.referenceIds.length &&
     options.value.grounding &&
     image &&
     !image.recipe.layout &&
@@ -246,6 +256,7 @@ function reuseImage(image: ImageItem) {
 }
 async function editImage(image: ImageItem, edit = true) {
   if (await galleryReference(image, edit)) {
+    showResult.value = false
     if (edit) resetHistory()
     go('/')
   }
@@ -477,29 +488,35 @@ onUnmounted(() => {
           <section class="desk-result island">
             <div class="desk-result-toolbar">
               <div id="canvas-tools" v-show="canvasVisible"></div>
-              <span v-if="!canvasVisible" class="result-summary">
+              <select v-if="previewReference && draft.referenceIds.length > 1" v-model.number="backdropIndex"
+                aria-label="Preview reference" class="backdrop-select">
+                <option v-for="(r, i) in selectedReferences" :key="draft.referenceIds[i]" :disabled="!r" :value="i">Reference {{ i + 1 }}</option>
+              </select>
+              <span v-else-if="previewReference" class="result-summary">Reference {{ backdropIndex + 1 }} · {{ previewReference.width }} × {{ previewReference.height }}</span>
+              <span v-else-if="!canvasVisible" class="result-summary">
                 <template v-if="current">{{ current.width }} × {{ current.height }} · {{ current.quantization }} · {{ duration(current.generationTime) }}</template>
                 <template v-else>Preview · {{ canvas.width }} × {{ canvas.height }}</template>
               </span>
               <div v-if="current" class="desk-toolbar-actions">
                 <button
-                  v-if="canLayout && draft.structured"
+                  v-if="(canLayout && draft.structured) || backdrop"
                   class="desk-icon-button"
-                  :title="canvasVisible ? 'Show result' : 'Show layout'"
-                  :aria-label="canvasVisible ? 'Show result' : 'Show layout'"
+                  :title="canvasVisible || previewReference ? 'Show result' : draft.structured ? 'Show layout' : 'Show reference'"
+                  :aria-label="canvasVisible || previewReference ? 'Show result' : draft.structured ? 'Show layout' : 'Show reference'"
                   @click="showResult = !showResult"
                 >
-                  <Icon :name="canvasVisible ? 'picture' : 'layout'" />
+                  <Icon :name="canvasVisible || previewReference ? 'picture' : 'layout'" />
                 </button>
-                <button class="desk-icon-button" title="Open viewer" @click="openViewer(current)">
+                <button v-if="!previewReference" class="desk-icon-button" title="Open viewer" @click="openViewer(current)">
                   <Icon name="expand" />
                 </button>
               </div>
             </div>
             <Layout v-if="canLayout && draft.structured" :key="editorKey" ref="editor" v-show="canvasVisible" @reveal="showResult = false" @apply="go('/')" />
             <div v-if="!canvasVisible" class="desk-preview">
+              <img v-if="previewReference" :src="referenceMedia(previewReference)" alt="Reference preview" />
               <button
-                v-if="current"
+                v-else-if="current"
                 class="desk-preview-button"
                 title="View image"
                 @click="openViewer(current)"

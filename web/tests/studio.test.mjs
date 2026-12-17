@@ -60,8 +60,8 @@ async function fixture(t, profiles = {}, hasTouch = false) {
         const row = {
           id,
           name,
-          width: 1,
-          height: 1,
+          width: Buffer.from(base64, 'base64').readUInt32BE(16),
+          height: Buffer.from(base64, 'base64').readUInt32BE(20),
           bytes: Buffer.from(base64, 'base64').length,
           created: Date.now(),
         }
@@ -1869,4 +1869,91 @@ test('embedded Studio keeps navigation, jobs and media under its same-origin mou
   await studio.locator('#run').waitFor()
   assert.deepEqual(requests.filter(path=>!path.startsWith('/api/studio/')),[])
   assert.deepEqual(errors,[])
+})
+
+async function referenceCaption(p) {
+  await p.setInputFiles('input[type=file]', ['first.png', 'second.png'].map(name =>
+    ({ name, mimeType: 'image/png', buffer: png })))
+  await p.waitForSelector('img[alt="Reference preview"]')
+  await p.getByLabel('Preview reference').selectOption('1')
+  const src = await p.locator('.desk-reference-picture img').last().getAttribute('src')
+  assert.equal(await p.locator('img[alt="Reference preview"]').getAttribute('src'), src)
+  await p.getByRole('button', { name: 'Enhance', exact: true }).click()
+  await p.fill('#expanded-prompt', JSON.stringify({
+    instruction_caption: { high_level_instruction: 'Add a flower beside the square',
+      content_change_instructions: [{ desc: 'Add a flower', bbox: [600, 650, 850, 900] }],
+      content_that_stay_the_same: [{ desc: 'Orange square', bbox: [100, 100, 900, 900] }] },
+  }))
+  return src
+}
+
+test('match existing objects on the chosen reference, preserve additions and undo independently', async t => {
+  const { p, errors } = await fixture(t)
+  const src = await referenceCaption(p)
+  await p.getByRole('button', { name: 'Apply layout' }).click()
+  await p.waitForSelector('.paper .layout-reference')
+  assert.equal(await p.locator('.layout-reference').getAttribute('src'), src)
+  const boxes = () => p.locator('.box').evaluateAll(nodes => nodes.map(n => n.style.left))
+  await p.getByText('Matched 1 of 2 boxes', {exact:false}).waitFor()
+  assert.deepEqual(await boxes(), ['65%', '12.5%'])
+  await p.click('[title="Undo"]')
+  assert.deepEqual(await boxes(), ['65%', '10%'])
+  await p.click('[title="Redo"]')
+  assert.deepEqual(await boxes(), ['65%', '12.5%'])
+  assert.deepEqual(errors, [])
+})
+
+test('opt out of automatic matching and ignore a late manual match after editing', async t => {
+  const { p, errors } = await fixture(t)
+  await referenceCaption(p)
+  await p.getByLabel('Match boxes to the reference image').uncheck()
+  await p.getByRole('button', { name: 'Apply layout' }).click()
+  await p.waitForSelector('.layout-reference')
+  let release
+  const pause = new Promise(resolve => { release = resolve })
+  await p.route('**/v1/images/ground', async r => { await pause; await r.fallback() })
+  const pending = p.waitForRequest(r => r.url().endsWith('/v1/images/ground'))
+  await p.click('summary[aria-label="Layout"]')
+  await p.getByText('Match boxes to reference').click()
+  await pending
+  await p.fill('#prompt', 'Keep my later edit')
+  release()
+  await p.getByText('Layout changed · kept your edits').waitFor()
+  assert.equal(await p.locator('.box').last().evaluate(n => n.style.left), '10%')
+  assert.deepEqual(errors, [])
+})
+
+test('Match size snaps a non-grid upload in both editors and submits the custom dimensions', async t => {
+  const { p, jobs, errors } = await fixture(t)
+  const base64 = await p.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1001
+    canvas.height = 753
+    return canvas.toDataURL().split(',')[1]
+  })
+  await p.setInputFiles('input[type=file]', { name: 'custom.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') })
+  for (const layout of [false, true]) {
+    if (layout) {
+      await p.getByText('Layout tools').click()
+      await p.getByLabel('Width', {exact:true}).fill('1024')
+    }
+    await p.getByRole('button', {name:'Match size'}).click()
+    assert.equal(await p.getByLabel('Width', {exact:true}).inputValue(), '1008')
+    assert.equal(await p.getByLabel('Height', {exact:true}).inputValue(), '752')
+    assert.equal(await p.getByLabel('Aspect ratio').inputValue(), '-1')
+  }
+  await p.click('#run')
+  await waitForResults(p, 1)
+  assert.deepEqual([jobs[0].width, jobs[0].height], [1008, 752])
+  assert.deepEqual(errors, [])
+})
+
+test('Match size also supplies an encodable request copy for a tiny reference', async t => {
+  const { p, jobs } = await fixture(t)
+  await p.setInputFiles('input[type=file]', {name:'tiny.png', mimeType:'image/png', buffer:png})
+  await p.getByRole('button', {name:'Match size'}).click()
+  await p.click('#run')
+  await waitForResults(p, 1)
+  const copy = Buffer.from(jobs[0].reference_png[0], 'base64')
+  assert.deepEqual([jobs[0].width, jobs[0].height, copy.readUInt32BE(16), copy.readUInt32BE(20)], [256, 256, 256, 256])
 })
