@@ -7,9 +7,7 @@ exe="${BUILD_DIR:-build}/xe-imagen"
 version=$("$exe" --version)
 version=${version#XE Imagen }
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]
-variant=core
-if grep -q "^XE_GEMMA_SOURCE:PATH=." "${BUILD_DIR:-build}/CMakeCache.txt"; then variant=search; fi
-name="xe-imagen-$version-linux-x86_64-$variant"
+name="xe-imagen-$version-linux-x86_64"
 mkdir -p dist
 tmp=$(mktemp -d dist/stage.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT

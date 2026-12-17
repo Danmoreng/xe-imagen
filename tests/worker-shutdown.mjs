@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readlinkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -26,6 +26,15 @@ try {
   const [line] = await Promise.race([once(server.stdout, 'data'), ended])
   assert.match(String(line), /http:\/\/127\.0\.0\.1:/)
   const base = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0]
+  // A property probe must not keep the server in the render device owner list.
+  const fds = '/proc/'+server.pid+'/fd/'
+  for (const fd of readdirSync(fds)) {
+    try {
+      assert(!readlinkSync(fds+fd).startsWith('/dev/dri/renderD'))
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e
+    }
+  }
   const post = (path, body, timeout) => fetch(base+'/v1/'+path, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify(body), signal:AbortSignal.timeout(timeout)

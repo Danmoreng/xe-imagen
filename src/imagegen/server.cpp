@@ -695,6 +695,60 @@ class Inference {
     }
 };
 
+// zeInit can retain a render node until process exit, even without a context.
+// Probe before the first Studio thread starts. A host lease must see an idle
+// server after the probe, including while the CPU gallery worker is active.
+Json probe_hardware() {
+    auto describe = [](GpuSupport hw) {
+        return Json{{"support_tier", hw.tier}, {"support_reason", hw.reason}, {"gpu_arch", hw.arch}};
+    };
+    int pair[2];
+    if (::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
+        return describe({});
+    auto pid = ::fork();
+    if (pid == 0) {
+        ::close(pair[0]);
+        try {
+            Json result;
+            try {
+                auto devices = L0Runtime::probe_devices();
+                result = describe(devices.empty() ? GpuSupport{} : devices.front().support);
+            } catch (const std::exception& e) {
+                result = describe({"", "unsupported", e.what()});
+            }
+            auto message = result.dump();
+            ::send(pair[1], message.data(), message.size(), MSG_NOSIGNAL);
+        } catch (...) {
+            // Search and gallery access remain available without a GPU.
+        }
+        ::_exit(0);
+    }
+    ::close(pair[1]);
+    if (pid < 0) {
+        ::close(pair[0]);
+        return describe({});
+    }
+    pollfd channel{pair[0], POLLIN, 0};
+    char data[1024];
+    const auto deadline = Timer::now() + 5s;
+    ssize_t n = -1;
+    while (!stop_requested()) {
+        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Timer::now()).count();
+        if (ms <= 0) break;
+        auto ready = ::poll(&channel, 1, int(ms));
+        if (ready == 0) break;
+        if (ready > 0) n = ::recv(pair[0], data, sizeof data, MSG_DONTWAIT | MSG_TRUNC);
+        if (n >= 0 || errno != EINTR) break;
+    }
+    ::close(pair[0]);
+    if (n < 0)
+        ::kill(pid, SIGKILL);
+    while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+    if (n <= 0 || size_t(n) > sizeof data)
+        return describe({});
+    return Json::parse(data, data + n);
+}
+
 // A single worker owns all Level Zero objects. It never waits for HTTP
 // while running a job. Shutdown drains accepted work before exit.
 class Engine {
@@ -716,17 +770,7 @@ class Engine {
     bool released = true, sleeping = false, waiting_for_gpu = false;
     Family load_family = default_model.family;
     std::string loading, last_error;
-    // Property probe only. CPU-only Studio and isolated workers can still
-    // serve the gallery if the Level Zero loader cannot find a GPU.
-    const Json hardware = []() -> Json {
-        try {
-            auto devices = L0Runtime::probe_devices();
-            auto hw = devices.empty() ? GpuSupport{} : devices.front().support;
-            return {{"support_tier",hw.tier},{"support_reason",hw.reason},{"gpu_arch",hw.arch}};
-        } catch (const std::exception& e) {
-            return {{"support_tier","unsupported"},{"support_reason",e.what()},{"gpu_arch",""}};
-        }
-    }();
+    const Json hardware = probe_hardware();
     std::thread worker;
     // Keep filesystem probes independent from queue and GPU state.
     std::mutex discovery_mutex;

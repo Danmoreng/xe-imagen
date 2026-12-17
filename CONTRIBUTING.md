@@ -7,16 +7,13 @@ Open an issue for significant design changes. Keep code, documentation and UI te
 3. For GPU changes include the GPU model, driver and compiler versions, workload, seed, mode, cold versus warm state and timings. Separate image similarity from subjective quality.
 4. Check `git diff --check` and inspect the staged files. Never commit model files, exported tokenizer assets, private prompts, reference images, gallery databases or local paths.
 
-The continuous integration workflow builds both editions and runs the CPU and browser suites. Actual GPU results require a dedicated device.
+The continuous integration workflow builds the unified executable and runs the CPU and browser suites. Actual GPU results require a dedicated device.
 
 ## Regression checks
 
 The Linux workflow runs ASan and UBSan together on the complete CPU suite.
 TSan runs separately on Studio HTTP, worker shutdown, Gallery and embedding IPC.
-Both sanitizer configurations cover the core and search editions. Pass
-`--gemma .cache/llama.cpp` after running `scripts/search-source.sh` to include
-the search backend. Instrumented builds use CPU search and a mock IPC worker.
-Release search builds also include Vulkan.
+Native gallery search ships in every build. The GPU-free suites use synthetic tensors and a mock IPC worker.
 For local runs with the pinned SDK, run `scripts/intel-sdk.sh` first, then use
 separate build directories. The build script keeps the SDK library path active
 for CTest and the Node subprocesses.

@@ -37,7 +37,7 @@ set(BACKEND_REQUESTS
     src/imagegen/backends/flux3/request.cpp)
 
 # Extend conversion diagnostics to production code shared by the CLI and tests.
-set_property(SOURCE src/safetensors.cpp src/imagegen/encoder.cpp src/imagegen/backends/anima/tokenizer.cpp
+set_property(SOURCE src/imagegen/gemma/model.cpp src/safetensors.cpp src/imagegen/encoder.cpp src/imagegen/backends/anima/tokenizer.cpp
              APPEND PROPERTY COMPILE_OPTIONS -Wconversion)
 
 set(XE_GENERATION_SOURCES
@@ -85,12 +85,12 @@ target_include_directories(xe-imagen PRIVATE src)
 target_compile_options(xe-imagen PRIVATE ${XE_OPT} -Wall -Wextra)
 target_link_libraries(xe-imagen PRIVATE ze_loader Threads::Threads PNG::PNG ICU::uc ICU::i18n nlohmann_json::nlohmann_json)
 # SHA-NI acceleration for multi-GiB checkpoints; portable implementation otherwise.
-set(XE_GEMMA_SOURCE "" CACHE PATH "Local llama.cpp source for EmbeddingGemma 2")
-if(XE_GEMMA_SOURCE)
-    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-else()
-    find_package(OpenSSL QUIET COMPONENTS Crypto)
-endif()
+find_package(OpenSSL QUIET COMPONENTS Crypto)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+set(GEMMA_CPU src/imagegen/gemma/model.cpp src/imagegen/gemma/engine.cpp
+    src/imagegen/gemma/cpu.cpp src/imagegen/gemma/image.cpp)
+target_sources(xe-imagen PRIVATE ${GEMMA_CPU} src/imagegen/gemma/gpu.cpp)
+target_link_libraries(xe-imagen PRIVATE OpenMP::OpenMP_CXX)
 if(OpenSSL_FOUND)
     target_link_libraries(xe-imagen PRIVATE OpenSSL::Crypto)
     target_compile_definitions(xe-imagen PRIVATE XE_IMAGEGEN_OPENSSL)
@@ -161,6 +161,8 @@ if(XE_TESTS)
     endforeach()
     cpu_suite(safetensors src/safetensors.cpp)
     cpu_suite(embedder src/imagegen/embedding.cpp)
+    cpu_suite(gemma ${GEMMA_CPU})
+    target_link_libraries(test_imagegen_gemma PRIVATE OpenMP::OpenMP_CXX)
     set_tests_properties(test_imagegen_embedder PROPERTIES TIMEOUT 20)
     set_source_files_properties(tests/test_imagegen_safetensors.cpp PROPERTIES COMPILE_OPTIONS -Wconversion)
     cpu_suite(block src/safetensors.cpp)
@@ -178,37 +180,17 @@ if(XE_TESTS)
     add_test(NAME studio_http COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http.mjs" $<TARGET_FILE:xe-imagen>)
     add_test(NAME studio_shutdown COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/worker-shutdown.mjs" $<TARGET_FILE:xe-imagen>)
     add_test(NAME studio_gallery COMMAND "${NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/gallery.mjs" $<TARGET_FILE:xe-imagen>
-             $<$<BOOL:${XE_GEMMA_SOURCE}>:--search>)
+             --search)
 endif()
 
-# Optional, statically linked multimodal gallery search. Build from a local
-# pinned llama.cpp tree. Never fetch dependencies or model weights at runtime.
 find_package(SQLite3 REQUIRED)
 if(TARGET SQLite3::SQLite3)
     target_link_libraries(xe-imagen PRIVATE SQLite3::SQLite3)
 else()
     target_link_libraries(xe-imagen PRIVATE SQLite::SQLite3)
 endif()
-if(XE_GEMMA_SOURCE)
-    enable_language(C)
-    foreach(opt BUILD_SHARED_LIBS LLAMA_BUILD_COMMON LLAMA_BUILD_TESTS LLAMA_BUILD_TOOLS
-            LLAMA_BUILD_EXAMPLES LLAMA_BUILD_SERVER LLAMA_BUILD_APP LLAMA_BUILD_UI
-            LLAMA_OPENSSL GGML_BACKEND_DL GGML_CUDA GGML_OPENMP MTMD_VIDEO GGML_NATIVE)
-        set(${opt} OFF CACHE BOOL "" FORCE)
-    endforeach()
-    set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
-    # Keep absolute checkout paths out of llama.cpp's __FILE__ diagnostics.
-    if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$" AND CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang)$")
-        add_compile_options("-fmacro-prefix-map=${XE_GEMMA_SOURCE}=llama.cpp")
-    endif()
-    add_subdirectory("${XE_GEMMA_SOURCE}" gemma EXCLUDE_FROM_ALL)
-    target_link_libraries(xe-imagen PRIVATE llama mtmd)
-    target_compile_definitions(xe-imagen PRIVATE XE_GEMMA)
-endif()
 target_sources(xe-imagen PRIVATE src/imagegen/embedding.cpp src/imagegen/gallery.cpp)
 
-# Apply our warning policy only to XE targets. Instrumented builds of the
-# pinned llama.cpp also compile libstdc++ regex headers with GCC 13.
 get_property(xe_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(target IN LISTS xe_targets)
     target_compile_options(${target} PRIVATE -Werror=return-type -Werror=uninitialized)

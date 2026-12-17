@@ -60,8 +60,7 @@ Gallery search
 The optional EmbeddingGemma 2 integration adapts the retrieval protocol
 from BetterSearch (327d8c87b3b9f543a3a9103f1e95553e4b5471b9).
 See third_party/BetterSearch-LICENSE.txt.
-The optional inference backend links llama.cpp and mtmd. See
-third_party/llama-LICENSE.txt and third_party/vision-dependencies-LICENSE.txt.
+The text and vision encoders run in XE Imagen. Model weights are supplied separately.
 
 JSON support
 ------------

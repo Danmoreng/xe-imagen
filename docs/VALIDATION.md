@@ -1,5 +1,7 @@
 # Release validation on the Arc Pro B70
 
+For the newer native EmbeddingGemma 2 checks, see [text, vision and gallery validation](NATIVE-EMBEDDING-PLAN.md#implementation-and-local-validation--17-december-2026).
+
 On 16 December 2026 the local release build of `cd35ecb78f855af26011fcf33c319dff6f9018cf` passed the checks below. The SHA-256 of the tested executable was `fae9fe18cdd702188682cc432f61cc485460f0ce0702005e07bb359baad0c141`. The results apply to the source build on PCI ID `0xe223`, IP 20.2.0 with 30.30 GiB reported by Level Zero. The follow-up commit contains documentation and measurements only.
 
 | Check | Result |

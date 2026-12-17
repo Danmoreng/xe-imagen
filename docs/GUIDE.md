@@ -4,7 +4,7 @@
 
 ## Build from source
 
-Use Node.js 24 and npm to build Studio. Only the compiled executable, system libraries, GPU runtime and external model files are needed to run it. Install a working Intel Level Zero driver before rendering. The source build can compile and test without a GPU.
+Use Node.js 24 and npm to build Studio. The native CPU encoder requires a C++20 compiler with OpenMP and _Float16 support, such as GCC 13. Only the compiled executable, system libraries, GPU runtime and external model files are needed to run it. Install a working Intel Level Zero driver before rendering. The source build can compile and test without a GPU.
 
 ### Ubuntu 24.04
 
@@ -30,17 +30,6 @@ build/xe-imagen options
 ```
 
 Use a recent Battlemage-capable `ocloc`. The tested compiler was 26.35.39758.10 with IGC 2.41.5. Override `OCLOC` if the executable is outside PATH. The build checks all [kernel entry points](../kernels/build.mjs) on each of bmg_g21 and bmg_g31 for register spills, then embeds both sets of binaries and SPIR-V.
-
-### Optional visual search build
-
-On Ubuntu install `libvulkan-dev glslc spirv-headers`. On Arch install `vulkan-headers vulkan-icd-loader shaderc spirv-headers`. GPU indexing also requires an Intel Vulkan driver. The following commands fetch the pinned llama.cpp source and build the optional backend. No weights are downloaded.
-
-```sh
-scripts/search-source.sh
-BUILD_DIR=build-search scripts/build.sh --sdk --test --gemma .cache/llama.cpp
-```
-
-Omit `--sdk` when using a system compiler and Level Zero development files. Use the resulting `build-search/xe-imagen` executable in place of `build/xe-imagen` below.
 
 ## Prepare the model once
 
@@ -159,17 +148,14 @@ Every client of the same server sees the same gallery. The output directory hold
 - From the original browser and origin, choose **Gallery → Import browser data** to share previous uploads and recover recipes, keywords, ratings and detections for matching renders. This opt-in import leaves browser copies intact and preserves changes already made on the server. It cannot recover missing server results. New images are never saved in IndexedDB.
 - Anyone with access to this server can see images, prompts and uploads, change annotations and remove entries. **Remove** hides a result across clients, including after restarts. The PNG and report remain on disk. Deleting an unused upload removes the file. Keep a single server per output directory. Stop it before copying the whole directory for backup, including SQLite files.
 
-The standard build includes SQLite and keyword search. For local semantic search, use a checkout of [llama.cpp at the tested revision](https://github.com/ggml-org/llama.cpp/tree/ac8e1694d837b11ed0aab944a6a2eee34b9c4d80) and OpenSSL development files. The optional Vulkan build also needs Vulkan development files, glslc and the SPIRV-Headers CMake package. Use your own authorized EmbeddingGemma 2 BF16 GGUF pair. The server checks both SHA-256 digests in [gallery.cpp](../src/imagegen/gallery.cpp) before enabling search. No downloads or external inference services are involved.
+The executable includes native EmbeddingGemma 2 text and image encoders. Supply the authorized BF16 GGUF pair from the quick start. XE Imagen checks the SHA-256 digests in [pins.hpp](../src/imagegen/pins.hpp). It never downloads weights. See the [implementation and validation notes](NATIVE-EMBEDDING-PLAN.md).
 
 ```sh
-cmake -S . -B build-search -DCMAKE_BUILD_TYPE=Release \
-  -DXE_GEMMA_SOURCE=/path/to/llama.cpp -DGGML_VULKAN=ON
-cmake --build build-search -j6
-build-search/xe-imagen serve --manifest "$M" --output "$ROOT/outputs" --preload speed \
+build/xe-imagen serve --manifest "$M" --output "$ROOT/outputs" --preload speed \
   --gallery-models "$ROOT/models/search" --gallery-device b70
 ```
 
-The model directory must contain `embeddinggemma-2-BF16.gguf` and `mmproj-embeddinggemma-2-BF16.gguf`. Omit the Vulkan option and choose `--gallery-device cpu` for CPU indexing. The `--gallery-device gpu` option (legacy alias `b70`) uses Vulkan on a compatible Battlemage GPU with enough free memory between jobs during an eligible resident Speed session. It falls back to CPU without a suitable lease, in Quality mode or if Vulkan fails. An indexing worker running the same binary releases the indexing context before new generation or GPU release. Sleep pauses pending indexing. Query encoding stays on CPU, so existing images remain searchable during sleep. Each indexed image has one normalized 768-dimensional vector in SQLite. Ranking uses an exact dot product scan, with no separate vector database. Search startup and transient embedding allocations are outside the generator's memory counter.
+The model directory must contain `embeddinggemma-2-BF16.gguf` and `mmproj-embeddinggemma-2-BF16.gguf`. Choose `--gallery-device cpu` for CPU indexing. The `--gallery-device gpu` option (legacy alias `b70`) uses Level Zero on a compatible Battlemage GPU with enough free memory between jobs during an eligible resident Speed session. It falls back to CPU without a suitable lease, in Quality mode or if Level Zero fails. An indexing worker running the same binary releases the indexing context before new generation or GPU release. Sleep pauses pending indexing. Query encoding stays on CPU, so existing images remain searchable during sleep. Each indexed image has one normalized 768-dimensional vector in SQLite. Ranking uses an exact dot product scan, with no separate vector database. Search startup and transient embedding allocations are outside the generator's memory counter.
 
 ### Link objects in Layout
 

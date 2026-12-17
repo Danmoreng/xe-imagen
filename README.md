@@ -27,7 +27,7 @@ In **Generate**, choose a model at the top right. Studio shows the tools it supp
 
 ## Get started
 
-1. Download the [Linux x86-64 release](https://github.com/Danmoreng/xe-imagen/releases). Choose **core** for Studio and generation or **search** to add EmbeddingGemma visual search.
+1. Download the [Linux x86-64 release](https://github.com/Danmoreng/xe-imagen/releases). Studio, generation and native visual search share one binary.
 2. Follow the [quick start](docs/QUICKSTART.md) to check the Intel GPU runtime, supply the model files and prepare the tokenizer. The B70 is verified. Other Battlemage G21 and G31 cards are experimental.
 3. [Start the server](docs/QUICKSTART.md#4-start-studio) and open [Studio](http://127.0.0.1:8147/). Keep the server private. It has no authentication.
 

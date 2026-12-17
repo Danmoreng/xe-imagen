@@ -19,7 +19,7 @@ class Gallery {
     std::string epoch;
     uint64_t revision = 0;
     int indexed = 0, failed = 0;
-    bool vulkan;
+    bool gpu_index;
     Embedder indexer, searcher;
     std::string backend;
     std::deque<std::string> remaining;

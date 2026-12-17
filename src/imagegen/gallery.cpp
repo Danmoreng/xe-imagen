@@ -11,7 +11,7 @@
 #include <cmath>
 #include <set>
 #include <queue>
-#ifdef XE_GEMMA
+#ifdef XE_IMAGEGEN_OPENSSL
 #include <openssl/evp.h>
 #endif
 
@@ -74,25 +74,31 @@ bool regular(const Path& p) { return fs::is_regular_file(fs::symlink_status(p));
 std::string bytes(const std::filesystem::path& path) {
     return read_regular_file_bounded(path, (path.extension() == ".png" ? 64u : 32u) << 20);
 }
-#ifdef XE_GEMMA
 void verify(const Path& path, const char* expected) {
     const auto version = file_version(path);
     const Verification stamp(path, expected, version);
     if (stamp.hit())
         return;
     std::ifstream f(path, std::ios::binary);
+    std::vector<uint8_t> buf(1 << 20);
+#ifdef XE_IMAGEGEN_OPENSSL
     std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> hash(EVP_MD_CTX_new(), EVP_MD_CTX_free);
     check(f && hash && EVP_DigestInit_ex(hash.get(), EVP_sha256(), nullptr));
-    std::vector<char> buf(1 << 20);
-    while (f.read(buf.data(), buf.size()) || f.gcount())
+    while (f.read(reinterpret_cast<char*>(buf.data()), buf.size()) || f.gcount())
         check(EVP_DigestUpdate(hash.get(), buf.data(), f.gcount()));
     Sha256Digest digest{};
-    check(f.eof() && EVP_DigestFinal_ex(hash.get(), digest.data(), nullptr) && sha256_hex(digest) == expected,
+    check(EVP_DigestFinal_ex(hash.get(), digest.data(), nullptr));
+#else
+    Sha256 hash;
+    while (f.read(reinterpret_cast<char*>(buf.data()), buf.size()) || f.gcount())
+        hash.update({buf.data(), size_t(f.gcount())});
+    auto digest = hash.finish();
+#endif
+    check(f.eof() && sha256_hex(digest) == expected,
           "EmbeddingGemma 2 checksum mismatch");
     check(version == file_version(path), "Embedding model changed during verification");
     stamp.publish();
 }
-#endif
 void annotations(Json& row, const Json& changes) {
     check(changes.is_object() && changes.dump().size() <= 65536);
     for (auto& [key, v] : changes.items()) {
@@ -124,28 +130,22 @@ void annotations(Json& row, const Json& changes) {
     }
 }
 } // namespace
-#ifdef XE_GEMMA
-void verify_gallery_models(const fs::path& models) {
+void verify_gallery_models(const fs::path& models, bool images) {
     verify(models / "embeddinggemma-2-BF16.gguf",
            pins::gallery_embedding);
-    verify(models / "mmproj-embeddinggemma-2-BF16.gguf",
-           pins::gallery_projector);
+    if (images)
+        verify(models / "mmproj-embeddinggemma-2-BF16.gguf", pins::gallery_projector);
 }
-#endif
 
 Gallery::Gallery(Path output, Path model_dir, bool b70, std::string instance)
-    : root(output), files(root / "gallery-files"), models(model_dir), epoch(instance), vulkan(b70) {
+    : root(output), files(root / "gallery-files"), models(model_dir), epoch(instance), gpu_index(b70) {
     if (!models.empty()) {
-#ifdef XE_GEMMA
         try {
             verify_gallery_models(models);
         } catch (const std::exception& e) {
             std::cerr << "Semantic search disabled. Check EmbeddingGemma 2 files. " << e.what() << '\n';
             models.clear();
         }
-#else
-        throw std::invalid_argument("Build with XE_GEMMA_SOURCE for semantic search");
-#endif
     }
     fs::create_directories(files);
     check(!fs::is_symlink(files) && !fs::is_symlink(root / "gallery.sqlite"));
@@ -302,7 +302,7 @@ Json Gallery::status_locked() const {
             {"indexed", indexed},
             {"failed", failed},
             {"device", models.empty() ? "off"
-                       : vulkan       ? "b70"
+                       : gpu_index    ? "b70"
                                       : "cpu"}};
 }
 Json Gallery::status() const {
@@ -324,21 +324,24 @@ void Gallery::index_next(bool leased) {
                 return;
         }
         check(!fs::is_symlink(file.parent_path()) && regular(file));
-        std::string mode = leased && vulkan ? "b70" : "cpu";
+        std::string mode = leased && gpu_index ? "b70" : "cpu";
         if (mode != backend)
             close_index();
         backend = mode;
         Vector768 v;
         try {
             v = indexer.encode(models, mode, file.string());
+        } catch (const InvalidGalleryImage&) {
+            // A corrupt file is independent of the selected backend.
+            throw;
         } catch (...) {
             if (mode != "b70")
                 throw;
-            std::cerr << "Gallery Vulkan unavailable. Using CPU.\n";
+            std::cerr << "Gallery GPU unavailable. Using CPU.\n";
             close_index();
             {
                 std::lock_guard lock(mutex);
-                vulkan = false;
+                gpu_index = false;
             }
             backend = "cpu";
             v = indexer.encode(models, backend, file.string());

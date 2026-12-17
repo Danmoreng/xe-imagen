@@ -4,12 +4,11 @@ The alpha archives target Ubuntu 24.04 on x86-64. The tested GPU is the Intel Ar
 
 ## 1. Check the package
 
-Download the archive and its matching checksum from [Releases](https://github.com/Danmoreng/xe-imagen/releases). Choose **core** for the generator, editor, queue and shared gallery. **search** adds the optional EmbeddingGemma backend. Use one archive at a time in a fresh directory.
+Download the archive and its matching checksum from [Releases](https://github.com/Danmoreng/xe-imagen/releases). Extract into a fresh directory. The binary includes native EmbeddingGemma 2 support.
 
 ```sh
 sudo apt-get update
-sudo apt-get install libze1 libpng16-16t64 libjpeg-turbo8 libicu74 libsqlite3-0 libssl3t64 libstdc++6 git
-# For the search build, also install libvulkan1 and an Intel Vulkan driver.
+sudo apt-get install libze1 libpng16-16t64 libjpeg-turbo8 libicu74 libsqlite3-0 libssl3t64 libstdc++6 libgomp1 git
 sha256sum -c *.tar.gz.sha256
 tar -xzf xe-imagen-*.tar.gz
 cd xe-imagen-*/
@@ -33,7 +32,7 @@ Use a separate model directory outside all Git checkouts. Place the files under 
 | [text_encoders/qwen3vl_8b_int8_convrot.safetensors](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/blob/d93b2476272e07ca999f8931ed950b7d8691c2ac/text_encoders/qwen3vl_8b_int8_convrot.safetensors) | Text and vision encoder |
 | [vae/flux2-vae.safetensors](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/blob/d93b2476272e07ca999f8931ed950b7d8691c2ac/vae/flux2-vae.safetensors) | Autoencoder |
 | [loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/blob/d93b2476272e07ca999f8931ed950b7d8691c2ac/loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors) | Optional prompt enhancement |
-| [EmbeddingGemma 2 BF16 GGUF pair](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/tree/58faf90940886df2d62be555c8765d00dac362c5) | Optional visual search in the search build |
+| [EmbeddingGemma 2 BF16 GGUF pair](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/tree/58faf90940886df2d62be555c8765d00dac362c5) | Optional visual search |
 
 ## 3. Prepare the tokenizer and inspect memory
 
@@ -84,7 +83,7 @@ Add options to the same command as needed.
 
 - `--preload speed` loads Speed before the first job.
 - `--magic-lora "$ROOT/models/loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors"` enables Enhance.
-- `--gallery-models "$ROOT/models/search" --gallery-device b70` uses the search build. Put `embeddinggemma-2-BF16.gguf` and `mmproj-embeddinggemma-2-BF16.gguf` in that directory. Image indexing can use B70 Vulkan between Speed jobs. CPU indexing is the fallback. Search queries run on CPU.
+- `--gallery-models "$ROOT/models/search" --gallery-device b70` enables native visual search. Put `embeddinggemma-2-BF16.gguf` and `mmproj-embeddinggemma-2-BF16.gguf` in that directory. Image indexing can use B70 Level Zero between Speed jobs. CPU indexing is the fallback. Search queries run on CPU.
 - `--verified-cache "$HOME/.cache/xe-imagen/verified"` reuses successful checks on unchanged files. Use a private, trusted local filesystem.
 
 See the [XE Imagen guide](https://github.com/Danmoreng/xe-imagen/blob/main/docs/GUIDE.md) for recipes, structured layouts, advanced options and the HTTP API.

@@ -12,8 +12,6 @@ const files = new Map([
   ['/licenses/notice.txt', 'NOTICE'],
   ['/licenses/bettersearch.txt', 'third_party/BetterSearch-LICENSE.txt'],
   ['/licenses/json.txt', 'third_party/json-LICENSE.txt'],
-  ['/licenses/llama.txt', 'third_party/llama-LICENSE.txt'],
-  ['/licenses/vision.txt', 'third_party/vision-dependencies-LICENSE.txt'],
   ['/licenses/apache.txt', 'LICENSE']
 ])
 for (const asset of readdirSync('web/dist/assets').sort()) {

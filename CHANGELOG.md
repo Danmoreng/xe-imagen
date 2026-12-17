@@ -5,7 +5,7 @@
 - Keep FLUX.3 text queries separate from the attention output. Test the GPU layout with short and long padded sequences.
 - Release FLUX.3 edit buffers independently on errors and avoid duplicate vision-buffer release. Reject oversized or linked shard indexes and non-regular shards.
 - Close the gallery indexer outside the Studio queue lock, retry interrupted worker replies and reject raw chat templates in negative prompts.
-- Test core and CPU search builds with sanitizers. Match the energy counter to the active Level Zero device in Observatory.
+- Run native EmbeddingGemma 2 text and vision inference on CPU and Level Zero with the existing gallery index. Test the unified build with sanitizers. Match the energy counter to the active Level Zero device in Observatory.
 - Validate memory budgets against checkpoint tensor inventories and actual GPU limits. Load Anima INT8 copies on demand and reclaim them on return to Quality.
 - Report verified, experimental and unsupported GPUs in `xe-imagen devices` and `/health`. The Arc Pro B70 remains the only physically verified device.
 - Check command completion before freeing device buffers or publishing cached weights. Add failure, cancellation, recovery and 50-job residency tests.

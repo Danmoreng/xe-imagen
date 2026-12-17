@@ -5,13 +5,11 @@ cd "$(dirname "$0")/.."
 sdk=false
 tests=false
 dir=${BUILD_DIR:-build}
-gemma=
 while (($#)); do
     case "$1" in
         --sdk) sdk=true ;;
         --test) tests=true ;;
-        --gemma) gemma=${2:?Provide a local llama.cpp checkout}; shift ;;
-        -h|--help) echo 'Usage: scripts/build.sh [--sdk] [--test] [--gemma /path/to/llama.cpp]'; exit 0 ;;
+        -h|--help) echo 'Usage: scripts/build.sh [--sdk] [--test]'; exit 0 ;;
         *) echo "Unexpected option $1" >&2; exit 2 ;;
     esac
     shift
@@ -30,15 +28,7 @@ done
 node -e 'if (+process.versions.node.split(".")[0] < 24) {console.error("Use Node.js 24 or newer.");process.exit(1)}'
 pkg-config --print-errors --exists libpng icu-uc icu-i18n sqlite3
 echo '#include <level_zero/ze_api.h>' | c++ -x c++ -fsyntax-only - || { echo "Install the Level Zero headers." >&2; exit 1; }
-args=(-DXE_GEMMA_SOURCE=)
-if [[ -n "$gemma" ]]; then
-    test -f "$gemma/tools/mtmd/mtmd.h" || { echo "Expected the pinned llama.cpp checkout." >&2; exit 1; }
-    # Instrument the CPU search path on GPU-free CI runners.
-    vulkan=ON
-    if [[ -n ${XE_SANITIZER:-} ]]; then vulkan=OFF; fi
-    args=("-DXE_GEMMA_SOURCE=$(realpath "$gemma")" "-DGGML_VULKAN=$vulkan")
-fi
-cmake -DXE_SANITIZER="${XE_SANITIZER:-}" -S . -B "$dir" -DCMAKE_BUILD_TYPE=Release -DXE_TESTS="$tests" "${args[@]}"
+cmake -DXE_SANITIZER="${XE_SANITIZER:-}" -S . -B "$dir" -DCMAKE_BUILD_TYPE=Release -DXE_TESTS="$tests"
 (cd web && npm ci --no-fund --no-audit)
 targets=()
 filter=()
