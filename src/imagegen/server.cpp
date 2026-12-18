@@ -1285,6 +1285,18 @@ class Engine {
                     if (route == "remove-reference" && (!active.empty() || !pending.empty()))
                         return error(409, "Wait for the render queue to finish.");
                 }
+                if (post && route == "remove") {
+                    auto id = body.at("id").get<std::string>();
+                    std::lock_guard lock(mutex);
+                    if (id == active && !active.empty())
+                        return error(409, "Wait for the render to finish.");
+                    auto response = gallery.handle(post, route, body, save_png);
+                    if (response.code == 200) {
+                        std::erase(history, id);
+                        jobs.erase(id);
+                    }
+                    return response;
+                }
                 return gallery.handle(post, route, body, save_png);
             } catch (const std::invalid_argument& e) {
                 return error(400, e.what());

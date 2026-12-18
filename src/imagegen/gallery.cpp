@@ -5,6 +5,9 @@
 #include "snapback.hpp"
 #include "verified.hpp"
 #include <chrono>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 #include <fstream>
 #include <iostream>
 #include <numeric>
@@ -70,6 +73,38 @@ bool ref_ok(std::string_view s) {
         return id_ok(s.substr(4));
     return s.size() == 36 && s.find_first_not_of("0123456789abcdef-") == s.npos;
 }
+// A gallery can also contain historical or manually imported directories.
+// Only unlink known render artifacts, never follow a replaced directory or
+// recursively delete unrecognized files. Missing files are safe on retry.
+struct RenderDirectory {
+    int fd;
+    explicit RenderDirectory(const Path& path) : fd(::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)) {
+        check(fd >= 0 || errno == ENOENT, "Unsafe or inaccessible gallery directory");
+    }
+    RenderDirectory(const RenderDirectory&) = delete;
+    ~RenderDirectory() { if (fd >= 0) ::close(fd); }
+    void erase(const char* name) const {
+        if (fd >= 0 && ::unlinkat(fd, name, 0) && errno != ENOENT)
+            throw std::runtime_error("Cannot delete gallery file");
+    }
+};
+
+// hidden=1 is a legacy hide, never authorization to delete. Only a new
+// permanent deletion can write hidden=2, which survives an interrupted unlink.
+void erase_render(sqlite3* db, const Path& root, const std::string& id) {
+    check(id_ok(id));
+    auto dir = root / id;
+    RenderDirectory render(dir), cache(root / "gallery-files");
+    Statement(db, "UPDATE images SET hidden=2 WHERE id=? AND hidden=0").bind(1, id).row();
+    cache.erase((id + ".thumb.png").c_str());
+    for (auto file : {"0-image.png", "0-image-raw.png", "0-image.json", "studio.json",
+                      "report.json", "caption.json", "pass-0.txt", "pass-1.txt"})
+        render.erase(file);
+    if (::rmdir(dir.c_str()) && errno != ENOENT && errno != ENOTEMPTY)
+        throw std::runtime_error("Cannot remove gallery directory");
+    Statement(db, "DELETE FROM images WHERE id=? AND hidden=2").bind(1, id).row();
+}
+
 bool regular(const Path& p) { return fs::is_regular_file(fs::symlink_status(p)); }
 std::string bytes(const std::filesystem::path& path) {
     return read_regular_file_bounded(path, (path.extension() == ".png" ? 64u : 32u) << 20);
@@ -161,6 +196,7 @@ Gallery::Gallery(Path output, Path model_dir, bool b70, std::string instance)
     check(sqlite3_exec(ptr, R"(
     PRAGMA journal_mode=WAL;
     PRAGMA trusted_schema=OFF;
+    PRAGMA secure_delete=ON;
     CREATE TABLE IF NOT EXISTS images(
       id TEXT PRIMARY KEY, data TEXT NOT NULL, hidden INTEGER DEFAULT 0,
       gemma2 BLOB, edited INTEGER DEFAULT 0);
@@ -168,6 +204,19 @@ Gallery::Gallery(Path output, Path model_dir, bool b70, std::string instance)
     )",
                        nullptr, nullptr, nullptr) == SQLITE_OK,
           "Cannot initialize gallery");
+    {
+        std::vector<std::string> interrupted;
+        Statement rows(ptr, "SELECT id FROM images WHERE hidden=2");
+        while (rows.row())
+            interrupted.push_back(rows.text());
+        for (const auto& id : interrupted) {
+            try {
+                erase_render(ptr, root, id);
+            } catch (const std::exception& e) {
+                std::cerr << "Gallery deletion incomplete: " << e.what() << '\n';
+            }
+        }
+    }
     // A render is durable before registration. Repair interrupted publishes
     // and recover historical sidecars without reviving removed items.
     for (auto& entry : fs::directory_iterator(root)) {
@@ -355,7 +404,8 @@ void Gallery::index_next(bool leased) {
     } catch (const std::exception& e) {
         std::cerr << "Gallery index failed " << id << " " << e.what() << '\n';
         std::lock_guard lock(mutex);
-        ++failed;
+        if (Statement(db.get(), "SELECT 1 FROM images WHERE id=? AND hidden=0").bind(1, id).row())
+            ++failed;
     }
 }
 Response Gallery::search(std::string text, size_t limit) {
@@ -396,6 +446,7 @@ Response Gallery::media(std::string_view path) {
     auto id = std::string(path.substr(part + 1, path.size() - part - 5));
     if (ref ? !ref_ok(id) : (!id_ok(id) || (kind != "media" && kind != "thumb")))
         return missing();
+    std::unique_lock thumb_lock(thumbnails, std::defer_lock);
     {
         std::lock_guard lock(mutex);
         if (!Statement(db.get(), ref ? "SELECT 1 FROM uploads WHERE id=?"
@@ -403,6 +454,8 @@ Response Gallery::media(std::string_view path) {
                  .bind(1, id)
                  .row())
             return missing();
+        if (kind == "thumb")
+            thumb_lock.lock();
     }
     auto file = ref ? files / (id + ".png") : root / id / "0-image.png";
     if (fs::is_symlink(file.parent_path()) || !regular(file))
@@ -410,20 +463,17 @@ Response Gallery::media(std::string_view path) {
     if (kind == "thumb") {
         auto thumb = files / (id + ".thumb.png");
         if (!regular(thumb)) {
-            std::lock_guard lock(thumbnails);
-            if (!regular(thumb)) {
-                auto img = load_image(file);
-                double scale = std::min(1., 384. / std::max(img.height, img.width));
-                auto temp = files / "thumbnail.tmp.png";
-                fs::remove(temp);
-                struct Cleanup {
-                    Path path;
-                    ~Cleanup() { std::error_code ec; fs::remove(path, ec); }
-                } cleanup{temp};
-                save_png(temp, resize_image(img, std::max(1, int(img.height * scale)),
-                                            std::max(1, int(img.width * scale)), Resize::Area));
-                fs::rename(temp, thumb);
-            }
+            auto img = load_image(file);
+            double scale = std::min(1., 384. / std::max(img.height, img.width));
+            auto temp = files / "thumbnail.tmp.png";
+            fs::remove(temp);
+            struct Cleanup {
+                Path path;
+                ~Cleanup() { std::error_code ec; fs::remove(path, ec); }
+            } cleanup{temp};
+            save_png(temp, resize_image(img, std::max(1, int(img.height * scale)),
+                                        std::max(1, int(img.width * scale)), Resize::Area));
+            fs::rename(temp, thumb);
         }
         file = thumb;
     }
@@ -515,11 +565,11 @@ Response Gallery::handle(bool post, std::string_view path, const Json& data,
     if (!one.bind(1, id).row())
         return missing();
     if (path == "remove") {
-        Statement(db.get(), "UPDATE images SET hidden=1 WHERE id=?").bind(1, id).row();
-        indexed -= one.number(2);
+        // A stale browser may still promise that the original stays on disk.
+        check(data.value("permanent", false), "Reload Studio to confirm permanent deletion");
         std::lock_guard thumb_lock(thumbnails);
-        std::error_code ec;
-        fs::remove(files / (id + ".thumb.png"), ec);
+        erase_render(db.get(), root, id);
+        indexed -= one.number(2);
     } else if (path == "update" || path == "migrate") {
         auto row = Json::parse(one.text());
         if (path == "migrate") {

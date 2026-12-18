@@ -69,7 +69,10 @@ async function fixture(t, profiles = {}, hasTouch = false) {
         return r.fulfill({ json: row })
       }
       if (path.endsWith('/remove-reference')) references.delete(id)
-      if (path.endsWith('/remove')) records.delete(id)
+      if (path.endsWith('/remove')) {
+        assert.equal(r.request().postDataJSON().permanent, true)
+        records.delete(id)
+      }
       if (changes) Object.assign(records.get(id), changes)
       return r.fulfill({ json: { ok: true } })
     }
@@ -314,7 +317,7 @@ test('draw, resize, edit, reorder and undo, then render and reuse exactly', asyn
   await p.getByLabel('Minimum rating').selectOption('4')
   await p.click('.desk-card-image')
   assert.equal(await p.getByText('Favorite', { exact: true }).count(), 0)
-  await p.getByText('Remove from gallery', { exact: true }).click()
+  await p.getByText('Delete image', { exact: true }).click()
   await p.locator('.remove-dialog').getByText('Cancel').click()
   await p.click('[data-image-action=reuse]')
   assert.equal(await p.inputValue('#seed'), req.seed)
@@ -1548,8 +1551,8 @@ test('gallery keeps ratings and pinning in the viewer and confirms removal', asy
   await tile.click()
   await p.locator('.desk-viewer .star').last().click()
   await p.waitForSelector('.desk-card-rating', { state: 'detached' })
-  await p.getByText('Remove from gallery', { exact: true }).click()
-  await p.locator('.remove-dialog').getByText('Remove', { exact: true }).click()
+  await p.getByText('Delete image', { exact: true }).click()
+  await p.locator('.remove-dialog').getByText('Delete permanently', { exact: true }).click()
   await p.getByText('No images in this view').waitFor()
   assert.deepEqual(errors, [])
 })

@@ -675,11 +675,11 @@ onUnmounted(() => {
       @reference="editImage($event, false)"
     />
     <dialog ref="removeDialog" class="remove-dialog island" @cancel="deletion = null">
-      <h3>Remove from gallery?</h3>
-      <p>This removes the image for everyone. The PNG and report stay on disk.</p>
+      <h3>Delete image permanently?</h3>
+      <p>This deletes the image, its prompt, settings, generation report and thumbnail from this server for everyone. Uploaded references are kept.</p>
       <div class="desk-toolbar-actions">
         <button class="btn btn-secondary" @click="deletion = null">Cancel</button
-        ><button class="btn btn-danger" @click="remove">Remove</button>
+        ><button class="btn btn-danger" @click="remove">Delete permanently</button>
       </div>
     </dialog>
   </div>

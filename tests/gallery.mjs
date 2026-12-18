@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { renameSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -119,7 +121,22 @@ try {
     assert.deepEqual(g.images[0].keywords, ['lake'])
     assert.equal(g.references.length, 1)
     await call('/remove-reference', { id: ref }, 400)
-    await call('/remove', { id })
+    // Older tabs promised to keep the files. Require explicit confirmation.
+    await call('/remove', { id }, 400)
+    assert(existsSync(join(dir,'0-image.png')))
+    const elsewhere = join(cwd,'elsewhere')
+    renameSync(dir, elsewhere)
+    symlinkSync(elsewhere,dir)
+    await call('/remove', { id, permanent: true }, 400)
+    assert(existsSync(join(elsewhere,'0-image.png')))
+    unlinkSync(dir)
+    renameSync(elsewhere,dir)
+    for (const name of ['report.json','studio.json','0-image-raw.png','caption.json','pass-0.txt','pass-1.txt'])
+      writeFileSync(join(dir,name),'fixture')
+    await call('/remove', { id, permanent: true })
+    assert(!existsSync(dir))
+    assert.equal((await call()).images.length,0)
+    assert.equal((await call()).references.length,1)
     assert(!existsSync(join(cwd,'outputs','gallery-files',id+'.thumb.png')))
     await call('/media/' + id + '.png', undefined, 404)
     await call('/thumb/' + id + '.png', undefined, 404)
@@ -129,7 +146,27 @@ try {
   await run(async (call) => {
     assert.equal((await call()).images.length, 0)
     assert.equal((await call()).references.length, 0)
-    assert(existsSync(join(dir, '0-image.png')))
+    assert(!existsSync(dir))
+  })
+  const db = new DatabaseSync(join(cwd,'outputs','gallery.sqlite'))
+  assert.equal(db.prepare('SELECT count(*) n FROM images').get().n,0)
+  const legacy = 'b'.repeat(32), interrupted = 'c'.repeat(32)
+  for(const [key,hidden] of [[legacy,1],[interrupted,2]]){
+    const folder=join(cwd,'outputs',key)
+    mkdirSync(folder)
+    writeFileSync(join(folder,'0-image.png'),Buffer.from(png,'base64'))
+    writeFileSync(join(folder,'report.json'),'{}')
+    writeFileSync(join(folder,'private-note.txt'),'keep')
+    db.prepare("INSERT INTO images(id,data,hidden) VALUES(?, '{}', ?)").run(key,hidden)
+  }
+  db.close()
+  await run(async(call)=>{
+    assert.equal((await call()).images.length,0)
+    for(const name of ['0-image.png','report.json']){
+      assert(existsSync(join(cwd,'outputs',legacy,name)))
+      assert(!existsSync(join(cwd,'outputs',interrupted,name)))
+    }
+    assert(existsSync(join(cwd,'outputs',interrupted,'private-note.txt')))
   })
 } finally {
   rmSync(cwd, { recursive: true, force: true })

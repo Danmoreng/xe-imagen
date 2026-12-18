@@ -269,7 +269,7 @@ onUnmounted(() => {
             }}</a>
           </div>
           <button class="btn btn-sm btn-outline-danger mt-3" @click="requestDelete(image)">
-            <AppIcon name="trash" /> {{ st('Remove from gallery') }}
+            <AppIcon name="trash" /> {{ st('Delete image') }}
           </button>
         </aside>
       </div>

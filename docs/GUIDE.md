@@ -146,14 +146,14 @@ Gallery search immediately matches prompts, titles, seeds, render modes and keyw
 
 ![Gallery with a single search field, filters and fourteen benchmark renders with sample star ratings](assets/gallery.jpg)
 
-Tap an image to open its full-size viewer. Rate it from one to five stars, pin it to the top, use it as a reference or remove it. Tap the selected star again to clear the rating. The gallery shows stars only on rated images. The ratings shown above illustrate the controls.
+Tap an image to open its full-size viewer. Rate it from one to five stars, pin it to the top, use it as a reference or permanently delete it. Tap the selected star again to clear the rating. The gallery shows stars only on rated images. The ratings shown above illustrate the controls.
 
-Browsers can reuse finished PNGs and thumbnails from their private HTTP cache for seven days. Each render has its own URL. Servers send `no-store` for uploaded references, gallery metadata and job status. Removing a result hides it from the gallery but cannot erase copies already cached on a device. Clear the browser cache to remove those copies on shared devices.
+Browsers can reuse finished PNGs and thumbnails from their private HTTP cache for seven days. Each render has its own URL. Servers send `no-store` for uploaded references, gallery metadata and job status. Deleting a result on the server cannot erase copies already cached on a device. Clear the browser cache to remove those copies on shared devices.
 
 Every client of the same server sees the same gallery. The output directory holds the SQLite catalog (`gallery.sqlite`), uploaded PNGs and cached thumbnails (`gallery-files/`), plus the original per-job directories. Studio sends a recipe with each job. The server saves it as `studio.json` beside the completed image and registers it even if the submitting tab has closed. Existing server renders with a 32-character job ID, `0-image.png` and `0-image.json` are discovered on startup. The server recovers their prompt and settings from the report. Old edits may lack their input pictures.
 
 - From the original browser and origin, choose **Gallery → Import browser data** to share previous uploads and recover recipes, keywords, ratings and detections for matching renders. This opt-in import leaves browser copies intact and preserves changes already made on the server. It cannot recover missing server results. New images are never saved in IndexedDB.
-- Anyone with access to this server can see images, prompts and uploads, change annotations and remove entries. **Remove** hides a result across clients, including after restarts. The PNG and report remain on disk. Deleting an unused upload removes the file. Keep a single server per output directory. Stop it before copying the whole directory for backup, including SQLite files.
+- Anyone with access to this server can see images, prompts and uploads, change annotations and remove entries. **Delete permanently** removes the server PNG, per-image JSON including the prompt, Studio recipe, generation report, thumbnail, annotations and search embedding. The report records generation settings, timings and device information. Uploaded references, separate Magic Prompt jobs and copies saved by other applications are independent. Results hidden with older versions stay on disk. Deleting an unused upload removes the file. Keep a single server per output directory. Stop it before copying the whole directory for backup, including SQLite files.
 
 The executable includes native EmbeddingGemma 2 text and image encoders. Supply the authorized BF16 GGUF pair from the quick start. XE Imagen checks the SHA-256 digests in [pins.hpp](../src/imagegen/pins.hpp). It never downloads weights. See the [implementation and validation notes](NATIVE-EMBEDDING-PLAN.md).
 
@@ -215,7 +215,7 @@ Use `"model":"flux3"` to select FLUX.3 Image Klein. Use `"model":"anima"` for An
 | GET | `/v1/gallery` | Shared image and reference metadata, revision and index status |
 | GET | `/v1/gallery/media/{id}.png`, `/v1/gallery/thumb/{id}.png`, `/v1/gallery/references/{id}.png` | Original, thumbnail or shared upload |
 | POST | `/v1/gallery/search` | Send `{"query":"a red umbrella"}` to rank indexed images by cosine similarity |
-| POST | `/v1/gallery/update`, `/v1/gallery/remove` | Send `id` and, for updates, `changes` containing annotation fields |
+| POST | `/v1/gallery/update`, `/v1/gallery/remove` | Send `id` and, for updates, `changes` containing annotation fields. Deletion requires `{"id":"…","permanent":true}` |
 | POST | `/v1/gallery/reference`, `/v1/gallery/remove-reference` | Send `id` and, for uploads, `name` and base64 `png` |
 | GET | `/v1/queue` | Gallery revision and index status, capacity, GPU wait status, running job, pending jobs and 16 recent results |
 | POST | `/v1/queue/clear` | Send `{}` to cancel all waiting jobs across clients |

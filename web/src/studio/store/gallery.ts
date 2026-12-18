@@ -229,7 +229,7 @@ export const useGalleryStore = defineStore('gallery', () => {
   async function confirmDelete() {
     const item = deletion.value
     if (!item) return
-    await gallery('remove', { id: item.id })
+    await gallery('remove', { id: item.id, permanent: true })
     edits.delete(item.id)
     images.value = images.value.filter((i) => i.id !== item.id)
     release(item.id)
